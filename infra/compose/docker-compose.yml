@@ -1,4 +1,4 @@
-# Local development stack: PostgreSQL, the five services, the gateway and the web app.
+# Local development stack: PostgreSQL (with pgvector), the six services, the gateway and the web app.
 # Run from the repository root (after copying .env.example to .env and filling in passwords):
 #   docker compose -f infra/compose/docker-compose.yml --env-file .env up --build
 # Then open http://localhost:8088 (web) or http://localhost:8080/actuator/health (gateway).
@@ -22,7 +22,11 @@ x-service: &service
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine plus pgvector (infra/docker/postgres.Dockerfile); same base, so existing volumes keep working.
+    image: leenex/postgres:16-pgvector
+    build:
+      context: ../..
+      dockerfile: infra/docker/postgres.Dockerfile
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -31,6 +35,7 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set CATALOG_DB_PASSWORD in .env}
       ASSESSMENT_DB_PASSWORD: ${ASSESSMENT_DB_PASSWORD:?set ASSESSMENT_DB_PASSWORD in .env}
       LEARNING_DB_PASSWORD: ${LEARNING_DB_PASSWORD:?set LEARNING_DB_PASSWORD in .env}
+      KNOWLEDGE_DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?set KNOWLEDGE_DB_PASSWORD in .env}
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?set BILLING_DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -119,6 +124,18 @@ services:
       PAYHERE_SANDBOX: ${PAYHERE_SANDBOX:-true}
       PAYMENTS_ALLOW_SANDBOX_IN_PROD: ${PAYMENTS_ALLOW_SANDBOX_IN_PROD:-false}
 
+  # AI content layer (ADR-018). Nothing depends on it: when it is down or busy, exams carry on as normal.
+  knowledge-service:
+    <<: *service
+    build: { <<: *service-build, args: { MODULE: services/knowledge-service } }
+    environment:
+      <<: *service-env
+      SERVER_PORT: "8086"
+      DB_URL: jdbc:postgresql://postgres:5432/knowledge
+      DB_USERNAME: knowledge_svc
+      DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD}
+      KNOWLEDGE_JOBS_CONCURRENCY: ${KNOWLEDGE_JOBS_CONCURRENCY:-2}
+
   gateway:
     build: { <<: *service-build, args: { MODULE: gateway } }
     restart: unless-stopped
@@ -132,8 +149,10 @@ services:
       ASSESSMENT_SERVICE_URL: http://assessment-service:8083
       LEARNING_SERVICE_URL: http://learning-service:8084
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
       IDENTITY_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
     ports: ["127.0.0.1:8080:8080"]
+    # knowledge-service is left out on purpose: the site must start and run without the AI layer (rule 11).
     depends_on:
       identity-service: { condition: service_healthy }
       catalog-service: { condition: service_healthy }

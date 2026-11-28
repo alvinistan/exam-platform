@@ -6,6 +6,7 @@ apis:
   assessment: { root: assessment-service.yaml }
   learning: { root: learning-service.yaml }
   subscription: { root: subscription-service.yaml }
+  knowledge: { root: knowledge-service.yaml }
 extends:
   - recommended
 rules:

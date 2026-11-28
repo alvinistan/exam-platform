@@ -17,10 +17,13 @@ backend/
     assessment-service/   attempts, timing, scoring                 → database: assessment
     learning-service/     mastery, misconceptions, recommendations  → database: learning
     subscription-service/ free policy, plans, payments, access      → database: billing
+    knowledge-service/    AI content layer: jobs (Phase 2), RAG,    → database: knowledge (pgvector)
+                          generation, validation (docs/ai/)
   db-tests/               schema rule checks run against real PostgreSQL
 contracts/openapi/        one OpenAPI 3.1 contract per service (+ common.yaml)
 infra/
-  docker/                 service image (one Dockerfile, MODULE build argument)
+  docker/                 service image (one Dockerfile, MODULE build argument); PostgreSQL 16 + pgvector image
+  scripts/                one-off server scripts (add-knowledge-database.sh)
   compose/                local stack: PostgreSQL, services, gateway, web
   caddy/                  web server config: static app, /api proxy, security headers
 docs/adr/                 architecture decision records

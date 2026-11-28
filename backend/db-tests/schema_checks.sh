@@ -115,4 +115,17 @@ deny identity "unknown role rejected"     "INSERT INTO user_role (user_id,role) 
 ok   identity "grant student role"        "INSERT INTO user_role (user_id,role) VALUES ('$U1','STUDENT')"
 deny identity "admin bootstrap runs once" "INSERT INTO admin_bootstrap (email) VALUES ('a@x.com'); INSERT INTO admin_bootstrap (email) VALUES ('b@x.com')"
 
+echo "== knowledge"
+J1=70000000-0000-0000-0000-000000000001
+ok   knowledge "vector type and distance"  "DO \$\$BEGIN IF ('[1,2,3]'::vector <-> '[1,2,4]'::vector) <> 1 THEN RAISE EXCEPTION 'wrong distance'; END IF; END\$\$"
+ok   knowledge "queue a job"               "INSERT INTO job (id,type,idempotency_key) VALUES ('$J1','DOCUMENT_PROCESSING','material-1:v1')"
+deny knowledge "same work queued twice"    "INSERT INTO job (id,type,idempotency_key) VALUES (gen_random_uuid(),'DOCUMENT_PROCESSING','material-1:v1')"
+deny knowledge "job type format"           "INSERT INTO job (id,type,idempotency_key) VALUES (gen_random_uuid(),'document processing','k')"
+deny knowledge "running job needs a lease" "UPDATE job SET status='RUNNING' WHERE id='$J1'"
+deny knowledge "finished job needs finished_at" "UPDATE job SET status='SUCCEEDED' WHERE id='$J1'"
+deny knowledge "queued job can't have finished_at" "UPDATE job SET finished_at=now() WHERE id='$J1'"
+deny knowledge "max attempts capped at 10" "UPDATE job SET max_attempts=11 WHERE id='$J1'"
+ok   knowledge "claim with a lease"        "UPDATE job SET status='RUNNING', locked_by='w1', locked_until=now()+interval '10 minutes', attempts=1 WHERE id='$J1'"
+ok   knowledge "finish"                    "UPDATE job SET status='SUCCEEDED', finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id='$J1'"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

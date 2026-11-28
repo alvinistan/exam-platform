@@ -23,7 +23,13 @@ create_db identity     identity_svc     "$IDENTITY_DB_PASSWORD"
 create_db catalog      catalog_svc      "$CATALOG_DB_PASSWORD"
 create_db assessment   assessment_svc   "$ASSESSMENT_DB_PASSWORD"
 create_db learning     learning_svc     "$LEARNING_DB_PASSWORD"
+create_db knowledge    knowledge_svc    "$KNOWLEDGE_DB_PASSWORD"
+# billing stays last: the compose health check waits for it, so every database exists once it's healthy.
 create_db billing      billing_svc      "$BILLING_DB_PASSWORD"
+
+# pgvector for the AI content layer (ADR-018). Not a trusted extension, so the superuser installs it here;
+# existing servers get it from infra/scripts/add-knowledge-database.sh instead.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname knowledge -c 'CREATE EXTENSION IF NOT EXISTS vector;'
 
 # Read-only roles for the trial and main question banks (ADR-009). The catalog migration grants table access;
 # catalog_svc may switch to either role for the free-access read path.

@@ -21,6 +21,7 @@
         <module>assessment-service</module>
         <module>learning-service</module>
         <module>subscription-service</module>
+        <module>knowledge-service</module>
     </modules>
 
     <dependencies>
