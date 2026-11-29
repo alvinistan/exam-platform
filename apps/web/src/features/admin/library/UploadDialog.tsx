@@ -13,6 +13,7 @@ import {
   titleFromFilename,
   uploadMaterial,
   type Curriculum,
+  type MaterialType,
 } from './api';
 
 
@@ -31,12 +32,15 @@ const blank = (s: string) => (s.trim() === '' ? null : s.trim());
 export function UploadDialog({
   curricula,
   initialCurriculumId,
+  initialType,
   onAddCurriculum,
   onClose,
   onDone,
 }: {
   curricula: Curriculum[];
   initialCurriculumId: string | undefined;
+  /** The type picked first (e.g. Image in the image library); the admin can change it. */
+  initialType?: MaterialType | undefined;
   onAddCurriculum: () => void;
   onClose: () => void;
   onDone: (count: number) => void;
@@ -45,7 +49,7 @@ export function UploadDialog({
     resolver: zodResolver(detailsSchema),
     defaultValues: {
       curriculumId: initialCurriculumId ?? (curricula.length === 1 ? curricula[0]?.id : '') ?? '',
-      type: 'TEXTBOOK',
+      type: initialType ?? 'TEXTBOOK',
       source: '',
       licence: '',
       author: '',

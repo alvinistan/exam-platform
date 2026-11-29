@@ -111,7 +111,7 @@ class CategoryTests extends KnowledgeTestSupport {
                 .andExpect(jsonPath("$[0].subject").value("Biology"))
                 .andExpect(jsonPath("$[0].categoryId").value(cambridge));
         mvc.perform(get("/api/admin/ai/curricula").header("Authorization", admin)).andExpect(jsonPath("$", hasSize(3)));
-        mvc.perform(get("/api/admin/ai/materials").param("categoryId", cambridge).param("type", "PAST_PAPER", "MARK_SCHEME")
+        mvc.perform(get("/api/admin/ai/materials").param("categoryId", cambridge).param("type", "PAST_PAPER,MARK_SCHEME")
                         .header("Authorization", admin))
                 .andExpect(jsonPath("$.items", hasSize(2)))
                 .andExpect(jsonPath("$.page.totalElements").value(2));

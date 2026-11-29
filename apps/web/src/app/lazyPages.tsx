@@ -30,6 +30,9 @@ export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPa
 export const ExamSetupIndex = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.ExamSetupIndex })));
 export const ExamSetupPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.ExamSetupPage })));
 export const AccessPage = lazy(() => import('@/features/admin/access/AccessPage').then((m) => ({ default: m.AccessPage })));
+export const CategoryWorkspacePage = lazy(() =>
+  import('@/features/admin/categories/CategoryWorkspacePage').then((m) => ({ default: m.CategoryWorkspacePage })),
+);
 export const CategoriesPage = lazy(() =>
   import('@/features/admin/catalog/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 );
