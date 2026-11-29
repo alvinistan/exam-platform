@@ -18,7 +18,8 @@ sh "$repo/infra/compose/postgres-init/01-databases.sh" >/dev/null
 
 migrate() { # service database role password
   local dir="$repo/backend/services/$1/src/main/resources/db/migration"
-  for f in "$dir"/V*.sql; do
+  # version order, as Flyway uses (V10 after V9, not after V1)
+  for f in $(ls "$dir"/V*.sql | sort -t_ -k1.2 -V); do
     PGUSER="$3" PGPASSWORD="$4" psql -q -v ON_ERROR_STOP=1 -d "$2" -f "$f" >/dev/null
     echo "migrated $2 with $(basename "$f") as $3"
   done

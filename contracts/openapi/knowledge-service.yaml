@@ -1512,6 +1512,71 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/question-bank/status:
+    get:
+      tags: [Admin question writing]
+      operationId: questionBankStatus
+      summary: Whether this server can send drafts to the question bank (KNOWLEDGE_SERVICE_CLIENT_SECRET is set)
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema: { type: object, required: [configured], properties: { configured: { type: boolean } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/generation/{requestId}/send:
+    post:
+      tags: [Admin question writing]
+      operationId: sendToQuestionBank
+      summary: Send ready drafts to the question bank, as drafts in an exam topic and bank
+      description: >-
+        Ready = checked, not failed, and either the checker agreed with its answer or an admin decided it (each
+        question's sendBlocker says why not). Chosen drafts that aren't ready are listed in `skipped`. Each is sent to
+        catalog-service with its provenance and becomes a DRAFT there; a person must review it before an administrator
+        publishes it. A draft is sent once. If the question bank refuses the first draft, 400 with its reason; if it
+        doesn't answer, 503 SERVICE_UNAVAILABLE; after some were sent, `stoppedBecause` says why it stopped. 409 when
+        sending isn't set up on the server or writing is still running.
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topicId, bank]
+              properties:
+                questionIds: { type: [array, 'null'], maxItems: 50, items: { type: string, format: uuid }, description: Null sends every ready draft. }
+                topicId: { type: string, format: uuid, description: "The catalogue topic (catalog-service)." }
+                bank: { type: string, enum: [MAIN, TRIAL], description: TRIAL is the Free Public bank. }
+      responses:
+        '200':
+          description: What was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, skipped, detail]
+                properties:
+                  sent: { type: integer }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, position, reason]
+                      properties:
+                        questionId: { type: string, format: uuid }
+                        position: { type: integer }
+                        reason: { type: string }
+                  stoppedBecause: { type: [string, 'null'] }
+                  detail: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The question bank didn't answer. }
 components:
   securitySchemes:
     bearerAuth:
@@ -2225,7 +2290,7 @@ components:
         difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
         evidence: { type: array, minItems: 1, items: { $ref: '#/components/schemas/GenerationEvidence' } }
         warnings: { type: array, items: { type: string } }
-        status: { type: string, enum: [DRAFT, REJECTED] }
+        status: { type: string, enum: [DRAFT, REJECTED, SENT], description: SENT = in the question bank now. }
         reviewedBy: { type: [string, 'null'], format: uuid }
         reviewedAt: { type: [string, 'null'], format: date-time }
         reviewNote: { type: [string, 'null'] }
@@ -2235,6 +2300,10 @@ components:
         answerDecidedBy: { type: [string, 'null'], format: uuid }
         answerDecidedAt: { type: [string, 'null'], format: date-time }
         answerNote: { type: [string, 'null'] }
+        sendBlocker: { type: [string, 'null'], description: "Why it can't be sent to the question bank yet; null when it can." }
+        sentQuestionId: { type: [string, 'null'], format: uuid, description: The question it became in catalog-service. }
+        sentBank: { type: [string, 'null'], enum: [MAIN, TRIAL, null] }
+        sentAt: { type: [string, 'null'], format: date-time }
         check:
           description: The newest independent check; null when never checked.
           oneOf:
@@ -2309,6 +2378,7 @@ components:
         issues: { type: array, items: { $ref: '#/components/schemas/CheckIssue' } }
         reasons: { type: array, items: { type: string } }
         createdAt: { type: string, format: date-time }
+        promptVersion: { type: string }
     CheckReport:
       allOf:
         - { $ref: '#/components/schemas/Check' }
