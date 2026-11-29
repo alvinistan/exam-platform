@@ -138,8 +138,9 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '0'
 
-  # Phase 14: the whole stack in Docker (production web server headers included) with a fake Google sign-in,
-  # driven by Playwright (journeys and axe accessibility checks), then a k6 load test of mock exams.
+  # Phase 14: the whole stack in Docker (production web server headers included) with a fake Google sign-in and a
+  # fake AI provider, driven by Playwright (journeys, the AI content layer, and axe accessibility checks), then a k6
+  # load test of mock exams.
   e2e:
     name: End-to-end, accessibility and load tests
     runs-on: ubuntu-24.04
@@ -157,7 +158,7 @@ jobs:
         run: |
           for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
                    LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
-                   ASSESSMENT_SERVICE_CLIENT_SECRET; do
+                   ASSESSMENT_SERVICE_CLIENT_SECRET KNOWLEDGE_SERVICE_CLIENT_SECRET; do
             echo "$k=$(openssl rand -hex 24)" >> .env
           done
       - name: Build and start the stack
@@ -172,6 +173,9 @@ jobs:
         run: |
           npx tsc --noEmit
           npx playwright test
+      - name: Smoke check from outside (the script used after a deployment)
+        if: ${{ !cancelled() }}
+        run: infra/scripts/smoke-check.sh http://localhost:8088
       - name: Page snapshots of failed browser tests
         if: failure()
         working-directory: e2e

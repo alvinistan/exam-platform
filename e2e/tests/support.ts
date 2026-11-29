@@ -32,20 +32,62 @@ export interface ApiResult {
  * Calls the API as the signed-in user, from inside the page (same origin, same cookie), the way the web app does.
  * Used only to arrange data the test isn't about; the behaviour under test always goes through the UI.
  */
-export async function api(page: Page, method: string, path: string, body?: unknown): Promise<ApiResult> {
+export async function api(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<ApiResult> {
   return page.evaluate(
-    async ({ method, path, body }) => {
+    async ({ method, path, body, headers }) => {
       const t = await fetch('/api/auth/token', { method: 'POST', headers: { 'X-Requested-With': 'fetch' } });
       if (!t.ok) return { status: t.status, body: await t.text() };
       const { accessToken } = (await t.json()) as { accessToken: string };
       const r = await fetch(`/api${path}`, {
         method,
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        headers: { ...headers, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       return { status: r.status, body: await r.text() };
     },
-    { method, path, body },
+    { method, path, body, headers },
+  );
+}
+
+/** {@link api}, expecting one of the given statuses, and returning the parsed JSON body. */
+export async function apiJson<T>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+  ok = [200, 201, 202],
+): Promise<T> {
+  const r = await api(page, method, path, body, headers);
+  expect(ok, `${method} ${path} answered ${r.status}: ${r.body.slice(0, 500)}`).toContain(r.status);
+  return (r.body ? JSON.parse(r.body) : undefined) as T;
+}
+
+/** Uploads a file with a JSON part, as a multipart form, the way the admin screens do. */
+export async function upload(
+  page: Page,
+  path: string,
+  file: { name: string; type: string; base64: string },
+  details?: unknown,
+): Promise<ApiResult> {
+  return page.evaluate(
+    async ({ path, file, details }) => {
+      const t = await fetch('/api/auth/token', { method: 'POST', headers: { 'X-Requested-With': 'fetch' } });
+      const { accessToken } = (await t.json()) as { accessToken: string };
+      const form = new FormData();
+      if (details !== undefined) form.append('details', new Blob([JSON.stringify(details)], { type: 'application/json' }));
+      const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+      form.append('file', new Blob([bytes], { type: file.type }), file.name);
+      const r = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+      return { status: r.status, body: await r.text() };
+    },
+    { path, file, details },
   );
 }
 
