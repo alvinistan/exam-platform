@@ -265,6 +265,31 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/catalog/exams/{examId}/guest-access:
+    put:
+      tags: [Admin exams]
+      operationId: setExamGuestAccess
+      summary: Open the exam to guests, or close it
+      description: >-
+        Guests (people who have not signed in) can then take the published exam with its Free Public bank questions
+        only. Allowed before the exam has any; guests can't start it until it does. Audited.
+      parameters:
+        - $ref: '#/components/parameters/ExamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/AdminExamDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/admin/catalog/exams/{examId}/restore:
     post:
       tags: [Admin exams]
@@ -854,6 +879,53 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /internal/guest/exams/{examId}/question-pool:
+    get:
+      tags: [Internal]
+      operationId: getGuestQuestionPool
+      summary: The guest pool of an exam opened to guests (assessment-service)
+      description: >-
+        Like getQuestionPool, but only for published exams opened to guests (404 otherwise), and only Free Public bank
+        questions, read as the database role that cannot see the Main bank (ADR-009, ADR-020).
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: topicIds
+          in: query
+          style: form
+          explode: false
+          schema: { type: array, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Pool.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionPool' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /internal/guest/question-versions:
+    post:
+      tags: [Internal]
+      operationId: getGuestQuestionVersions
+      summary: Display content of published Free Public bank versions (no answer keys)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionIds]
+              properties:
+                versionIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Display content.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/QuestionDisplay' } }
+        '400': { description: A version isn't a published Free Public bank version. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /internal/question-versions:
     post:
       tags: [Internal]
@@ -1086,6 +1158,7 @@ components:
         featured: { type: boolean }
         displayOrder: { type: [integer, 'null'] }
         modes: { type: array, items: { $ref: './common.yaml#/components/schemas/Mode' } }
+        guestAccess: { type: boolean, description: 'Open to guests (no sign-in), with Free Public bank questions only (Phase 10).' }
     ExamDetail:
       allOf:
         - $ref: '#/components/schemas/ExamSummary'
@@ -1162,7 +1235,7 @@ components:
             updatedAt: { type: string, format: date-time }
             version: { type: integer }
             publishedQuestionCount: { type: integer, description: Published Main-bank questions in the exam's active topics. }
-            trialQuestionCount: { type: integer, description: Published Trial-bank questions (information only). }
+            trialQuestionCount: { type: integer, description: Published Free Public (trial) bank questions; what guests get. }
             topicCount: { type: integer, description: Active topics reachable through linked subjects. }
             draftQuestionCount: { type: integer, description: Main-bank questions in those topics not yet ready (DRAFT or REVIEWED). }
             subjectCount: { type: integer, description: Active subjects linked to the exam. }

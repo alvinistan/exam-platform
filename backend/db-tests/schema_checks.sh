@@ -49,9 +49,23 @@ deny catalog "one question, two AI records"     "$AP) VALUES (gen_random_uuid(),
 deny catalog "a reviewer without a time"        "UPDATE catalog.ai_provenance SET reviewed_by='$U1' WHERE question_id='$Q1'"
 deny catalog "sent back without a note"         "UPDATE catalog.ai_provenance SET needs_changes=true WHERE question_id='$Q1'"
 ok   catalog "sent back with a note"            "UPDATE catalog.ai_provenance SET needs_changes=true, review_note='Option C is also right.', reviewed_by='$U1', reviewed_at=now() WHERE question_id='$Q1'"
+ok   catalog "exams start closed to guests"     "DO \$\$ BEGIN IF (SELECT guest_access FROM catalog.exam WHERE id='$E1') THEN RAISE EXCEPTION 'open'; END IF; END \$\$"
+ok   catalog "an exam opened to guests"         "UPDATE catalog.exam SET guest_access=true WHERE id='$E1'"
+ok   catalog "the guest path reads the exam and free bank" "SET ROLE catalog_trial_reader; SELECT guest_access FROM catalog.exam; SELECT count(*) FROM bank_trial.question_option; RESET ROLE"
+deny catalog "the guest path can't read main options" "SET ROLE catalog_trial_reader; SELECT count(*) FROM bank_main.question_option"
 
 echo "== assessment"
 A1=50000000-0000-0000-0000-000000000001; A2=50000000-0000-0000-0000-000000000002
+GS=51000000-0000-0000-0000-000000000001; GA=51000000-0000-0000-0000-000000000002
+ATT="INSERT INTO attempt (id,student_id,exam_id,mode,bank,access_reason,config_snapshot,idempotency_key,owner_kind,guest_session_id)"
+ok   assessment "a guest visit"           "INSERT INTO guest_session (id,token_hash,expires_at,max_attempts) VALUES ('$GS',sha256('t'),now()+interval '2 hours',3)"
+deny assessment "a token stored in clear" "INSERT INTO guest_session (id,token_hash,expires_at,max_attempts) VALUES (gen_random_uuid(),'plain-token',now()+interval '2 hours',3)"
+deny assessment "more attempts than allowed" "UPDATE guest_session SET attempts_used=4 WHERE id='$GS'"
+deny assessment "a guest on the main bank" "$ATT VALUES ('$GA','$GS','$E1','PRACTICE','MAIN','GUEST','{}','g1','GUEST','$GS')"
+deny assessment "a guest attempt owned by someone else" "$ATT VALUES ('$GA','$U1','$E1','PRACTICE','TRIAL','GUEST','{}','g1','GUEST','$GS')"
+deny assessment "a student attempt tied to a visit" "$ATT VALUES ('$GA','$U1','$E1','PRACTICE','MAIN','FREE','{}','g1','STUDENT','$GS')"
+ok   assessment "a guest attempt"         "$ATT VALUES ('$GA','$GS','$E1','PRACTICE','TRIAL','GUEST','{}','g1','GUEST','$GS')"
+ok   assessment "removing a visit removes its attempts" "DELETE FROM guest_session WHERE id='$GS'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM attempt WHERE id='$GA') THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 ok   assessment "start mock attempt"      "INSERT INTO attempt (id,student_id,exam_id,mode,bank,access_reason,config_snapshot,expires_at,idempotency_key) VALUES ('$A1','$U1','$E1','MOCK','MAIN','SUBSCRIPTION','{}',now()+interval '1 hour','k1')"
 deny assessment "second active mock for same exam rejected (TM-4)" "INSERT INTO attempt (id,student_id,exam_id,mode,bank,access_reason,config_snapshot,expires_at,idempotency_key) VALUES ('$A2','$U1','$E1','MOCK','MAIN','SUBSCRIPTION','{}',now()+interval '1 hour','k2')"
 deny assessment "same idempotency key rejected" "INSERT INTO attempt (id,student_id,exam_id,mode,bank,access_reason,config_snapshot,idempotency_key) VALUES ('$A2','$U1','$E2','PRACTICE','MAIN','SUBSCRIPTION','{}','k1')"

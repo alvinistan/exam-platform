@@ -4,7 +4,8 @@ info:
   version: 0.1.0
   description: >-
     Attempts for Practice, Mock exam and Adaptive exam: a fixed question set chosen at start, answering with
-    immediate or after-submit feedback, server-enforced timing, authoritative scoring, results and review. Routed under /api/attempts and /api/admin/attempts.
+    immediate or after-submit feedback, server-enforced timing, authoritative scoring, results and review. Guests (no sign-in)
+    take exams opened to them under /api/guest. Routed under /api/attempts, /api/guest and /api/admin/attempts.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -14,6 +15,8 @@ servers:
 tags:
   - name: Attempts
     description: A student's own attempts
+  - name: Guests
+    description: Guest exams without sign-in (Phase 10), Free Public bank questions only
   - name: Progress
     description: A student's own performance profile (ADR-016)
   - name: Admin attempts
@@ -23,6 +26,140 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  # --- guests (Phase 10): no sign-in; the visit token goes in X-Guest-Token ------------------------------------------
+  /api/guest/sessions:
+    post:
+      tags: [Guests]
+      operationId: startGuestVisit
+      summary: Start a guest visit
+      description: >-
+        No sign-in. Returns the visit's token once; only its hash is stored, and nothing about the device or address.
+        A visit lets the guest start a few attempts for a few hours. Rate-limited per address by the gateway.
+      security: []
+      responses:
+        '201': { description: Visit started., content: { application/json: { schema: { $ref: '#/components/schemas/GuestVisit' } } } }
+        '404': { description: Guest exams are switched off on this server. }
+        '429': { $ref: './common.yaml#/components/responses/TooManyRequests' }
+  /api/guest/session:
+    get:
+      tags: [Guests]
+      operationId: getGuestVisit
+      summary: The current visit (token not repeated)
+      security: [{ guestToken: [] }]
+      responses:
+        '200': { description: Visit., content: { application/json: { schema: { $ref: '#/components/schemas/GuestVisit' } } } }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+  /api/guest/attempts:
+    get:
+      tags: [Guests]
+      operationId: listGuestAttempts
+      summary: This visit's attempts, newest first
+      security: [{ guestToken: [] }]
+      responses:
+        '200':
+          description: Attempts.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AttemptSummary' } }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+    post:
+      tags: [Guests]
+      operationId: startGuestAttempt
+      summary: Start a guest attempt
+      description: >-
+        Same body and result as startAttempt, but only on exams opened to guests, with Free Public bank questions only,
+        at most the guest number of questions and minutes, and counted against the visit's attempts (not a student's
+        free attempts). A refused start isn't counted.
+      security: [{ guestToken: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartAttemptRequest' }
+      responses:
+        '201': { description: Attempt started., content: { application/json: { schema: { $ref: '#/components/schemas/AttemptView' } } } }
+        '200': { description: The attempt started earlier with the same Idempotency-Key., content: { application/json: { schema: { $ref: '#/components/schemas/AttemptView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+        '403':
+          description: GUEST_LIMIT_REACHED (the visit's attempts are used, or it has ended; `attemptsLeft`) or MODE_DISABLED.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '404':
+          description: EXAM_UNAVAILABLE (not published, or not open to guests).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '409':
+          description: CONFLICT when a Mock exam on this exam is already in progress in this visit.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '422':
+          description: INSUFFICIENT_QUESTIONS (no Free Public questions for the topics chosen).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '429': { $ref: './common.yaml#/components/responses/TooManyRequests' }
+  /api/guest/attempts/{attemptId}:
+    get:
+      tags: [Guests]
+      operationId: getGuestAttempt
+      summary: A guest attempt (as getAttempt). Another visit's attempts answer 404.
+      security: [{ guestToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200': { description: Attempt., content: { application/json: { schema: { $ref: '#/components/schemas/AttemptView' } } } }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/guest/attempts/{attemptId}/answers/{position}:
+    put:
+      tags: [Guests]
+      operationId: saveGuestAnswer
+      summary: Answer, change an answer or flag a question (as saveAnswer)
+      security: [{ guestToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - { name: position, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                selected: { type: array, maxItems: 5, items: { type: string, enum: [A, B, C, D, E] } }
+                flagged: { type: boolean }
+                timeSpentMs: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: The question as it now stands., content: { application/json: { schema: { $ref: '#/components/schemas/QuestionView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409':
+          description: ATTEMPT_EXPIRED, ATTEMPT_FINISHED, or CONFLICT when a checked answer is changed.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/guest/attempts/{attemptId}/submit:
+    post:
+      tags: [Guests]
+      operationId: submitGuestAttempt
+      summary: Finish and mark a guest attempt (as submitAttempt)
+      security: [{ guestToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200': { description: Finished attempt with its result., content: { application/json: { schema: { $ref: '#/components/schemas/AttemptView' } } } }
+        '401': { $ref: '#/components/responses/GuestVisitInvalid' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/attempts:
     get:
       tags: [Attempts]
@@ -285,6 +422,17 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    guestToken:
+      type: apiKey
+      in: header
+      name: X-Guest-Token
+      description: The token returned by startGuestVisit.
+  responses:
+    GuestVisitInvalid:
+      description: GUEST_SESSION_INVALID (token missing, unknown, or the visit was removed).
+      content:
+        application/problem+json:
+          schema: { $ref: './common.yaml#/components/schemas/Problem' }
   parameters:
     AttemptId:
       name: attemptId
@@ -292,6 +440,17 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    GuestVisit:
+      type: object
+      required: [expiresAt, open, attemptsLeft, maxAttempts, maxQuestions, maxMinutes]
+      properties:
+        token: { type: [string, 'null'], description: Only when the visit starts. Keep it; it can't be shown again. }
+        expiresAt: { type: string, format: date-time, description: Until then the visit can start attempts. }
+        open: { type: boolean }
+        attemptsLeft: { type: integer, minimum: 0 }
+        maxAttempts: { type: integer }
+        maxQuestions: { type: integer, description: Most questions in one guest attempt. }
+        maxMinutes: { type: integer, description: Longest time-based guest attempt. }
     StartAttemptRequest:
       type: object
       required: [examId, mode, sizeBy]
