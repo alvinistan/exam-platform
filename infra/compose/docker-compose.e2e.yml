@@ -52,6 +52,8 @@ services:
       AI_COMPATIBLE_API_KEY: e2e-fake-ai-key
       AI_COMPATIBLE_BASE_URL: http://fake-ai:8098/v1
       AI_COMPATIBLE_NAME: E2E checker (fake)
+      # The fake answers over plain http inside Docker's network; every other address still needs https.
+      KNOWLEDGE_AI_ALLOW_HTTP_HOSTS: fake-ai
 
   identity-service:
     depends_on:
