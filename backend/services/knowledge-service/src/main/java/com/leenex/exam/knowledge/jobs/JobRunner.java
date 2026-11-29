@@ -45,6 +45,11 @@ public class JobRunner implements DisposableBean {
         this.slots = new Semaphore(properties.concurrency());
     }
 
+    /** The name this instance claims jobs under; only the holder of a job can finish it. */
+    String workerId() {
+        return workerId;
+    }
+
     /** The job types this instance can run. */
     public Set<String> types() {
         return handlers.keySet();

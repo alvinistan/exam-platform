@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** The background job queue: idempotency, outcomes, retries, cancellation, lease recovery and the admin API. */
 class JobQueueTests extends KnowledgeTestSupport {
 
+    /** A different worker from the runner's own: it can claim jobs but the runner can't finish them for it. */
     private static final String WORKER = "test-worker";
 
     @Autowired
@@ -43,7 +44,7 @@ class JobQueueTests extends KnowledgeTestSupport {
 
     /** Claims everything queued and runs it on this thread, the way the worker does. */
     private void runQueued() {
-        for (Job job : store.claim(WORKER, 100)) {
+        for (Job job : store.claim(runner.workerId(), 100)) {
             runner.execute(job);
         }
     }
@@ -144,7 +145,7 @@ class JobQueueTests extends KnowledgeTestSupport {
     @Test
     void cancellingARunningJobStopsItAtItsNextProgressReport() {
         Job job = enqueue("TEST_STEPS", 3);
-        List<Job> claimed = store.claim(WORKER, 10);
+        List<Job> claimed = store.claim(runner.workerId(), 10);
         assertThat(store.cancel(job.id())).get().extracting(Job::status).isEqualTo(Job.Status.RUNNING);
         runner.execute(claimed.getFirst());
         Job cancelled = reload(job);
