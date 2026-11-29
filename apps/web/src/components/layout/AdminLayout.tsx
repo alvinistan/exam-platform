@@ -17,6 +17,7 @@ import {
   Receipt,
   Search,
   Users,
+  Target,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { PageLoading } from './PageLoading';
@@ -53,6 +54,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/ai/papers" className={linkClass}>
             <FileSearch aria-hidden="true" className="size-4" /> Past papers
+          </NavLink>
+          <NavLink to="/admin/ai/needs" className={linkClass}>
+            <Target aria-hidden="true" className="size-4" /> Topic needs
           </NavLink>
           <NavLink to="/admin/ai/writing" className={linkClass}>
             <PenLine aria-hidden="true" className="size-4" /> AI question writing

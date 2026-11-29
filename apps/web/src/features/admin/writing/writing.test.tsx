@@ -368,4 +368,39 @@ describe('AI question writing', () => {
     );
     expect(within(q1).queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
   });
+
+  it('suggests the exam topic the request was made for', async () => {
+    const target = { examId: 'e1', examTitle: 'O/L Science', topicId: 't0', topicTitle: 'Cells (plants)', reason: 'LOW_SUPPLY' };
+    const ready = question(1, { check: check(), sendBlocker: null });
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () => jsonResponse({ request: request({ target }), questions: [ready] }),
+      'GET /api/admin/ai/question-bank/status': () => jsonResponse({ configured: true }),
+      'GET /api/admin/catalog/subjects': () =>
+        jsonResponse([
+          {
+            id: 's1',
+            title: 'Biology',
+            status: 'ACTIVE',
+            modules: [
+              {
+                id: 'm1',
+                title: 'Topics',
+                status: 'ACTIVE',
+                topics: [
+                  { id: 't0', title: 'Cells (plants)', status: 'ACTIVE' },
+                  { id: 't1', title: 'Photosynthesis', status: 'ACTIVE' },
+                ],
+              },
+            ],
+          },
+        ]),
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    expect(await screen.findByText(/too few questions for students’ levels/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send ready questions (1)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Send to the question bank' });
+    // The target wins over the topic with the same name as the request.
+    await waitFor(() => expect(within(dialog).getByLabelText('Exam topic')).toHaveValue('t0'));
+  });
 });

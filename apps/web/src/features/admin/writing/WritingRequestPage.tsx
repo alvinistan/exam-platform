@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/problem';
 import {
   BANK_LABEL,
   STATUS,
+  TARGET_REASON,
   cancelJob,
   pages,
   reviewQuestion,
@@ -80,6 +81,11 @@ export function WritingRequestPage() {
           {r.made} of {r.count} written · {r.mode === 'VARIATION' ? 'variations' : 'new questions'} · {r.difficulty.toLowerCase()}
           {r.modelName && ` · ${r.modelName}`}
         </p>
+        {r.target && (
+          <p className="mt-1 text-[14px] text-ink-2">
+            For <strong>{r.target.examTitle}</strong> › <strong>{r.target.topicTitle}</strong> ({TARGET_REASON[r.target.reason]})
+          </p>
+        )}
       </div>
       {busy && (
         <Alert tone="info" title="Writing">
@@ -412,6 +418,7 @@ export function WritingRequestPage() {
         <SendDialog
           requestId={requestId}
           topic={r.topic}
+          targetTopicId={r.target?.topicId}
           ready={ready}
           onClose={() => setSending(false)}
           onSent={(res) => {

@@ -22,6 +22,7 @@ const norm = (s: string) =>
 export function SendDialog({
   requestId,
   topic,
+  targetTopicId,
   ready,
   onClose,
   onSent,
@@ -29,6 +30,8 @@ export function SendDialog({
   requestId: string;
   /** The writing request's topic name, used to suggest the exam topic. */
   topic: string;
+  /** The exam topic the request was made for (Phase 11), suggested first when it exists. */
+  targetTopicId?: string | undefined;
   ready: WrittenQuestion[];
   onClose: () => void;
   onSent: (r: SendResult) => void;
@@ -42,7 +45,9 @@ export function SendDialog({
         .map((m) => ({ subject: s.title, module: m.title, topics: m.topics.filter((t) => t.status === 'ACTIVE') })),
     )
     .filter((g) => g.topics.length > 0);
-  const suggested = topics.flatMap((g) => g.topics).find((t) => norm(t.title) === norm(topic))?.id ?? '';
+  const all = topics.flatMap((g) => g.topics);
+  const suggested =
+    all.find((t) => t.id === targetTopicId)?.id ?? all.find((t) => norm(t.title) === norm(topic))?.id ?? '';
   const [topicId, setTopicId] = useState('');
   const chosenTopic = topicId || suggested;
   const [bank, setBank] = useState<TargetBank>('MAIN');

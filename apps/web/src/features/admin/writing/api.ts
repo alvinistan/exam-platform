@@ -50,7 +50,26 @@ export interface WritingRequest {
   finishedAt: string | null;
   version: number;
   check: CheckRun;
+  /** The exam topic the questions are for, from Topic needs (Phase 11); null when not given. */
+  target: Target | null;
 }
+
+export type TargetReason = 'WEAK_TOPIC' | 'LOW_SUPPLY' | 'NO_QUESTIONS' | 'OTHER';
+
+export interface Target {
+  examId: string;
+  examTitle: string;
+  topicId: string;
+  topicTitle: string;
+  reason: TargetReason;
+}
+
+export const TARGET_REASON: Record<TargetReason, string> = {
+  WEAK_TOPIC: 'students struggle here',
+  LOW_SUPPLY: 'too few questions for students’ levels',
+  NO_QUESTIONS: 'no questions yet',
+  OTHER: 'chosen by an administrator',
+};
 
 export interface CheckRun {
   status: RequestStatus | null;
@@ -128,6 +147,7 @@ export interface RequestInput {
   module: string | null;
   topic: string | null;
   instructions: string | null;
+  target?: Target | null;
 }
 
 export interface Preview {
@@ -173,6 +193,14 @@ export const useRequests = () =>
     queryKey: writingKeys.list(),
     queryFn: ({ signal }) => apiFetch<WritingRequest[]>('/admin/ai/generation', { signal }),
     refetchInterval: (q) => (q.state.data?.some((r) => running(r.status)) ? 3000 : false),
+  });
+
+/** Requests written for one exam (Phase 11). */
+export const useRequestsForExam = (examId: string) =>
+  useQuery({
+    queryKey: [...writingKeys.list(), 'exam', examId] as const,
+    queryFn: ({ signal }) => apiFetch<WritingRequest[]>('/admin/ai/generation', { signal, query: { examId } }),
+    enabled: examId !== '',
   });
 
 export const useRequest = (id: string) =>
