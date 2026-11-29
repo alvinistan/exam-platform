@@ -70,7 +70,7 @@ describe('signed in', () => {
     mockApi(signedIn({ roles: ['ADMIN', 'STUDENT'] }));
     renderRoute('/');
     await userEvent.click(await screen.findByRole('button', { name: /Amaya Perera/ }));
-    expect(screen.getByRole('link', { name: 'Administration' })).toHaveAttribute('href', '/admin/users');
+    expect(await screen.findByRole('link', { name: 'Administration' })).toHaveAttribute('href', '/admin/users');
   });
 
   it('signs out on the server and in the page', async () => {
