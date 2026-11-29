@@ -1,5 +1,21 @@
 # Changelog
 
+## Exam categories as workspaces
+
+- **Admin → Categories → Open** a category (for example Cambridge, Edexcel, Local Examinations, School
+  Examinations) to work on everything for it in one place: Overview, Curricula, Books and notes, Past papers, Image
+  library, AI writing, and AI and instructions. The categories are the ones students already browse; none are built in.
+- Curricula now belong to a category; moving a curriculum moves its books, papers, images and AI writing with it.
+- **AI models per category:** a category can choose its own models for writing and checking questions; otherwise the
+  site-wide choice is used. The checker still can't be the writer, nor its provider unless allowed. Budgets stay
+  site-wide.
+- **Instructions for the AI per category** (for writing and for checking), added to every request as preferences;
+  the fixed rules always apply. Prompt versions `generate-mcq-v2` and `check-mcq-v2`.
+- **Guidance for admins** per category, shown on its overview and never sent to AI.
+- Image library: upload and preview a category's images (labelling comes in a later phase).
+- Migration knowledge V9 (`curriculum.category_id`, `category_setting`). Database tests (189), contract, guide
+  `docs/ai/CATEGORY_WORKSPACE_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_CATEGORIES.md`.
+
 ## AI extension Phase 8 — independent answer checks
 
 - On each AI writing request: **Check answers**. A second AI model (the **Checking questions** model in AI settings)

@@ -115,9 +115,16 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `generated_question` (changed) | + `answer_source` (WRITER / ADMIN), `answer_decided_by`, `answer_decided_at`, `answer_note` | ADMIN exactly when a decision time is set |
 | `generation_request` (changed) | + `check_status`, `check_job_id`, `check_model_name`, `check_warnings`, `check_error` | The latest checking run |
 
+### V9 — built: exam categories as workspaces
+
+| Table | Columns | Rules |
+|---|---|---|
+| `curriculum` (changed) | + `category_id` (the catalogue's exam category id, indexed; no copy of the category) | Null when not in a category |
+| `category_setting` | `category_id` (key), `generation_model_id`, `validation_model_id` (set null if the model is deleted), `allow_same_provider`, `writer_instructions` (≤ 2,000), `checker_instructions` (≤ 2,000), `guidance` (≤ 20,000), `version`, `updated_by`, `updated_at` | A model left empty means the site-wide one; the two models can't be the same |
+
 ### Planned
 
-**V9 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V10 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
 ## 2. Changes in existing databases (planned)
 

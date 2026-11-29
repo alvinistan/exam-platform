@@ -244,4 +244,13 @@ ok   knowledge "an admin settles the answer"     "UPDATE generated_question SET 
 deny knowledge "an unknown checking status"      "UPDATE generation_request SET check_status='DONE' WHERE id='$GR'"
 ok   knowledge "deleting a request removes its drafts" "DELETE FROM generation_request WHERE id='$GR'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM generated_question) OR EXISTS (SELECT 1 FROM validation_report) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 
+echo "== knowledge: exam categories"
+CATID=78000000-0000-0000-0000-000000000001
+ok   knowledge "a curriculum in a category"      "UPDATE curriculum SET category_id='$CATID' WHERE id='$CUR'"
+ok   knowledge "a category's own models and notes" "INSERT INTO category_setting (category_id,generation_model_id,writer_instructions,guidance) VALUES ('$CATID','$AIM','Use Cambridge command words.','Upload the syllabus first.')"
+deny knowledge "the same category twice"         "INSERT INTO category_setting (category_id) VALUES ('$CATID')"
+deny knowledge "the writer checking itself"      "UPDATE category_setting SET validation_model_id=generation_model_id WHERE category_id='$CATID'"
+deny knowledge "a note that is too long"         "UPDATE category_setting SET writer_instructions=repeat('x',2001) WHERE category_id='$CATID'"
+ok   knowledge "removing a model falls back to the site" "DELETE FROM ai_usage WHERE model_id='$AIM'; UPDATE chunk SET embedding_model_id=NULL WHERE embedding_model_id='$AIM'; UPDATE ai_task_setting SET model_id=NULL WHERE model_id='$AIM'; DELETE FROM ai_model WHERE id='$AIM'; DO \$\$ BEGIN IF (SELECT generation_model_id FROM category_setting WHERE category_id='$CATID') IS NOT NULL THEN RAISE EXCEPTION 'still set'; END IF; END \$\$"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]
