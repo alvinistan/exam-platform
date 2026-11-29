@@ -97,6 +97,7 @@ public abstract class KnowledgeTestSupport {
         jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM chunk");
         jdbc.update("DELETE FROM ai_usage");
+        jdbc.update("DELETE FROM category_setting");
         jdbc.update("UPDATE ai_task_setting SET model_id = NULL, allow_same_provider = false, version = 0");
         jdbc.update("UPDATE ai_budget SET limit_usd = 0, version = 0");
         jdbc.update("DELETE FROM ai_model");

@@ -7,6 +7,7 @@ import com.leenex.exam.knowledge.ai.AiProvider;
 import com.leenex.exam.knowledge.ai.AiStore;
 import com.leenex.exam.knowledge.ai.AiTask;
 import com.leenex.exam.knowledge.ai.AiUnavailable;
+import com.leenex.exam.knowledge.categories.CategoryStore;
 import com.leenex.exam.knowledge.jobs.Job;
 import com.leenex.exam.knowledge.jobs.JobContext;
 import com.leenex.exam.knowledge.jobs.JobHandler;
@@ -40,13 +41,16 @@ public class QuestionGeneration implements JobHandler {
     private final JobStore jobs;
     private final AiGateway ai;
     private final AiStore aiStore;
+    private final CategoryStore categories;
     private final JsonMapper json;
 
-    public QuestionGeneration(GenerationStore store, JobStore jobs, AiGateway ai, AiStore aiStore, JsonMapper json) {
+    public QuestionGeneration(GenerationStore store, JobStore jobs, AiGateway ai, AiStore aiStore, CategoryStore categories,
+            JsonMapper json) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
         this.aiStore = aiStore;
+        this.categories = categories;
         this.json = json;
     }
 
@@ -98,7 +102,7 @@ public class QuestionGeneration implements JobHandler {
         GenerationStore.Request r = store.request(id)
                 .orElseThrow(() -> new PermanentJobFailure("The request no longer exists."));
         GenerationStore.NodeInfo node = store.node(r.nodeId()).orElseThrow();
-        AiModel model = aiStore.task(AiTask.GENERATION).model();
+        AiModel model = aiStore.choice(AiTask.GENERATION, node.categoryId()).model();
         if (model == null) {
             throw new PermanentJobFailure("No model is chosen for writing questions in AI settings.");
         }
@@ -112,6 +116,7 @@ public class QuestionGeneration implements JobHandler {
         String system = Prompts.system(node.subject(), node.level());
         List<String> outcomes = store.outcomes(r.nodeId());
         List<String> facts = store.facts(r.nodeId());
+        String categoryNote = categories.note(node.categoryId(), false).orElse(null);
         int made = store.made(id);
         int dropped = 0;
         Map<String, Integer> reasons = new TreeMap<>();
@@ -126,10 +131,10 @@ public class QuestionGeneration implements JobHandler {
             }
             int n = Math.min(PER_CALL, r.count() - made);
             String user = Prompts.request(r.topic(), outcomes, facts, r.difficulty(), n, store.existingQuestions(r.nodeId(), 20),
-                    r.instructions(), r.seed(), ev.blocks());
+                    categoryNote, r.instructions(), r.seed(), ev.blocks());
             String reply;
             try {
-                reply = ai.complete(AiTask.GENERATION,
+                reply = ai.complete(AiTask.GENERATION, node.categoryId(),
                         new AiProvider.CompletionRequest(system, user, OUTPUT_TOKENS_PER_QUESTION * n, true, null),
                         context.jobId()).text();
             } catch (AiUnavailable | AiCallException e) {

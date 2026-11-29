@@ -222,7 +222,7 @@ class CheckTests extends KnowledgeTestSupport {
         mvc.perform(get("/api/admin/ai/generation/" + requestId + "/questions/" + q + "/checks").header("Authorization", admin))
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].status").value("PASS"))
-                .andExpect(jsonPath("$[0].promptVersion").value("check-mcq-v1"))
+                .andExpect(jsonPath("$[0].promptVersion").value("check-mcq-v2"))
                 .andExpect(jsonPath("$[0].writerModel").value("Gemini free"))
                 .andExpect(jsonPath("$[1].status").value("NEEDS_REVIEW"));
     }

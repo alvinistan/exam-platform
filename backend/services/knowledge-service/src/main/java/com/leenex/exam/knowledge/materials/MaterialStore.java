@@ -31,9 +31,9 @@ public class MaterialStore {
               FROM material m
               JOIN material_version v ON v.material_id = m.id AND v.version_no = m.current_version_no""";
 
-    /** The material filters; null means "any". */
-    public record MaterialFilter(UUID curriculumId, Material.Type type, Material.Status status,
-            Material.Approval approval, String titleContains) {
+    /** The material filters; null (or an empty list of types) means "any". */
+    public record MaterialFilter(UUID curriculumId, UUID categoryId, java.util.List<Material.Type> types,
+            Material.Status status, Material.Approval approval, String titleContains) {
     }
 
     private final JdbcClient jdbc;
@@ -44,11 +44,12 @@ public class MaterialStore {
 
     // ---- curricula ----
 
-    public List<Curriculum> curricula(boolean includeArchived) {
+    /** All curricula, or those of one category when {@code categoryId} is given. */
+    public List<Curriculum> curricula(boolean includeArchived, UUID categoryId) {
         return jdbc.sql(CURRICULUM_SELECT + "\n" + """
-                         WHERE (:all OR c.status = 'ACTIVE')
+                         WHERE (:all OR c.status = 'ACTIVE') AND (CAST(:category AS uuid) IS NULL OR c.category_id = :category)
                          ORDER BY lower(c.board), lower(c.level), lower(c.subject), lower(coalesce(c.subject_code, ''))""")
-                .param("all", includeArchived)
+                .param("all", includeArchived).param("category", categoryId)
                 .query(MaterialStore::curriculum).list();
     }
 
@@ -70,23 +71,25 @@ public class MaterialStore {
                 .query(Boolean.class).single();
     }
 
-    public void insertCurriculum(UUID id, String board, String level, String subject, String code, UUID by) {
+    public void insertCurriculum(UUID id, String board, String level, String subject, String code, UUID categoryId,
+            UUID by) {
         jdbc.sql("""
-                        INSERT INTO curriculum (id, board, level, subject, subject_code, created_by)
-                        VALUES (:id, :board, :level, :subject, :code, :by)""")
+                        INSERT INTO curriculum (id, board, level, subject, subject_code, category_id, created_by)
+                        VALUES (:id, :board, :level, :subject, :code, :category, :by)""")
                 .param("id", id).param("board", board).param("level", level).param("subject", subject)
-                .param("code", code).param("by", by)
+                .param("code", code).param("category", categoryId).param("by", by)
                 .update();
     }
 
     /** False when the version didn't match (someone else saved first). */
-    public boolean updateCurriculum(UUID id, int version, String board, String level, String subject, String code) {
+    public boolean updateCurriculum(UUID id, int version, String board, String level, String subject, String code,
+            UUID categoryId) {
         return jdbc.sql("""
                         UPDATE curriculum SET board = :board, level = :level, subject = :subject, subject_code = :code,
-                               version = version + 1, updated_at = now()
+                               category_id = :category, version = version + 1, updated_at = now()
                          WHERE id = :id AND version = :version""")
                 .param("id", id).param("version", version).param("board", board).param("level", level)
-                .param("subject", subject).param("code", code)
+                .param("subject", subject).param("code", code).param("category", categoryId)
                 .update() == 1;
     }
 
@@ -254,8 +257,11 @@ public class MaterialStore {
         if (f.curriculumId() != null) {
             sql.append(" AND m.curriculum_id = :curriculum");
         }
-        if (f.type() != null) {
-            sql.append(" AND m.material_type = :type");
+        if (f.categoryId() != null) {
+            sql.append(" AND m.curriculum_id IN (SELECT id FROM curriculum WHERE category_id = :category)");
+        }
+        if (f.types() != null && !f.types().isEmpty()) {
+            sql.append(" AND m.material_type IN (:types)");
         }
         if (f.status() != null) {
             sql.append(" AND m.status = :status");
@@ -289,8 +295,11 @@ public class MaterialStore {
             if (f.curriculumId() != null) {
                 spec = spec.param("curriculum", f.curriculumId());
             }
-            if (f.type() != null) {
-                spec = spec.param("type", f.type().name());
+            if (f.categoryId() != null) {
+                spec = spec.param("category", f.categoryId());
+            }
+            if (f.types() != null && !f.types().isEmpty()) {
+                spec = spec.param("types", f.types().stream().map(Enum::name).toList());
             }
             if (f.status() != null) {
                 spec = spec.param("status", f.status().name());
@@ -309,7 +318,8 @@ public class MaterialStore {
     private static Curriculum curriculum(ResultSet rs, int n) throws SQLException {
         return new Curriculum(
                 rs.getObject("id", UUID.class), rs.getString("board"), rs.getString("level"), rs.getString("subject"),
-                rs.getString("subject_code"), Curriculum.Status.valueOf(rs.getString("status")),
+                rs.getString("subject_code"), rs.getObject("category_id", UUID.class),
+                Curriculum.Status.valueOf(rs.getString("status")),
                 rs.getLong("material_count"), rs.getInt("version"), instant(rs, "created_at"),
                 instant(rs, "updated_at"));
     }

@@ -7,6 +7,7 @@ import com.leenex.exam.knowledge.ai.AiProvider;
 import com.leenex.exam.knowledge.ai.AiStore;
 import com.leenex.exam.knowledge.ai.AiTask;
 import com.leenex.exam.knowledge.ai.AiUnavailable;
+import com.leenex.exam.knowledge.categories.CategoryStore;
 import com.leenex.exam.knowledge.generation.GenerationStore;
 import com.leenex.exam.knowledge.jobs.Job;
 import com.leenex.exam.knowledge.jobs.JobContext;
@@ -36,10 +37,12 @@ public class AnswerCheck implements JobHandler {
     private final JobStore jobs;
     private final AiGateway ai;
     private final AiStore aiStore;
+    private final CategoryStore categories;
     private final JsonMapper json;
 
     public AnswerCheck(CheckStore checks, GenerationStore generation, JobStore jobs, AiGateway ai, AiStore aiStore,
-            JsonMapper json) {
+            CategoryStore categories, JsonMapper json) {
+        this.categories = categories;
         this.checks = checks;
         this.generation = generation;
         this.jobs = jobs;
@@ -72,8 +75,12 @@ public class AnswerCheck implements JobHandler {
                 List.of(), status == Job.Status.CANCELLED ? "Cancelled." : error);
     }
 
-    /** Why the checker can't be used for questions written by {@code writer}, or null. */
-    String independence(AiModel checker, UUID writerModelId) {
+    /**
+     * Why the checker can't be used for questions written by {@code writerModelId}, or null. The same-provider
+     * permission is the one that goes with the checker's choice (the exam category's, or the site-wide one).
+     */
+    String independence(AiStore.Choice choice, UUID writerModelId) {
+        AiModel checker = choice.model();
         if (checker == null) {
             return "No model is chosen for checking questions in AI settings.";
         }
@@ -81,8 +88,7 @@ public class AnswerCheck implements JobHandler {
             return "The checking model is the model that wrote these questions. Choose a different one in AI settings.";
         }
         AiModel writer = writerModelId == null ? null : aiStore.model(writerModelId).orElse(null);
-        if (writer != null && writer.provider() == checker.provider()
-                && !aiStore.task(AiTask.VALIDATION).allowSameProvider()) {
+        if (writer != null && writer.provider() == checker.provider() && !choice.allowSameProvider()) {
             return "The checking model must come from a different provider from the writing model, unless AI settings allow"
                     + " the same provider.";
         }
@@ -110,8 +116,9 @@ public class AnswerCheck implements JobHandler {
         GenerationStore.Request r = generation.request(id)
                 .orElseThrow(() -> new PermanentJobFailure("The request no longer exists."));
         GenerationStore.NodeInfo node = generation.node(r.nodeId()).orElseThrow();
-        AiModel model = aiStore.task(AiTask.VALIDATION).model();
-        String refused = independence(model, r.modelId());
+        AiStore.Choice choice = aiStore.choice(AiTask.VALIDATION, node.categoryId());
+        AiModel model = choice.model();
+        String refused = independence(choice, r.modelId());
         if (refused != null) {
             throw new PermanentJobFailure(refused);
         }
@@ -120,6 +127,7 @@ public class AnswerCheck implements JobHandler {
         checks.running(id, context.jobId());
 
         String system = CheckPrompts.system(node.subject(), node.level());
+        String categoryNote = categories.note(node.categoryId(), true).orElse(null);
         TreeMap<String, Integer> problems = new TreeMap<>();
         List<String> warnings = new ArrayList<>();
         int done = 0;
@@ -151,8 +159,9 @@ public class AnswerCheck implements JobHandler {
             } else {
                 String text;
                 try {
-                    text = ai.complete(AiTask.VALIDATION, new AiProvider.CompletionRequest(system,
-                            CheckPrompts.request(q.question(), q.options(), ev), OUTPUT_TOKENS, true, null), context.jobId()).text();
+                    text = ai.complete(AiTask.VALIDATION, node.categoryId(), new AiProvider.CompletionRequest(system,
+                            CheckPrompts.request(q.question(), q.options(), ev, categoryNote), OUTPUT_TOKENS, true, null),
+                            context.jobId()).text();
                 } catch (AiUnavailable | AiCallException e) {
                     if (e instanceof AiCallException c && c.retryable()) {
                         throw new IllegalStateException(c.getMessage(), c);

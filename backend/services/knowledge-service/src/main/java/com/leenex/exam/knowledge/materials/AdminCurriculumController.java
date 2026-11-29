@@ -29,10 +29,11 @@ public class AdminCurriculumController {
             @NotBlank @Size(min = 2, max = 120) String board,
             @NotBlank @Size(max = 120) String level,
             @NotBlank @Size(min = 2, max = 120) String subject,
-            @Size(max = 40) String subjectCode) {
+            @Size(max = 40) String subjectCode,
+            UUID categoryId) {
 
         MaterialService.CurriculumFields fields() {
-            return new MaterialService.CurriculumFields(board, level, subject, subjectCode);
+            return new MaterialService.CurriculumFields(board, level, subject, subjectCode, categoryId);
         }
     }
 
@@ -46,8 +47,9 @@ public class AdminCurriculumController {
     }
 
     @GetMapping
-    public List<Curriculum> list(@RequestParam(defaultValue = "false") boolean includeArchived) {
-        return materials.curricula(includeArchived);
+    public List<Curriculum> list(@RequestParam(defaultValue = "false") boolean includeArchived,
+            @RequestParam(required = false) UUID categoryId) {
+        return materials.curricula(includeArchived, categoryId);
     }
 
     @PostMapping

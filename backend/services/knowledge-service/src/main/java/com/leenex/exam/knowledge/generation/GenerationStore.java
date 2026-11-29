@@ -128,8 +128,13 @@ public class GenerationStore {
                         strings(rs.getString("check_warnings")), rs.getString("check_error")));
     }
 
-    public List<Request> list() {
-        return jdbc.sql(REQUEST + " ORDER BY r.created_at DESC LIMIT 200").query(this::mapRequest).list();
+    /** Newest first; only those of one category when {@code categoryId} is given. */
+    public List<Request> list(UUID categoryId) {
+        return jdbc.sql(REQUEST + """
+                         WHERE CAST(:category AS uuid) IS NULL
+                            OR r.curriculum_id IN (SELECT id FROM curriculum WHERE category_id = :category)
+                         ORDER BY r.created_at DESC LIMIT 200""")
+                .param("category", categoryId).query(this::mapRequest).list();
     }
 
     public Optional<Request> request(UUID id) {
@@ -318,18 +323,19 @@ public class GenerationStore {
                 .query(String.class).list();
     }
 
+    /** A knowledge-map item with its curriculum's subject, level and exam category (may be null). */
     public record NodeInfo(UUID id, UUID curriculumId, String name, String kind, String status, String subject,
-            String level) {
+            String level, UUID categoryId) {
     }
 
     public Optional<NodeInfo> node(UUID id) {
         return jdbc.sql("""
-                        SELECT n.id, n.curriculum_id, n.name, n.kind, n.status, c.subject, c.level
+                        SELECT n.id, n.curriculum_id, n.name, n.kind, n.status, c.subject, c.level, c.category_id
                           FROM knowledge_node n JOIN curriculum c ON c.id = n.curriculum_id WHERE n.id = :id""")
                 .param("id", id)
                 .query((rs, i) -> new NodeInfo(rs.getObject("id", UUID.class), rs.getObject("curriculum_id", UUID.class),
                         rs.getString("name"), rs.getString("kind"), rs.getString("status"), rs.getString("subject"),
-                        rs.getString("level")))
+                        rs.getString("level"), rs.getObject("category_id", UUID.class)))
                 .optional();
     }
 }

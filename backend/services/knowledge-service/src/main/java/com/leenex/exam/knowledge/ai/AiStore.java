@@ -123,6 +123,39 @@ public class AiStore {
         return tasks().stream().filter(t -> t.task() == task).findFirst().orElseThrow();
     }
 
+    /**
+     * The model to use for a task, and where the choice came from.
+     *
+     * @param fromCategory true when the exam category chose it, false for the site-wide choice
+     * @param allowSameProvider for VALIDATION: whether the checker may come from the writer's provider
+     */
+    public record Choice(AiModel model, boolean fromCategory, boolean allowSameProvider) {
+    }
+
+    /**
+     * Writing and checking can be chosen per exam category; a category that didn't choose (or any other task) uses the
+     * site-wide setting. The same-provider permission goes with whoever chose the checking model.
+     */
+    public Choice choice(AiTask task, UUID categoryId) {
+        TaskSetting site = task(task);
+        if (categoryId != null && (task == AiTask.GENERATION || task == AiTask.VALIDATION)) {
+            Optional<Choice> own = jdbc.sql("""
+                            SELECT CASE WHEN :task = 'GENERATION' THEN generation_model_id ELSE validation_model_id END AS m,
+                                   allow_same_provider
+                              FROM category_setting WHERE category_id = :c""")
+                    .param("task", task.name()).param("c", categoryId)
+                    .query((rs, n) -> {
+                        UUID m = rs.getObject("m", UUID.class);
+                        return m == null ? null : new Choice(model(m).orElse(null), true, rs.getBoolean("allow_same_provider"));
+                    })
+                    .optional();
+            if (own.isPresent()) {
+                return own.get();
+            }
+        }
+        return new Choice(site.model(), false, site.allowSameProvider());
+    }
+
     public boolean updateTask(AiTask task, int expectedVersion, UUID modelId, boolean allowSameProvider, UUID by) {
         return jdbc.sql("""
                         UPDATE ai_task_setting
