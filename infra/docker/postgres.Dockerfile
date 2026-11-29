@@ -27,12 +27,14 @@ RUN set -eux; \
 # Security fixes (CI's image scan):
 # - apk upgrade: the base image's Alpine packages (e.g. libxml2) can lag behind their fixed versions.
 # - The upstream gosu binary is built with an old Go version with known CRITICAL issues. Alpine's su-exec (plain C)
-#   does the same job with the same command line, so it takes gosu's place.
+#   does the same job with the same command line, so a two-line script calling it takes gosu's place. (A plain
+#   symlink isn't enough: image scanners skip symlinks and keep reporting the old file from the base layer.)
 RUN set -eux; \
     apk upgrade --no-cache; \
     apk add --no-cache su-exec; \
     rm -f /usr/local/bin/gosu; \
-    ln -s "$(command -v su-exec)" /usr/local/bin/gosu
+    printf '#!/bin/sh\nexec su-exec "$@"\n' > /usr/local/bin/gosu; \
+    chmod 755 /usr/local/bin/gosu
 
 # Run as the postgres user, never root. The official entrypoint supports this: it skips the root-only step of
 # fixing folder ownership. The data folder already belongs to this user (uid 70), on new and existing volumes.
