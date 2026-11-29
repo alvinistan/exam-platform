@@ -178,7 +178,7 @@ public class AiGateway {
         return null;
     }
 
-    static BigDecimal cost(AiModel m, int tokensIn, int tokensOut) {
+    public static BigDecimal cost(AiModel m, int tokensIn, int tokensOut) {
         if (m.free()) {
             return BigDecimal.ZERO;
         }
@@ -189,7 +189,7 @@ public class AiGateway {
     }
 
     /** About four characters per token, rounded up; good enough to check a budget before a call. */
-    static int estimateTokens(String text) {
+    public static int estimateTokens(String text) {
         return text == null || text.isEmpty() ? 0 : (text.length() + 3) / 4;
     }
 

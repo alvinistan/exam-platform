@@ -82,6 +82,7 @@ public abstract class KnowledgeTestSupport {
      * clean whatever ran before it.
      */
     protected void cleanLibrary() {
+        jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM paper_extraction");
         jdbc.update("DELETE FROM knowledge_node");
         jdbc.update("DELETE FROM job");
@@ -93,6 +94,7 @@ public abstract class KnowledgeTestSupport {
     /** Puts AI settings back to how a new server starts: no models, no task choices, $0 budgets, no usage, no chunks. */
     protected void resetAi() {
         FakeAi.reset();
+        jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM chunk");
         jdbc.update("DELETE FROM ai_usage");
         jdbc.update("UPDATE ai_task_setting SET model_id = NULL, allow_same_provider = false, version = 0");
