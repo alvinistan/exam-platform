@@ -30,7 +30,7 @@ spring:
             - id: assessment
               uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/attempts/**,/api/progress/**,/api/admin/attempts/**
+                - Path=/api/attempts/**,/api/progress/**,/api/admin/attempts/**,/api/guest/**
             - id: learning
               uri: ${LEARNING_SERVICE_URL:http://localhost:8084}
               predicates:
@@ -65,6 +65,20 @@ gateway:
       key: IP
       capacity: 300
       refill-per-minute: 300
+    # Guest exams (Phase 10): no sign-in, so limits are per address. A few visits at once (a family or a class on one
+    # connection), then two a minute; starting guest attempts a little faster.
+    - name: guest-visit
+      paths: [/api/guest/sessions]
+      methods: [POST]
+      key: IP
+      capacity: 10
+      refill-per-minute: 2
+    - name: guest-start
+      paths: [/api/guest/attempts]
+      methods: [POST]
+      key: IP
+      capacity: 20
+      refill-per-minute: 5
     - name: checkout
       paths: [/api/subscriptions/checkout]
       methods: [POST]

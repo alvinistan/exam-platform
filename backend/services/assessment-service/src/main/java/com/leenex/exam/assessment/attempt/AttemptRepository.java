@@ -23,7 +23,7 @@ public class AttemptRepository {
                              OffsetDateTime startedAt, OffsetDateTime expiresAt, OffsetDateTime lastActivityAt,
                              OffsetDateTime finishedAt, BigDecimal score, BigDecimal maxScore, Integer correctCount,
                              Integer incorrectCount, Integer unansweredCount, List<UUID> topicIds, int questionCount,
-                             Integer plannedCount) {
+                             Integer plannedCount, boolean guest) {
 
         public boolean finished() {
             return "SCORED".equals(status);
@@ -41,7 +41,8 @@ public class AttemptRepository {
     public record NewAttempt(UUID id, UUID studentId, UUID examId, String examTitle, String examSlug, String mode,
                              String generation, Integer requestedCount, Integer requestedSeconds, String bank,
                              String accessReason, String configJson, OffsetDateTime startedAt,
-                             OffsetDateTime expiresAt, String idempotencyKey, List<UUID> topicIds, Integer plannedCount) {
+                             OffsetDateTime expiresAt, String idempotencyKey, List<UUID> topicIds, Integer plannedCount,
+                             UUID guestSessionId) {
     }
 
     public record NewQuestion(int position, UUID questionId, UUID versionId, UUID topicId, String topicTitle,
@@ -65,9 +66,10 @@ public class AttemptRepository {
         jdbc.sql("""
                 INSERT INTO attempt (id, student_id, exam_id, exam_title, exam_slug, mode, generation, requested_count,
                     requested_seconds, bank, access_reason, config_snapshot, started_at, expires_at, last_activity_at,
-                    idempotency_key, topic_ids, planned_count)
+                    idempotency_key, topic_ids, planned_count, owner_kind, guest_session_id)
                 VALUES (:id, :student, :exam, :title, :slug, :mode, :generation, :count, :seconds, :bank, :reason,
-                    CAST(:config AS jsonb), :started, :expires, :started, :key, CAST(:topics AS uuid[]), :planned)
+                    CAST(:config AS jsonb), :started, :expires, :started, :key, CAST(:topics AS uuid[]), :planned,
+                    :owner, :guest)
                 """)
                 .param("id", a.id()).param("student", a.studentId()).param("exam", a.examId())
                 .param("title", a.examTitle()).param("slug", a.examSlug()).param("mode", a.mode())
@@ -76,6 +78,7 @@ public class AttemptRepository {
                 .param("config", a.configJson()).param("started", a.startedAt()).param("expires", a.expiresAt())
                 .param("key", a.idempotencyKey()).param("topics", array(a.topicIds().stream().map(UUID::toString).toList()))
                 .param("planned", a.plannedCount())
+                .param("owner", a.guestSessionId() == null ? "STUDENT" : "GUEST").param("guest", a.guestSessionId())
                 .update();
         for (NewQuestion q : questions) {
             insertQuestion(a.id(), q);
@@ -219,7 +222,8 @@ public class AttemptRepository {
                 rs.getObject("last_activity_at", OffsetDateTime.class), rs.getObject("finished_at", OffsetDateTime.class),
                 rs.getBigDecimal("score"), rs.getBigDecimal("max_score"), (Integer) rs.getObject("correct_count"),
                 (Integer) rs.getObject("incorrect_count"), (Integer) rs.getObject("unanswered_count"),
-                uuids(rs.getArray("topic_ids")), rs.getInt("question_count"), (Integer) rs.getObject("planned_count"));
+                uuids(rs.getArray("topic_ids")), rs.getInt("question_count"), (Integer) rs.getObject("planned_count"),
+                "GUEST".equals(rs.getString("owner_kind")));
     }
 
     private static QuestionRow question(ResultSet rs, int n) throws SQLException {
