@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ban, Gavel, RotateCcw, ShieldCheck, Square } from 'lucide-react';
+import { Ban, Gavel, Library, RotateCcw, Send, ShieldCheck, Square } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import {
+  BANK_LABEL,
   STATUS,
   cancelJob,
   pages,
   reviewQuestion,
+  useBankStatus,
   useRequest,
   writingKeys,
   type CheckInput,
   type CheckStatus,
   type Detail,
+  type SendResult,
   type WrittenQuestion,
 } from './api';
 import { CheckDialog, CheckResult, DecideDialog } from './CheckParts';
+import { SendDialog } from './SendParts';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -31,6 +35,9 @@ export function WritingRequestPage() {
   const [rejecting, setRejecting] = useState<WrittenQuestion | null>(null);
   const [deciding, setDeciding] = useState<WrittenQuestion | null>(null);
   const [checking, setChecking] = useState<{ input: CheckInput; title: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState<SendResult>();
+  const bankStatus = useBankStatus();
   const [error, setError] = useState<string>();
   const cancel = useMutation({
     mutationFn: (jobId: string) => cancelJob(jobId),
@@ -54,6 +61,8 @@ export function WritingRequestPage() {
     if (q.check) t[q.check.status] = (t[q.check.status] ?? 0) + 1;
     return t;
   }, {});
+  const ready = drafts.filter((q) => q.sendBlocker === null);
+  const sent = questions.filter((q) => q.status === 'SENT');
   const saved = (d: Detail) => {
     queryClient.setQueryData(writingKeys.detail(requestId), d);
     void queryClient.invalidateQueries({ queryKey: writingKeys.list() });
@@ -183,6 +192,61 @@ export function WritingRequestPage() {
         </section>
       )}
 
+      {!busy && (drafts.length > 0 || sent.length > 0) && (
+        <section aria-labelledby="to-bank">
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="to-bank" className="font-bold">
+                  Question bank
+                </h2>
+                <p className="text-[14px] text-muted">
+                  {ready.length} ready to send · {sent.length} sent. Ready means checked, and either the checker agreed or an
+                  admin decided the answer. A reviewer checks each one in the question bank before it can be published.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                disabled={ready.length === 0 || bankStatus.data?.configured === false}
+                onClick={() => {
+                  setSendResult(undefined);
+                  setSending(true);
+                }}
+              >
+                <Send aria-hidden="true" className="size-4" /> Send ready questions ({ready.length})
+              </Button>
+            </div>
+            {bankStatus.data?.configured === false && (
+              <Alert tone="info" title="Sending isn’t set up on this server">
+                Whoever runs the server needs to set KNOWLEDGE_SERVICE_CLIENT_SECRET (see the deployment notes).
+              </Alert>
+            )}
+            {sendResult && (
+              <Alert
+                tone={sendResult.stoppedBecause ? 'warning' : 'success'}
+                title={`${sendResult.sent} sent to the question bank.`}
+              >
+                {sendResult.stoppedBecause && <p>Stopped: {sendResult.stoppedBecause}</p>}
+                {sendResult.skipped.length > 0 && (
+                  <ul className="list-disc pl-5">
+                    {sendResult.skipped.map((s) => (
+                      <li key={s.questionId}>
+                        Question {s.position + 1}: {s.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {sendResult.sent > 0 && (
+                  <p>
+                    <Link to="/review">Open the review queue</Link>
+                  </p>
+                )}
+              </Alert>
+            )}
+          </Card>
+        </section>
+      )}
+
       {r.seed && (
         <Card className="p-5">
           <h2 className="mb-2 font-bold">Variations of</h2>
@@ -225,12 +289,22 @@ export function WritingRequestPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
                       <span className="text-base font-extrabold text-ink tabular-nums">{i + 1}.</span>
-                      <Badge tone={q.status === 'REJECTED' ? 'neutral' : 'warning'}>
-                        {q.status === 'REJECTED' ? 'Rejected' : 'Draft'}
+                      <Badge tone={q.status === 'REJECTED' ? 'neutral' : q.status === 'SENT' ? 'free' : 'warning'}>
+                        {q.status === 'REJECTED' ? 'Rejected' : q.status === 'SENT' ? 'In the question bank' : 'Draft'}
                       </Badge>
                       {q.difficulty.toLowerCase()}
                     </p>
-                    {q.status === 'DRAFT' ? (
+                    {q.status === 'SENT' ? (
+                      q.sentQuestionId && (
+                        <Link
+                          to={`/review/${q.sentQuestionId}`}
+                          className="inline-flex items-center gap-1.5 text-[14px] font-semibold"
+                          aria-label={`Open question ${i + 1} in the question bank`}
+                        >
+                          <Library aria-hidden="true" className="size-4" /> {q.sentBank ? BANK_LABEL[q.sentBank] : 'Open'}
+                        </Link>
+                      )
+                    ) : q.status === 'DRAFT' ? (
                       <Button size="sm" variant="ghost" aria-label={`Reject question ${i + 1}`} onClick={() => setRejecting(q)}>
                         <Ban aria-hidden="true" className="size-4" /> Reject
                       </Button>
@@ -300,11 +374,12 @@ export function WritingRequestPage() {
                   {q.check && q.status === 'DRAFT' && <CheckResult check={q.check} correct={q.correct} />}
                   {q.status === 'DRAFT' && q.check && (
                     <div className="flex flex-wrap gap-2">
-                      {q.check?.status === 'NEEDS_REVIEW' && q.answerSource === 'WRITER' && (
-                        <Button size="sm" aria-label={`Decide the answer of question ${i + 1}`} onClick={() => setDeciding(q)}>
-                          <Gavel aria-hidden="true" className="size-4" /> Decide the answer
-                        </Button>
-                      )}
+                      {(q.check?.status === 'NEEDS_REVIEW' || q.check?.status === 'INSUFFICIENT_EVIDENCE') &&
+                        q.answerSource === 'WRITER' && (
+                          <Button size="sm" aria-label={`Decide the answer of question ${i + 1}`} onClick={() => setDeciding(q)}>
+                            <Gavel aria-hidden="true" className="size-4" /> Decide the answer
+                          </Button>
+                        )}
                       {q.check && (
                         <Button
                           size="sm"
@@ -323,12 +398,28 @@ export function WritingRequestPage() {
                       )}
                     </div>
                   )}
+                  {q.status === 'DRAFT' && q.check && q.sendBlocker && (
+                    <p className="text-[13px] text-muted">Not ready for the question bank: {q.sendBlocker}</p>
+                  )}
                   {q.reviewNote && <p className="text-[13px] text-muted">Rejected: {q.reviewNote}</p>}
                 </Card>
               </li>
             ))}
           </ol>
         </section>
+      )}
+      {sending && (
+        <SendDialog
+          requestId={requestId}
+          topic={r.topic}
+          ready={ready}
+          onClose={() => setSending(false)}
+          onSent={(res) => {
+            saved(res.detail);
+            setSendResult(res);
+            setSending(false);
+          }}
+        />
       )}
       {checking && (
         <CheckDialog

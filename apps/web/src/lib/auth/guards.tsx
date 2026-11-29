@@ -31,10 +31,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
  * Hides a page from users without the role. This is only for a clear experience: the server enforces roles on
  * every request regardless.
  */
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({ role, children }: { role: Role | readonly Role[]; children: ReactNode }) {
   const { state, hasRole } = useAuth();
   if (state.status !== 'signedIn') return <RequireAuth>{children}</RequireAuth>;
-  if (!hasRole(role)) {
+  const roles: readonly Role[] = typeof role === 'string' ? [role] : role;
+  if (!roles.some((r) => hasRole(r))) {
     return (
       <EmptyState headingLevel="h1" icon={ShieldAlert} title="You don't have access to this page">
         <p>Ask an administrator if you think you should.</p>

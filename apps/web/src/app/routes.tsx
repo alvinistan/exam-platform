@@ -8,6 +8,8 @@ import {
   AdminLayout,
   AttemptPage,
   CategoriesPage,
+  ReviewQueuePage,
+  ReviewQuestionPage,
   CategoryWorkspacePage,
   CheckoutCancelPage,
   CheckoutPage,
@@ -140,6 +142,22 @@ export const routes: RouteObject[] = [
           <RequireAuth>
             <ReceiptPage />
           </RequireAuth>
+        ),
+      },
+      {
+        path: 'review',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <ReviewQueuePage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'review/:questionId',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <ReviewQuestionPage />
+          </RequireRole>
         ),
       },
       {

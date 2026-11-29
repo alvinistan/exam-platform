@@ -7,10 +7,10 @@ import { z } from 'zod';
 import { Alert, Avatar, Badge, Button, Dialog, EmptyState, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { setAdmin, setStatus, useUsers, userKeys, type AdminUser, type UserFilters } from './api';
+import { setAdmin, setReviewer, setStatus, useUsers, userKeys, type AdminUser, type UserFilters } from './api';
 
 type PendingAction =
-  | { kind: 'grant' | 'revoke'; user: AdminUser }
+  | { kind: 'grant' | 'revoke' | 'grantReviewer' | 'revokeReviewer'; user: AdminUser }
   | { kind: 'suspend' | 'reactivate'; user: AdminUser };
 
 const reasonSchema = z.object({
@@ -55,6 +55,10 @@ export function UsersPage() {
           return setAdmin(act.user.id, true);
         case 'revoke':
           return setAdmin(act.user.id, false);
+        case 'grantReviewer':
+          return setReviewer(act.user.id, true);
+        case 'revokeReviewer':
+          return setReviewer(act.user.id, false);
         case 'suspend':
           return setStatus(act.user.id, 'SUSPENDED', reason ?? '');
         case 'reactivate':
@@ -65,6 +69,8 @@ export function UsersPage() {
       const messages = {
         grant: `${act.user.displayName} is now an administrator.`,
         revoke: `${act.user.displayName} is no longer an administrator.`,
+        grantReviewer: `${act.user.displayName} can now review AI-written questions.`,
+        revokeReviewer: `${act.user.displayName} is no longer a reviewer.`,
         suspend: `${act.user.displayName} is suspended and signed out everywhere.`,
         reactivate: `${act.user.displayName} can sign in again.`,
       };
@@ -94,7 +100,10 @@ export function UsersPage() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
-        <p className="text-muted">Everyone who has signed in. Give administrator access or suspend accounts.</p>
+        <p className="text-muted">
+          Everyone who has signed in. Give administrator or reviewer access, or suspend accounts. Reviewers check
+          AI-written questions; they can’t use the admin area.
+        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[1fr_180px_180px]">
@@ -112,6 +121,7 @@ export function UsersPage() {
         <SelectField label="Role" value={role} onChange={(e) => setRole(e.target.value as UserFilters['role'])}>
           <option value="">All roles</option>
           <option value="ADMIN">Administrators</option>
+          <option value="REVIEWER">Reviewers</option>
           <option value="STUDENT">Students</option>
         </SelectField>
         <SelectField label="Status" value={status} onChange={(e) => setStatusFilter(e.target.value as UserFilters['status'])}>
@@ -159,6 +169,7 @@ export function UsersPage() {
               <tbody>
                 {users.data.items.map((u) => {
                   const isAdmin = u.roles.includes('ADMIN');
+                  const isReviewer = u.roles.includes('REVIEWER');
                   const isMe = u.id === myId;
                   return (
                     <tr key={u.id} className="border-b border-border last:border-b-0">
@@ -174,7 +185,10 @@ export function UsersPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge tone={isAdmin ? 'primary' : 'neutral'}>{isAdmin ? 'Administrator' : 'Student'}</Badge>
+                        <span className="flex flex-wrap gap-1.5">
+                          <Badge tone={isAdmin ? 'primary' : 'neutral'}>{isAdmin ? 'Administrator' : 'Student'}</Badge>
+                          {isReviewer && <Badge tone="warning">Reviewer</Badge>}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={u.status === 'ACTIVE' ? 'free' : 'danger'}>
@@ -194,6 +208,14 @@ export function UsersPage() {
                               onClick={() => open({ kind: isAdmin ? 'revoke' : 'grant', user: u })}
                             >
                               {isAdmin ? 'Remove admin' : 'Make admin'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              aria-label={`${isReviewer ? 'Remove reviewer' : 'Make reviewer'} for ${u.displayName}`}
+                              onClick={() => open({ kind: isReviewer ? 'revokeReviewer' : 'grantReviewer', user: u })}
+                            >
+                              {isReviewer ? 'Remove reviewer' : 'Make reviewer'}
                             </Button>
                             <Button
                               size="sm"
@@ -241,6 +263,10 @@ export function UsersPage() {
             ? `Make ${pending.user.displayName} an administrator?`
             : pending?.kind === 'revoke'
               ? `Remove ${pending.user.displayName}’s administrator access?`
+              : pending?.kind === 'grantReviewer'
+                ? `Make ${pending.user.displayName} a reviewer?`
+                : pending?.kind === 'revokeReviewer'
+                  ? `Remove ${pending.user.displayName}’s reviewer access?`
               : pending?.kind === 'suspend'
                 ? `Suspend ${pending.user.displayName}?`
                 : `Reactivate ${pending?.user.displayName ?? ''}?`
@@ -248,8 +274,10 @@ export function UsersPage() {
         description={
           pending?.kind === 'grant'
             ? 'Administrators can manage exams, questions, plans and every user account.'
-            : pending?.kind === 'revoke'
+            : pending?.kind === 'revoke' || pending?.kind === 'revokeReviewer'
               ? 'They keep their student account. The change applies within 15 minutes.'
+              : pending?.kind === 'grantReviewer'
+                ? 'Reviewers approve, send back or reject AI-written questions. Only administrators edit and publish.'
               : pending?.kind === 'suspend'
                 ? 'They are signed out on every device and can’t sign in until reactivated. Their data is kept.'
                 : 'They will be able to sign in again.'
@@ -289,6 +317,10 @@ export function UsersPage() {
                 ? 'Make admin'
                 : pending?.kind === 'revoke'
                   ? 'Remove admin'
+                  : pending?.kind === 'grantReviewer'
+                    ? 'Make reviewer'
+                    : pending?.kind === 'revokeReviewer'
+                      ? 'Remove reviewer'
                   : pending?.kind === 'suspend'
                     ? 'Suspend'
                     : 'Reactivate'}

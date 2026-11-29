@@ -98,12 +98,19 @@ export interface WrittenQuestion {
   difficulty: 'SIMPLE' | 'MEDIUM' | 'HARD';
   evidence: Evidence[];
   warnings: string[];
-  status: 'DRAFT' | 'REJECTED';
+  status: 'DRAFT' | 'REJECTED' | 'SENT';
   reviewNote: string | null;
   version: number;
   answerSource: 'WRITER' | 'ADMIN';
   answerNote: string | null;
   check: Check | null;
+  /** Why it can't be sent to the question bank yet; null when it can (the server's rule). */
+  sendBlocker: string | null;
+  /** The question it became in the question bank, once sent. */
+  sentQuestionId: string | null;
+  /** MAIN, or TRIAL (the Free Public bank). */
+  sentBank: 'MAIN' | 'TRIAL' | null;
+  sentAt: string | null;
 }
 
 export interface Detail {
@@ -220,6 +227,26 @@ export const decideAnswer = (q: WrittenQuestion, correct: string, note: string |
     json: { correct, note },
     headers: { 'If-Match': `"${q.version}"` },
   });
+
+export type TargetBank = 'MAIN' | 'TRIAL';
+export const BANK_LABEL: Record<TargetBank, string> = { MAIN: 'Main bank', TRIAL: 'Free Public bank' };
+
+export interface SendResult {
+  sent: number;
+  skipped: { questionId: string; position: number; reason: string }[];
+  stoppedBecause: string | null;
+  detail: Detail;
+}
+
+export const useBankStatus = () =>
+  useQuery({
+    queryKey: [...writingKeys.all, 'bank-status'] as const,
+    queryFn: ({ signal }) => apiFetch<{ configured: boolean }>('/admin/ai/question-bank/status', { signal }),
+    staleTime: 60_000,
+  });
+
+export const sendToBank = (requestId: string, input: { questionIds: string[] | null; topicId: string; bank: TargetBank }) =>
+  apiFetch<SendResult>(`/admin/ai/generation/${requestId}/send`, { method: 'POST', json: input });
 
 export const cancelJob = (jobId: string) => apiFetch<unknown>(`/admin/ai/jobs/${jobId}/cancel`, { method: 'POST' });
 

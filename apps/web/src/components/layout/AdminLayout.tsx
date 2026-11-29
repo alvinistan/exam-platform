@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router';
 import {
   Bot,
   ChartColumn,
+  ClipboardCheck,
   CreditCard,
   FileQuestion,
   FileSearch,
@@ -55,6 +56,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/ai/writing" className={linkClass}>
             <PenLine aria-hidden="true" className="size-4" /> AI question writing
+          </NavLink>
+          <NavLink to="/review" className={linkClass}>
+            <ClipboardCheck aria-hidden="true" className="size-4" /> Review AI questions
           </NavLink>
           <NavLink to="/admin/ai" end className={linkClass}>
             <Bot aria-hidden="true" className="size-4" /> AI settings

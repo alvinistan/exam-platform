@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { ChartNoAxesColumn, ChevronDown, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { ChartNoAxesColumn, ChevronDown, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { Avatar, Button, Skeleton } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 
@@ -87,6 +87,11 @@ export function AccountMenu() {
             <Link to="/account" className={itemClass}>
               <UserRound aria-hidden="true" className="size-4 text-muted" /> Your account
             </Link>
+            {(hasRole('REVIEWER') || hasRole('ADMIN')) && (
+              <Link to="/review" className={itemClass}>
+                <ClipboardCheck aria-hidden="true" className="size-4 text-muted" /> Review AI questions
+              </Link>
+            )}
             {hasRole('ADMIN') && (
               <Link to="/admin/users" className={itemClass}>
                 <LayoutDashboard aria-hidden="true" className="size-4 text-muted" /> Administration

@@ -97,4 +97,25 @@ describe('admin users page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove admin' }));
     expect(await within(dialog).findByText('The last administrator can’t be removed.')).toBeInTheDocument();
   });
+
+  it('makes someone a reviewer after confirming', async () => {
+    let method = '';
+    let reviewer = false;
+    mockApi({
+      ...signedIn(admin),
+      'GET /api/admin/users': () => page([user('u-2', 'Nimal Silva', reviewer ? { roles: ['STUDENT', 'REVIEWER'] } : {})]),
+      'PUT /api/admin/users/u-2/roles/REVIEWER': ({ init }) => {
+        method = init?.method ?? '';
+        reviewer = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderRoute('/admin/users');
+    await userEvent.click(await screen.findByRole('button', { name: 'Make reviewer for Nimal Silva' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Make Nimal Silva a reviewer?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make reviewer' }));
+    expect(await screen.findByText('Nimal Silva can now review AI-written questions.')).toBeInTheDocument();
+    expect(method).toBe('PUT');
+    expect(await screen.findByRole('button', { name: 'Remove reviewer for Nimal Silva' })).toBeInTheDocument();
+  });
 });
