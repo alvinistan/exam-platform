@@ -20,14 +20,29 @@ the existing conventions:
 - The gateway routes `/api/admin/ai/**` to knowledge-service.
 - Students get 403, and callers without a token get 401. Every endpoint is checked by `EndpointSecurityTests`.
 
+## Built (Phase 3): material library
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/curricula?includeArchived` | Curricula, sorted by board, level, subject |
+| `POST /api/admin/ai/curricula` | Add one. 409 if the same board, level, subject and code exist |
+| `PUT /api/admin/ai/curricula/{id}` + `If-Match` | Edit. 409 if someone else saved first |
+| `POST /api/admin/ai/curricula/{id}/archive` `{archived}` | Archive or restore |
+| `GET /api/admin/ai/materials?curriculumId&type&status&approval&q&page&size` | List and search |
+| `POST /api/admin/ai/materials` (multipart: `details` JSON + `file`) | Add a material at version 1. 415 for a file type that isn't accepted, 409 with `duplicateOf` for a file already in the library |
+| `GET /api/admin/ai/materials/{id}` | One material with every version |
+| `PUT /api/admin/ai/materials/{id}` + `If-Match` | Edit details (not the file) |
+| `POST /api/admin/ai/materials/{id}/versions` (multipart `file`) | New version, which becomes current |
+| `POST /api/admin/ai/materials/{id}/archive` `{archived}` | Archive or restore |
+| `GET /api/admin/ai/materials/{id}/versions/{n}/file` | Download, as an attachment and never cached |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
 
 | Phase | Endpoints |
 |---|---|
-| 3 | `GET/POST /api/admin/ai/curricula`, `GET/POST /api/admin/ai/materials` (multipart, several files), `GET/PATCH /api/admin/ai/materials/{id}`, `POST /api/admin/ai/materials/{id}/versions`, `POST …/{id}/approve`, `POST …/{id}/archive` |
-| 4 | `GET /api/admin/ai/materials/{id}/structure`, `PATCH /api/admin/ai/sections/{id}` (rename, re-map, approve, reject), `POST /api/admin/ai/sections/merge`, `POST /api/admin/ai/materials/{id}/reprocess` |
+| 4 | `POST /api/admin/ai/materials/{id}/approve` and `/reject` (only after processing), `GET /api/admin/ai/materials/{id}/structure`, `PATCH /api/admin/ai/sections/{id}` (rename, re-map, approve, reject), `POST /api/admin/ai/sections/merge`, `POST /api/admin/ai/materials/{id}/reprocess` |
 | 5 | `GET/PUT /api/admin/ai/settings/models`, `GET /api/admin/ai/providers` (configured or not, never keys), `GET/PUT /api/admin/ai/budgets`, `GET /api/admin/ai/usage`, `POST /api/admin/ai/retrieval/search` (admin test search with evidence), `GET/PUT /api/admin/ai/retrieval/config`, `GET /api/admin/ai/graph/nodes/{id}` |
 | 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
 | 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |

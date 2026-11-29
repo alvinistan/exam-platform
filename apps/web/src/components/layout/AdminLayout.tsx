@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
-import { ChartColumn, CreditCard, FileQuestion, FileText, FolderTree, Gift, KeyRound, Receipt, Users } from 'lucide-react';
+import { ChartColumn, CreditCard, FileQuestion, FileText, FolderTree, Gift, KeyRound, Library, Receipt, Users } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { PageLoading } from './PageLoading';
 
@@ -24,6 +24,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/questions" className={linkClass}>
             <FileQuestion aria-hidden="true" className="size-4" /> Question bank
+          </NavLink>
+          <NavLink to="/admin/library" className={linkClass}>
+            <Library aria-hidden="true" className="size-4" /> Material library
           </NavLink>
           <NavLink to="/admin/categories" className={linkClass}>
             <FolderTree aria-hidden="true" className="size-4" /> Categories

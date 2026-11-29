@@ -15,6 +15,8 @@ servers:
 tags:
   - name: Admin AI jobs
     description: Background jobs (document processing, embeddings, generation, validation)
+  - name: Admin material library
+    description: Curricula and the textbooks, notes, papers and images filed under them (Phase 3)
 security:
   - bearerAuth: []
 paths:
@@ -97,6 +99,270 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/curricula:
+    get:
+      tags: [Admin material library]
+      operationId: listCurricula
+      summary: Curricula, sorted by board, level and subject
+      parameters:
+        - { name: includeArchived, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: All curricula.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Curriculum' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin material library]
+      operationId: createCurriculum
+      summary: Add a curriculum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CurriculumInput' }
+      responses:
+        '201':
+          description: The new curriculum.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409':
+          description: The same board, level, subject and code already exist (ignoring case and spaces).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/curricula/{curriculumId}:
+    put:
+      tags: [Admin material library]
+      operationId: updateCurriculum
+      summary: Replace a curriculum's fields
+      parameters:
+        - $ref: '#/components/parameters/CurriculumId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CurriculumInput' }
+      responses:
+        '200':
+          description: The saved curriculum.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/curricula/{curriculumId}/archive:
+    post:
+      tags: [Admin material library]
+      operationId: archiveCurriculum
+      summary: Archive or restore a curriculum
+      description: An archived curriculum takes no new materials. Its materials stay as they are.
+      parameters:
+        - $ref: '#/components/parameters/CurriculumId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveInput' }
+      responses:
+        '200':
+          description: The curriculum after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials:
+    get:
+      tags: [Admin material library]
+      operationId: listMaterials
+      summary: Materials, most recently changed first
+      parameters:
+        - { name: curriculumId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: type, in: query, required: false, schema: { $ref: '#/components/schemas/MaterialType' } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
+        - { name: approval, in: query, required: false, schema: { $ref: '#/components/schemas/Approval' } }
+        - { name: q, in: query, required: false, description: 'Words in the title, author or publisher.', schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 10000, default: 0 } }
+        - { name: size, in: query, required: false, schema: { type: integer, enum: [10, 25, 50, 100], default: 25 } }
+      responses:
+        '200':
+          description: One page of materials (their versions lists are empty here).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Material' } }
+                  page: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin material library]
+      operationId: uploadMaterial
+      summary: Add a material with its first file
+      description: >-
+        One file per request. The file is recognised by its content (PDF, DOCX, PPTX, PNG, JPEG, WebP), not its
+        name. An IMAGE material must be an image. Uploading never approves the material.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [details, file]
+              properties:
+                details: { $ref: '#/components/schemas/MaterialInput' }
+                file: { type: string, format: binary, description: 'Up to KNOWLEDGE_MAX_UPLOAD (200 MB by default).' }
+            encoding:
+              details: { contentType: application/json }
+      responses:
+        '201':
+          description: The new material, at version 1.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409':
+          description: The same file (same SHA-256) is already in the library; duplicateOf says where.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '413':
+          description: The request is larger than the server accepts.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '415':
+          description: Not one of the accepted file types.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/materials/{materialId}:
+    get:
+      tags: [Admin material library]
+      operationId: getMaterial
+      summary: One material, with every file version (newest first)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin material library]
+      operationId: updateMaterial
+      summary: Replace a material's details (not its file)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialInput' }
+      responses:
+        '200':
+          description: The saved material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/versions:
+    post:
+      tags: [Admin material library]
+      operationId: uploadMaterialVersion
+      summary: Upload a new file version
+      description: The new file becomes current; earlier versions are kept. The material goes back to PENDING approval.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: The material with its new current version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '415':
+          description: Not one of the accepted file types.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/materials/{materialId}/archive:
+    post:
+      tags: [Admin material library]
+      operationId: archiveMaterial
+      summary: Archive or restore a material
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveInput' }
+      responses:
+        '200':
+          description: The material after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/versions/{versionNo}/file:
+    get:
+      tags: [Admin material library]
+      operationId: downloadMaterialFile
+      summary: Download one version's file (always as an attachment)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The file, with Content-Disposition attachment and Cache-Control no-store.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -104,6 +370,22 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    CurriculumId:
+      name: curriculumId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MaterialId:
+      name: materialId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The record version you edited, e.g. "3".
+      schema: { type: string }
     JobId:
       name: jobId
       in: path
@@ -143,3 +425,80 @@ components:
         startedAt: { type: [string, 'null'], format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
         updatedAt: { type: string, format: date-time }
+    ArchiveInput:
+      type: object
+      required: [archived]
+      properties:
+        archived: { type: boolean }
+    CurriculumInput:
+      type: object
+      required: [board, level, subject]
+      properties:
+        board: { type: string, minLength: 2, maxLength: 120, examples: [Cambridge International] }
+        level: { type: string, minLength: 1, maxLength: 120, examples: [AS & A Level] }
+        subject: { type: string, minLength: 2, maxLength: 120, examples: [Biology] }
+        subjectCode: { type: [string, 'null'], maxLength: 40, examples: ['9700'] }
+    Curriculum:
+      allOf:
+        - $ref: '#/components/schemas/CurriculumInput'
+        - type: object
+          required: [id, subjectLabel, status, materialCount, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            subjectLabel: { type: string, examples: [Biology (9700)] }
+            status: { type: string, enum: [ACTIVE, ARCHIVED] }
+            materialCount: { type: integer, format: int64, description: Active materials filed under it. }
+            version: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    MaterialType:
+      type: string
+      enum: [TEXTBOOK, NOTES, SYLLABUS, PAST_PAPER, MODEL_PAPER, MARK_SCHEME, ANSWER_SCRIPT, QUESTION_BANK, IMAGE, OTHER]
+    Approval:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+      description: Only APPROVED material may be used for official question generation. Uploading never approves.
+    MaterialInput:
+      type: object
+      required: [curriculumId, title, type, source, licence]
+      properties:
+        curriculumId: { type: string, format: uuid, description: An active curriculum. }
+        title: { type: string, minLength: 2, maxLength: 200 }
+        type: { $ref: '#/components/schemas/MaterialType' }
+        author: { type: [string, 'null'], maxLength: 200 }
+        publisher: { type: [string, 'null'], maxLength: 200 }
+        edition: { type: [string, 'null'], maxLength: 60 }
+        publicationYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
+        source: { type: string, minLength: 2, maxLength: 500, description: Where the file came from. }
+        licence: { type: string, minLength: 2, maxLength: 500, description: What allows the platform to use it. }
+        notes: { type: [string, 'null'], maxLength: 2000 }
+    MaterialVersion:
+      type: object
+      required: [id, versionNo, originalFilename, fileType, sizeBytes, sha256, processingStatus, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        versionNo: { type: integer, minimum: 1 }
+        originalFilename: { type: string, maxLength: 255, description: For display only; files are stored under random keys. }
+        fileType: { type: string, enum: [PDF, DOCX, PPTX, PNG, JPEG, WEBP] }
+        sizeBytes: { type: integer, format: int64 }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        processingStatus: { type: string, enum: [UPLOADED, QUEUED, PROCESSING, COMPLETED, FAILED] }
+        processingError: { type: [string, 'null'] }
+        uploadedBy: { type: [string, 'null'], format: uuid }
+        uploadedAt: { type: string, format: date-time }
+    Material:
+      allOf:
+        - $ref: '#/components/schemas/MaterialInput'
+        - type: object
+          required: [id, status, approvalStatus, currentVersionNo, current, versions, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [ACTIVE, ARCHIVED] }
+            approvalStatus: { $ref: '#/components/schemas/Approval' }
+            currentVersionNo: { type: integer, minimum: 1 }
+            current: { $ref: '#/components/schemas/MaterialVersion' }
+            versions: { type: array, items: { $ref: '#/components/schemas/MaterialVersion' }, description: 'Newest first; empty in lists.' }
+            version: { type: integer }
+            createdBy: { type: [string, 'null'], format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }

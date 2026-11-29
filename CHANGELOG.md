@@ -1,5 +1,23 @@
 # Changelog
 
+## AI extension Phase 3 — material library
+
+- **Admin → Material library** (new): curricula (exam board, level, subject, code), and the textbooks, notes, past
+  papers, mark schemes and images filed under them.
+  - Several files can be uploaded at once; each becomes its own material.
+  - Every material needs a **source** and a **licence** (client decision D5).
+- **Files are checked by content**, not by name: PDF, Word (.docx), PowerPoint (.pptx), PNG, JPEG, WebP, up to 200 MB.
+  - Uploads are streamed to disk and named by random keys.
+  - The same file can't be uploaded twice; the database enforces it too.
+- **Versions:** a corrected scan or new edition is a new version and becomes current. Old versions are kept and can
+  be downloaded. A new version needs approval again.
+- **Archive and restore** for curricula and materials.
+- **Uploading never approves anything.** Reading and approving documents come in Phase 4.
+- API: `/api/admin/ai/curricula`, `/api/admin/ai/materials` (in `contracts/openapi/knowledge-service.yaml`).
+- Database tests cover the new rules. The accessibility checks include the library page. There is an admin guide
+  (`docs/ai/MATERIAL_LIBRARY_GUIDE.md`) and deployment notes (`docs/ai/DEPLOYMENT_PHASE_3.md`, with the new
+  `knowledgematerials` volume to back up).
+
 ## AI extension Phase 2 — foundation for the AI content layer
 
 - **Decisions recorded:**

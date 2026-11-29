@@ -89,6 +89,7 @@ test('admin pages', async ({ page }) => {
     ['admin-finance', '/admin/finance'],
     ['admin-payments', '/admin/payments'],
     ['admin-users', '/admin/users'],
+    ['admin-library', '/admin/library'],
   ] as const) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();

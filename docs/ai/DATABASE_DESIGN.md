@@ -45,17 +45,22 @@ login can then use it.
 - the finish time matches the status;
 - the attempts cap holds.
 
+### V2 — built (Phase 3): material library
+
+The files themselves live in knowledge-service's own store (see ARCHITECTURE.md section 5); these tables describe
+them.
+
+| Table | Key columns | Rules |
+|---|---|---|
+| `curriculum` | `board`, `level`, `subject`, `subject_code`, `status`, `version` | Unique on board + level + subject + code, ignoring case and spaces |
+| `material` | `curriculum_id` → curriculum, `title`, `material_type` (10 types), `author`, `publisher`, `edition`, `publication_year`, **`source`**, **`licence`**, `notes`, `status`, `approval_status`, `current_version_no`, `version` | Source and licence required (decision D5); `approval_status` starts PENDING and only Phase 4 can approve |
+| `material_version` | `material_id` → material, `version_no`, `storage_key`, `original_filename`, `file_type`, `size_bytes`, `sha256`, `processing_status`, `processing_error` | Unique (material, version_no); **unique sha256** (the same file can't be in the library twice); `storage_key` must match `^[a-f0-9]{32}\.(pdf\|docx\|pptx\|png\|jpg\|webp)$`, so a key can never be a path |
+
+- A new version becomes current and puts the material back to PENDING approval.
+- Versions are never changed or deleted.
+- Schema checks are in `backend/db-tests/schema_checks.sh`, section "knowledge: material library".
+
 ### Planned
-
-**Before Phase 3:** the existing media store currently accepts images only. Before materials land, decide whether
-documents go into knowledge-service's own document store or into an extended catalog media store.
-
-**V2 — Phase 3, material library:**
-
-- `curriculum` (board, qualification, subject code, level; configurable, not hardcoded)
-- `material` (title, type, curriculum, subject, level, author or publisher, edition, year, **source**, **licence**,
-  status, approval)
-- `material_version` (file key, sha256 hash, size, uploaded_by, processing status, errors)
 
 **V3 — Phase 4, documents:**
 
