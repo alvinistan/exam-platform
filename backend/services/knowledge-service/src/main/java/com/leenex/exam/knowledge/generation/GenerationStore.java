@@ -37,7 +37,11 @@ public class GenerationStore {
             String difficulty, String subject, String module, String topic, String instructions, Status status,
             UUID modelId, String modelName, String promptVersion, List<Evidence> evidence, int made, int dropped,
             int rejected, List<String> warnings, String error, UUID jobId, UUID createdBy, Instant createdAt,
-            Instant finishedAt, int version, CheckRun check) {
+            Instant finishedAt, int version, CheckRun check, Target target) {
+    }
+
+    /** The exam topic a request is for, and why (AI extension Phase 11); null when not given. */
+    public record Target(UUID examId, String examTitle, UUID topicId, String topicTitle, String reason) {
     }
 
     /** The latest answer-checking run of a request (Phase 8), or null fields when never checked. */
@@ -90,7 +94,7 @@ public class GenerationStore {
     }
 
     public record NewRequest(UUID curriculumId, UUID nodeId, Mode mode, Seed seed, int count, String difficulty,
-            String subject, String module, String topic, String instructions) {
+            String subject, String module, String topic, String instructions, Target target) {
     }
 
     public record NewQuestion(String question, List<String> options, String correct, String explanation,
@@ -154,16 +158,26 @@ public class GenerationStore {
                 rs.getObject("created_by", UUID.class), time(rs, "created_at"), time(rs, "finished_at"), rs.getInt("version"),
                 new CheckRun(rs.getString("check_status") == null ? null : Status.valueOf(rs.getString("check_status")),
                         rs.getObject("check_job_id", UUID.class), rs.getString("check_model_name"),
-                        strings(rs.getString("check_warnings")), rs.getString("check_error")));
+                        strings(rs.getString("check_warnings")), rs.getString("check_error")),
+                rs.getObject("target_exam_id") == null ? null
+                        : new Target(rs.getObject("target_exam_id", UUID.class), rs.getString("target_exam_title"),
+                                rs.getObject("target_topic_id", UUID.class), rs.getString("target_topic_title"),
+                                rs.getString("target_reason")));
     }
 
     /** Newest first; only those of one category when {@code categoryId} is given. */
     public List<Request> list(UUID categoryId) {
+        return list(categoryId, null);
+    }
+
+    /** Newest first, at most 200; optionally one category's, and/or those written for one exam (Phase 11). */
+    public List<Request> list(UUID categoryId, UUID targetExamId) {
         return jdbc.sql(REQUEST + """
-                         WHERE CAST(:category AS uuid) IS NULL
-                            OR r.curriculum_id IN (SELECT id FROM curriculum WHERE category_id = :category)
+                         WHERE (CAST(:category AS uuid) IS NULL
+                                OR r.curriculum_id IN (SELECT id FROM curriculum WHERE category_id = :category))
+                           AND (CAST(:exam AS uuid) IS NULL OR r.target_exam_id = :exam)
                          ORDER BY r.created_at DESC LIMIT 200""")
-                .param("category", categoryId).query(this::mapRequest).list();
+                .param("category", categoryId).param("exam", targetExamId).query(this::mapRequest).list();
     }
 
     public Optional<Request> request(UUID id) {
@@ -174,13 +188,19 @@ public class GenerationStore {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO generation_request (id, curriculum_id, node_id, mode, seed, count, difficulty, subject,
-                                                        module, topic, instructions, created_by)
+                                                        module, topic, instructions, created_by, target_exam_id,
+                                                        target_exam_title, target_topic_id, target_topic_title, target_reason)
                         VALUES (:id, :c, :node, :mode, CAST(:seed AS jsonb), :count, :difficulty, :subject, :module, :topic,
-                                :instructions, :by)""")
+                                :instructions, :by, :te, :tet, :tt, :ttt, :tr)""")
                 .param("id", id).param("c", r.curriculumId()).param("node", r.nodeId()).param("mode", r.mode().name())
                 .param("seed", r.seed() == null ? null : json.writeValueAsString(r.seed())).param("count", r.count())
                 .param("difficulty", r.difficulty()).param("subject", r.subject()).param("module", r.module())
-                .param("topic", r.topic()).param("instructions", r.instructions()).param("by", by).update();
+                .param("topic", r.topic()).param("instructions", r.instructions()).param("by", by)
+                .param("te", r.target() == null ? null : r.target().examId())
+                .param("tet", r.target() == null ? null : r.target().examTitle())
+                .param("tt", r.target() == null ? null : r.target().topicId())
+                .param("ttt", r.target() == null ? null : r.target().topicTitle())
+                .param("tr", r.target() == null ? null : r.target().reason()).update();
         return id;
     }
 

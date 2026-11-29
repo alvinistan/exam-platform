@@ -481,6 +481,55 @@ class AttemptTests {
         return o;
     }
 
+    // --- topic needs (Phase 11) --------------------------------------------------------------------------------------
+
+    void practiseHumanBodyAllWrong(String studentToken, boolean asGuest, String visit) throws Exception {
+        MockHttpServletRequestBuilder start = post(asGuest ? "/api/guest/attempts" : "/api/attempts");
+        if (asGuest) {
+            start.header("X-Guest-Token", visit);
+        }
+        MockHttpServletResponse started = expect(call(start, asGuest ? null : studentToken,
+                startBody("PRACTICE", List.of(HUMAN_BODY), "COUNT", 6)), 201);
+        String id = read(started, "$.id");
+        for (int p = 1; p <= 6; p++) {
+            MockHttpServletRequestBuilder put = put((asGuest ? "/api/guest/attempts/" : "/api/attempts/") + id + "/answers/" + p);
+            if (asGuest) {
+                put.header("X-Guest-Token", visit);
+            }
+            expect(call(put, asGuest ? null : studentToken, Map.of("selected", List.of(letter(started, p, false)))), 200);
+        }
+    }
+
+    @Test
+    void topicNeedsShowWhereStudentsStruggleAndQuestionsRunShort() throws Exception {
+        jdbc.update("DELETE FROM attempt"); // other tests' answers would count too
+        for (int s = 0; s < 3; s++) {
+            practiseHumanBodyAllWrong(TestTokens.student(UUID.randomUUID()), false, null);
+        }
+        // A guest's answers never count.
+        practiseHumanBodyAllWrong(null, true, guestVisit());
+
+        String admin = TestTokens.admin(UUID.randomUUID());
+        MockHttpServletResponse report = expect(call(get("/api/admin/progress/exams/" + EXAM + "/topic-needs"), admin, null), 200);
+        assertThat((Integer) read(report, "$.activeStudents")).isEqualTo(3);
+        assertThat((Integer) read(report, "$.rules.minStudents")).isEqualTo(3);
+        assertThat((String) read(report, "$.topics[0].title")).isEqualTo("Human Body");
+        assertThat((Integer) read(report, "$.topics[0].students.active")).isEqualTo(3);
+        assertThat((Integer) read(report, "$.topics[0].students.needsWork")).isEqualTo(3);
+        assertThat((Integer) read(report, "$.topics[0].students.atEasy")).isEqualTo(3);
+        assertThat((Integer) read(report, "$.topics[0].students.answered")).isEqualTo(18);
+        assertThat((Integer) read(report, "$.topics[0].supply.simple")).isEqualTo(2);
+        assertThat((String) read(report, "$.topics[0].needs[0].kind")).isEqualTo("WEAK_TOPIC");
+        assertThat((String) read(report, "$.topics[0].needs[0].difficulty")).isEqualTo("SIMPLE");
+        assertThat((Integer) read(report, "$.topics[0].needs[0].count")).isEqualTo(20);
+        assertThat((String) read(report, "$.topics[1].title")).isEqualTo("Electricity");
+        assertThat((List<?>) read(report, "$.topics[1].needs")).isEmpty();
+        // Counts only: no student is named.
+        assertThat(report.getContentAsString()).doesNotContain("studentId");
+
+        expect(call(get("/api/admin/progress/exams/" + EXAM + "/topic-needs"), token, null), 403);
+    }
+
     // --- guests (Phase 10) --------------------------------------------------------------------------------------------
 
     String guestVisit() throws Exception {

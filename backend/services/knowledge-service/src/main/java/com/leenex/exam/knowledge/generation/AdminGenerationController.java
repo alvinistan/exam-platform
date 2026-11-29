@@ -32,6 +32,16 @@ public class AdminGenerationController {
             @Size(max = 1) String correct, @Size(max = 3000) String explanation) {
     }
 
+    /** The exam topic the questions are for (from Topic needs, Phase 11). All fields, or none. */
+    public record TargetInput(@NotNull UUID examId, @NotNull @Size(min = 1, max = 300) String examTitle,
+            @NotNull UUID topicId, @NotNull @Size(min = 1, max = 300) String topicTitle,
+            @NotNull @Pattern(regexp = "WEAK_TOPIC|LOW_SUPPLY|NO_QUESTIONS|OTHER") String reason) {
+
+        GenerationStore.Target target() {
+            return new GenerationStore.Target(examId, examTitle.strip(), topicId, topicTitle.strip(), reason);
+        }
+    }
+
     public record RequestInput(
             @NotNull UUID nodeId,
             @NotNull GenerationStore.Mode mode,
@@ -41,7 +51,8 @@ public class AdminGenerationController {
             @Size(max = 200) String subject,
             @Size(max = 200) String module,
             @Size(max = 200) String topic,
-            @Size(max = 1000) String instructions) {
+            @Size(max = 1000) String instructions,
+            @Valid TargetInput target) {
 
         GenerationService.Input input() {
             GenerationStore.Seed s = seed == null ? null
@@ -49,7 +60,8 @@ public class AdminGenerationController {
                             seed.options() == null ? null : seed.options().stream().map(o -> o == null ? null : o.strip()).toList(),
                             seed.correct() == null ? null : seed.correct().strip().toUpperCase(java.util.Locale.ROOT),
                             seed.explanation());
-            return new GenerationService.Input(nodeId, mode, s, count, difficulty, subject, module, topic, instructions);
+            return new GenerationService.Input(nodeId, mode, s, count, difficulty, subject, module, topic, instructions,
+                    target == null ? null : target.target());
         }
     }
 
@@ -65,8 +77,9 @@ public class AdminGenerationController {
     }
 
     @GetMapping
-    public List<GenerationStore.Request> list(@RequestParam(required = false) UUID categoryId) {
-        return store.list(categoryId);
+    public List<GenerationStore.Request> list(@RequestParam(required = false) UUID categoryId,
+                                              @RequestParam(required = false) UUID examId) {
+        return store.list(categoryId, examId);
     }
 
     /** What a request would use and cost. Nothing is called or charged. */

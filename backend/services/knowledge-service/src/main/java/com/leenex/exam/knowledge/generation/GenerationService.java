@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GenerationService {
 
     public record Input(UUID nodeId, GenerationStore.Mode mode, GenerationStore.Seed seed, int count, String difficulty,
-            String subject, String module, String topic, String instructions) {
+            String subject, String module, String topic, String instructions, GenerationStore.Target target) {
     }
 
     public record Source(String title, int pageFrom, int pageTo) {
@@ -98,7 +98,7 @@ public class GenerationService {
         UUID id = tx.execute(t -> {
             UUID created = store.create(new GenerationStore.NewRequest(node.curriculumId(), node.id(), in.mode(), seed,
                     in.count(), in.difficulty(), blank(in.subject()) == null ? node.subject() : in.subject().strip(),
-                    blank(in.module()) == null ? "Topics" : in.module().strip(), topic(in, node), blank(in.instructions())),
+                    blank(in.module()) == null ? "Topics" : in.module().strip(), topic(in, node), blank(in.instructions()), in.target()),
                     by);
             store.setJob(created, job.enqueue(created, by).id());
             return created;
