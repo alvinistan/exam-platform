@@ -3,3 +3,6 @@
 *.png binary
 *.webp binary
 *.woff2 binary
+
+# Shared sample files are compared byte for byte (CRLF line ends, BOM): never convert them.
+contracts/fixtures/** -text
