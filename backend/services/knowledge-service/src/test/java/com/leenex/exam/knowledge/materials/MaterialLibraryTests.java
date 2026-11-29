@@ -153,7 +153,7 @@ class MaterialLibraryTests extends KnowledgeTestSupport {
                 .andExpect(jsonPath("$.current.originalFilename").value("bio.pdf"))
                 .andExpect(jsonPath("$.current.sizeBytes").value(file.length))
                 .andExpect(jsonPath("$.current.sha256").value(sha256(file)))
-                .andExpect(jsonPath("$.current.processingStatus").value("UPLOADED"))
+                .andExpect(jsonPath("$.current.processingStatus").value("QUEUED"))
                 .andExpect(jsonPath("$.current.storageKey").doesNotExist())
                 .andExpect(jsonPath("$.versions", hasSize(1))));
 
@@ -234,7 +234,7 @@ class MaterialLibraryTests extends KnowledgeTestSupport {
     void aNewFileBecomesTheCurrentVersionAndOldVersionsAreKept() throws Exception {
         byte[] v1 = pdf("edition 2");
         String id = idOf(upload(details(curriculumId, "Coursebook", "TEXTBOOK"), "v1.pdf", v1));
-        jdbc.update("UPDATE material SET approval_status = 'APPROVED' WHERE id = ?::uuid", id);
+        jdbc.update("UPDATE material SET approval_status = 'APPROVED', approved_at = now() WHERE id = ?::uuid", id);
 
         byte[] v2 = pdf("edition 3");
         mvc.perform(multipart("/api/admin/ai/materials/{id}/versions", id)

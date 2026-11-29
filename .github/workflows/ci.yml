@@ -221,7 +221,7 @@ jobs:
           - { image: assessment-service, dockerfile: infra/docker/service.Dockerfile, module: services/assessment-service }
           - { image: learning-service, dockerfile: infra/docker/service.Dockerfile, module: services/learning-service }
           - { image: subscription-service, dockerfile: infra/docker/service.Dockerfile, module: services/subscription-service }
-          - { image: knowledge-service, dockerfile: infra/docker/service.Dockerfile, module: services/knowledge-service }
+          - { image: knowledge-service, dockerfile: infra/docker/service.Dockerfile, module: services/knowledge-service, extra_apk: tesseract-ocr tesseract-ocr-data-eng fontconfig ttf-dejavu }
           - { image: postgres, dockerfile: infra/docker/postgres.Dockerfile, module: '' }
           - { image: web, dockerfile: apps/web/Dockerfile, module: '' }
     steps:
@@ -231,7 +231,9 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          build-args: MODULE=${{ matrix.module }}
+          build-args: |
+            MODULE=${{ matrix.module }}
+            EXTRA_APK=${{ matrix.extra_apk }}
           tags: leenex/${{ matrix.image }}:ci
           load: true
           push: false
@@ -249,6 +251,9 @@ jobs:
       # Fails only on CRITICAL findings that have a fix; every HIGH/CRITICAL finding is listed on the pull request.
       - name: Check scan results
         run: python3 .github/scripts/trivy_report.py trivy-${{ matrix.image }}.json ${{ matrix.image }}
+      - name: Check the OCR program is in the knowledge-service image
+        if: matrix.image == 'knowledge-service'
+        run: docker run --rm --entrypoint tesseract leenex/knowledge-service:ci --list-langs | grep -qx eng
       - name: Check the container runs as a non-root user
         run: |
           user=$(docker image inspect --format '{{.Config.User}}' leenex/${{ matrix.image }}:ci)

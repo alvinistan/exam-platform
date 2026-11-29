@@ -41,6 +41,26 @@ platform:
     jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
 knowledge:
+  documents:
+    # Longest document read (pages or slides).
+    max-pages: ${KNOWLEDGE_DOCUMENTS_MAX_PAGES:3000}
+    # A page with less text than this has no usable text layer (a scan), so OCR is tried.
+    min-text-chars: 20
+    part-chars: 3000
+    ocr:
+      # OCR needs the tesseract program (installed in the knowledge-service image). Off = scans are reported unread.
+      enabled: ${KNOWLEDGE_OCR_ENABLED:true}
+      command: ${KNOWLEDGE_OCR_COMMAND:tesseract}
+      languages: ${KNOWLEDGE_OCR_LANGUAGES:eng}
+      dpi: 300
+      timeout: 90s
+      max-pages: ${KNOWLEDGE_OCR_MAX_PAGES:500}
+  virus-scan:
+    # ClamAV (clamd) needs about 1 GB of memory, so it is off until the server has room. See DEPLOYMENT_PHASE_4.md.
+    enabled: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:false}
+    host: ${KNOWLEDGE_CLAMD_HOST:clamav}
+    port: ${KNOWLEDGE_CLAMD_PORT:3310}
+    timeout: 120s
   materials:
     dir: ${KNOWLEDGE_MATERIALS_DIR:./data/materials}
     max-file-size: ${KNOWLEDGE_MAX_UPLOAD:200MB}

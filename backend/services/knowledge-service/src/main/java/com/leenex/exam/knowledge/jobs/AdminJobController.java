@@ -30,9 +30,11 @@ public class AdminJobController {
     }
 
     private final JobStore store;
+    private final JobRunner runner;
 
-    public AdminJobController(JobStore store) {
+    public AdminJobController(JobStore store, JobRunner runner) {
         this.store = store;
+        this.runner = runner;
     }
 
     @GetMapping
@@ -58,9 +60,11 @@ public class AdminJobController {
     /** A queued job is cancelled at once; a running job is asked to stop and ends as soon as its handler allows. */
     @PostMapping("/{jobId}/cancel")
     public Job cancel(@PathVariable UUID jobId) {
-        return store.cancel(jobId).orElseThrow(() -> store.find(jobId).isPresent()
+        Job job = store.cancel(jobId).orElseThrow(() -> store.find(jobId).isPresent()
                 ? new ApiException(ProblemCode.CONFLICT, "This job has already finished.")
                 : notFound());
+        runner.cancelledBeforeStart(job);
+        return job;
     }
 
     /** Runs a failed or cancelled job again, as the same job, so no work is duplicated. */

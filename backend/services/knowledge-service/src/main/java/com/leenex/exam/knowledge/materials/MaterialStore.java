@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Database access for curricula, materials and their file versions. Updates are guarded by the row version. */
 @Repository
@@ -22,7 +23,11 @@ public class MaterialStore {
             SELECT m.*, v.id AS v_id, v.version_no AS v_version_no, v.storage_key AS v_storage_key,
                    v.original_filename AS v_original_filename, v.file_type AS v_file_type, v.size_bytes AS v_size_bytes,
                    v.sha256 AS v_sha256, v.processing_status AS v_processing_status,
-                   v.processing_error AS v_processing_error, v.uploaded_by AS v_uploaded_by, v.uploaded_at AS v_uploaded_at
+                   v.processing_error AS v_processing_error, v.uploaded_by AS v_uploaded_by, v.uploaded_at AS v_uploaded_at,
+                   v.page_count AS v_page_count, v.text_page_count AS v_text_page_count,
+                   v.ocr_page_count AS v_ocr_page_count, v.unread_page_count AS v_unread_page_count,
+                   v.warnings::text AS v_warnings, v.processing_runs AS v_processing_runs,
+                   v.processed_at AS v_processed_at
               FROM material m
               JOIN material_version v ON v.material_id = m.id AND v.version_no = m.current_version_no""";
 
@@ -111,13 +116,13 @@ public class MaterialStore {
     }
 
     public List<MaterialVersion> versions(UUID materialId) {
-        return jdbc.sql("SELECT * FROM material_version WHERE material_id = :id ORDER BY version_no DESC")
+        return jdbc.sql("SELECT *, warnings::text AS warnings_text FROM material_version WHERE material_id = :id ORDER BY version_no DESC")
                 .param("id", materialId)
                 .query((rs, n) -> version(rs, "")).list();
     }
 
     public Optional<MaterialVersion> version(UUID materialId, int versionNo) {
-        return jdbc.sql("SELECT * FROM material_version WHERE material_id = :id AND version_no = :no")
+        return jdbc.sql("SELECT *, warnings::text AS warnings_text FROM material_version WHERE material_id = :id AND version_no = :no")
                 .param("id", materialId).param("no", versionNo)
                 .query((rs, n) -> version(rs, "")).optional();
     }
@@ -179,22 +184,57 @@ public class MaterialStore {
      * Adds a file version. A new version becomes current, and the material goes back to PENDING approval: its content
      * changed, so an earlier approval no longer covers it.
      */
-    public void insertVersion(UUID materialId, int versionNo, String key, String filename, FileType type, long size,
+    public UUID insertVersion(UUID materialId, int versionNo, String key, String filename, FileType type, long size,
             String sha256, UUID by) {
+        UUID versionId = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO material_version (id, material_id, version_no, storage_key, original_filename,
                                                       file_type, size_bytes, sha256, uploaded_by)
                         VALUES (:id, :material, :no, :key, :filename, :type, :size, :sha, :by)""")
-                .param("id", UUID.randomUUID()).param("material", materialId).param("no", versionNo)
+                .param("id", versionId).param("material", materialId).param("no", versionNo)
                 .param("key", key).param("filename", filename).param("type", type.name()).param("size", size)
                 .param("sha", sha256).param("by", by)
                 .update();
         jdbc.sql("""
                         UPDATE material SET current_version_no = :no, approval_status = 'PENDING',
+                               approved_by = NULL, approved_at = NULL, review_note = NULL,
                                version = version + 1, updated_at = now()
                          WHERE id = :id""")
                 .param("id", materialId).param("no", versionNo)
                 .update();
+        return versionId;
+    }
+
+    /** Locks the material row for the rest of the transaction (approval checks, structure changes). */
+    public void lock(UUID materialId) {
+        jdbc.sql("SELECT id FROM material WHERE id = :id FOR UPDATE").param("id", materialId).query(UUID.class)
+                .optional();
+    }
+
+    /**
+     * Sets the approval state. APPROVED records who and when; REJECTED needs a note; PENDING clears both. The
+     * database checks the same rules.
+     */
+    public void setApproval(UUID materialId, Material.Approval approval, UUID by, String note) {
+        jdbc.sql("""
+                        UPDATE material
+                           SET approval_status = :status,
+                               approved_by = CASE WHEN :status = 'APPROVED' THEN CAST(:by AS uuid) END,
+                               approved_at = CASE WHEN :status = 'APPROVED' THEN now() END,
+                               review_note = CAST(:note AS text),
+                               version = version + 1, updated_at = now()
+                         WHERE id = :id""")
+                .param("id", materialId).param("status", approval.name()).param("by", by).param("note", note)
+                .update();
+    }
+
+    /** Puts an approved material back to PENDING, because what was approved has changed. */
+    public void unapprove(UUID materialId) {
+        jdbc.sql("""
+                        UPDATE material SET approval_status = 'PENDING', approved_by = NULL, approved_at = NULL,
+                               review_note = NULL, version = version + 1, updated_at = now()
+                         WHERE id = :id AND approval_status <> 'PENDING'""")
+                .param("id", materialId).update();
     }
 
     /** Locks the material row so two uploads can't both take the same next version number. */
@@ -283,7 +323,8 @@ public class MaterialStore {
                 Material.Status.valueOf(rs.getString("status")),
                 Material.Approval.valueOf(rs.getString("approval_status")), rs.getInt("current_version_no"),
                 version(rs, "v_"), List.of(), rs.getInt("version"), rs.getObject("created_by", UUID.class),
-                instant(rs, "created_at"), instant(rs, "updated_at"));
+                instant(rs, "created_at"), instant(rs, "updated_at"), rs.getObject("approved_by", UUID.class),
+                instant(rs, "approved_at"), rs.getString("review_note"));
     }
 
     private static MaterialVersion version(ResultSet rs, String p) throws SQLException {
@@ -293,7 +334,20 @@ public class MaterialStore {
                 rs.getLong(p + "size_bytes"), rs.getString(p + "sha256"),
                 MaterialVersion.Processing.valueOf(rs.getString(p + "processing_status")),
                 rs.getString(p + "processing_error"), rs.getObject(p + "uploaded_by", UUID.class),
-                instant(rs, p + "uploaded_at"));
+                instant(rs, p + "uploaded_at"), (Integer) rs.getObject(p + "page_count"),
+                (Integer) rs.getObject(p + "text_page_count"), (Integer) rs.getObject(p + "ocr_page_count"),
+                (Integer) rs.getObject(p + "unread_page_count"),
+                warnings(rs.getString(p.isEmpty() ? "warnings_text" : p + "warnings")), rs.getInt(p + "processing_runs"),
+                instant(rs, p + "processed_at"));
+    }
+
+    private static List<String> warnings(String jsonArray) {
+        if (jsonArray == null || jsonArray.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new java.util.ArrayList<>();
+        JsonMapper.shared().readTree(jsonArray).forEach(n -> out.add(n.asString()));
+        return List.copyOf(out);
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

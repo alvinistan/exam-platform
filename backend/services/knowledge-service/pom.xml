@@ -16,6 +16,21 @@
         providers and budgets, question generation and validation jobs. Owns the "knowledge" database. Exams never
         depend on it: finished questions go to catalog-service as drafts.</description>
 
+    <dependencies>
+        <!-- Reading PDFs: text per page, the outline (bookmarks), and page images for OCR (Phase 4). -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+        <!-- Reading Word (.docx) and PowerPoint (.pptx) files. Same version as catalog-service. -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.4.1</version>
+        </dependency>
+    </dependencies>
+
     <build>
         <finalName>knowledge-service</finalName>
         <plugins>

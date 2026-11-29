@@ -17,4 +17,12 @@ public interface JobHandler {
      * retry can't fix (bad input); any other exception is retried until {@code maxAttempts} is used up.
      */
     String run(JobContext context) throws Exception;
+
+    /**
+     * Called once when a job of this type ends without succeeding: FAILED (no attempts left, a permanent failure, or
+     * its worker stopped too often) or CANCELLED. Use it to update whatever the job was working on. It must not
+     * throw; problems are logged and ignored.
+     */
+    default void onGaveUp(java.util.UUID jobId, String payload, Job.Status status, String error) {
+    }
 }

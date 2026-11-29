@@ -50,6 +50,13 @@ public class JobRunner implements DisposableBean {
         return workerId;
     }
 
+    /** An admin cancelled a job before it started: let its handler tidy up, as for any other cancellation. */
+    public void cancelledBeforeStart(Job job) {
+        if (job.status() == Job.Status.CANCELLED) {
+            gaveUp(handlers.get(job.type()), job.id(), job.payload(), Job.Status.CANCELLED, "Cancelled.");
+        }
+    }
+
     /** The job types this instance can run. */
     public Set<String> types() {
         return handlers.keySet();
@@ -61,9 +68,14 @@ public class JobRunner implements DisposableBean {
             return;
         }
         try {
-            int recovered = store.recoverExpiredLeases();
-            if (recovered > 0) {
-                log.warn("Recovered {} job(s) whose worker stopped before finishing", recovered);
+            List<JobStore.Recovered> recovered = store.recoverExpiredLeases();
+            if (!recovered.isEmpty()) {
+                log.warn("Recovered {} job(s) whose worker stopped before finishing", recovered.size());
+            }
+            for (JobStore.Recovered r : recovered) {
+                if (r.status().finished()) {
+                    gaveUp(handlers.get(r.type()), r.id(), r.payload(), r.status(), r.error());
+                }
             }
             runAvailable();
         } catch (RuntimeException e) {
@@ -108,22 +120,41 @@ public class JobRunner implements DisposableBean {
             Job.Status outcome = context.cancelRequested() ? Job.Status.CANCELLED : Job.Status.SUCCEEDED;
             if (!store.finish(job.id(), workerId, outcome, result, null)) {
                 log.warn("Job {} finished but this worker no longer held it; result discarded", job.id());
+            } else if (outcome == Job.Status.CANCELLED) {
+                gaveUp(handler, job.id(), job.payload(), outcome, "Cancelled.");
             }
         } catch (JobContext.LostLease e) {
             log.warn("Job {} was taken over by another worker; stopped", job.id());
         } catch (PermanentJobFailure e) {
-            store.finish(job.id(), workerId, Job.Status.FAILED, null, safe(e.getMessage()));
+            if (store.finish(job.id(), workerId, Job.Status.FAILED, null, safe(e.getMessage()))) {
+                gaveUp(handler, job.id(), job.payload(), Job.Status.FAILED, safe(e.getMessage()));
+            }
         } catch (Exception e) {
             String error = safe(e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
             if (context.cancelRequested()) {
-                store.finish(job.id(), workerId, Job.Status.CANCELLED, null, error);
+                if (store.finish(job.id(), workerId, Job.Status.CANCELLED, null, error)) {
+                    gaveUp(handler, job.id(), job.payload(), Job.Status.CANCELLED, error);
+                }
             } else if (job.attempts() >= job.maxAttempts()) {
-                store.finish(job.id(), workerId, Job.Status.FAILED, null, error);
+                if (store.finish(job.id(), workerId, Job.Status.FAILED, null, error)) {
+                    gaveUp(handler, job.id(), job.payload(), Job.Status.FAILED, error);
+                }
             } else {
                 store.retryLater(job.id(), workerId, error, properties.backoffAfter(job.attempts()));
             }
             log.warn("Job {} ({}) attempt {} of {} failed: {}", job.id(), job.type(), job.attempts(), job.maxAttempts(),
                     error);
+        }
+    }
+
+    private static void gaveUp(JobHandler handler, UUID jobId, String payload, Job.Status status, String error) {
+        if (handler == null) {
+            return;
+        }
+        try {
+            handler.onGaveUp(jobId, payload, status, error);
+        } catch (RuntimeException e) {
+            log.warn("Job {} ({}) clean-up after {} failed: {}", jobId, handler.type(), status, e.toString());
         }
     }
 

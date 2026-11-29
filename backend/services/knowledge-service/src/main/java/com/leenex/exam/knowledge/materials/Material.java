@@ -28,7 +28,10 @@ public record Material(
         int version,
         UUID createdBy,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        UUID approvedBy,
+        Instant approvedAt,
+        String reviewNote) {
 
     public enum Type {
         TEXTBOOK, NOTES, SYLLABUS, PAST_PAPER, MODEL_PAPER, MARK_SCHEME, ANSWER_SCRIPT, QUESTION_BANK, IMAGE, OTHER
@@ -46,6 +49,6 @@ public record Material(
     Material withVersions(List<MaterialVersion> all) {
         return new Material(id, curriculumId, title, type, author, publisher, edition, publicationYear, source, licence,
                 notes, status, approvalStatus, currentVersionNo, current, all, version, createdBy, createdAt,
-                updatedAt);
+                updatedAt, approvedBy, approvedAt, reviewNote);
     }
 }
