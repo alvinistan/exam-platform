@@ -181,4 +181,23 @@ ok   knowledge "an embedding of 768 numbers"    "UPDATE chunk SET embedding=arra
 deny knowledge "an embedding of 3 numbers"      "UPDATE chunk SET embedding='[1,2,3]'::vector WHERE version_id='$KV1'"
 deny knowledge "a bad content hash"             "UPDATE chunk SET content_hash='abc' WHERE version_id='$KV1'"
 
+echo "== knowledge: knowledge graph"
+CUR=$(psql -d knowledge -tAq -c "SELECT curriculum_id FROM material WHERE id='$M1'")
+N1=75000000-0000-0000-0000-000000000001
+N2=75000000-0000-0000-0000-000000000002
+CH=$(psql -d knowledge -tAq -c "SELECT id FROM chunk LIMIT 1")
+ok   knowledge "add a chapter node"               "INSERT INTO knowledge_node (id,curriculum_id,kind,name,match_key,status,origin) VALUES ('$N1','$CUR','CHAPTER','Chapter 1 Cells','cells','APPROVED','STRUCTURE')"
+ok   knowledge "add a concept node"               "INSERT INTO knowledge_node (id,curriculum_id,kind,name,match_key,origin) VALUES ('$N2','$CUR','CONCEPT','osmosis','osmosis','AI')"
+deny knowledge "the same chapter twice"           "INSERT INTO knowledge_node (id,curriculum_id,kind,name,match_key,origin) VALUES (gen_random_uuid(),'$CUR','CHAPTER','1 Cells','cells','MANUAL')"
+deny knowledge "an unknown kind"                  "INSERT INTO knowledge_node (id,curriculum_id,kind,name,match_key,origin) VALUES (gen_random_uuid(),'$CUR','PAGE','x','x','MANUAL')"
+ok   knowledge "link chapter to concept"          "INSERT INTO knowledge_edge (id,from_id,to_id,relation,origin) VALUES (gen_random_uuid(),'$N1','$N2','COVERS','AI')"
+deny knowledge "the same link twice"              "INSERT INTO knowledge_edge (id,from_id,to_id,relation,origin) VALUES (gen_random_uuid(),'$N1','$N2','COVERS','AI')"
+deny knowledge "a node linked to itself"          "INSERT INTO knowledge_edge (id,from_id,to_id,relation,origin) VALUES (gen_random_uuid(),'$N1','$N1','RELATED','MANUAL')"
+ok   knowledge "evidence for a node"              "INSERT INTO node_source (node_id,chunk_id) VALUES ('$N1','$CH')"
+ok   knowledge "a syllabus outcome"               "INSERT INTO syllabus_outcome (id,node_id,code,text) VALUES (gen_random_uuid(),'$N1','1.1','Describe a cell')"
+deny knowledge "an empty outcome"                 "INSERT INTO syllabus_outcome (id,node_id,text) VALUES (gen_random_uuid(),'$N1','  ')"
+ok   knowledge "a fact citing material"           "INSERT INTO approved_fact (id,node_id,statement,chunk_id,material_id,page_from,page_to) VALUES (gen_random_uuid(),'$N1','Cells are the units of life','$CH','$M1',1,1)"
+deny knowledge "a fact without its material"      "INSERT INTO approved_fact (id,node_id,statement,page_from,page_to) VALUES (gen_random_uuid(),'$N1','Cells divide',1,1)"
+ok   knowledge "removing a piece keeps the fact"  "DELETE FROM chunk WHERE id='$CH'; DO \$\$ BEGIN IF (SELECT count(*) FROM approved_fact WHERE chunk_id IS NULL) <> 1 THEN RAISE EXCEPTION 'fact lost'; END IF; END \$\$"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

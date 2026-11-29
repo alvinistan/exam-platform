@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { Network, RefreshCw, Sparkles } from 'lucide-react';
 import { Alert, Button, Card, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
-import { aiKeys, embedNow, reindex, useIndexStatus } from './api';
+import { aiKeys, embedNow, reindex, suggestConcepts, useIndexStatus } from './api';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -34,6 +34,14 @@ export function IndexCard({ materialId, approved }: { materialId: string; approv
     },
     onError,
   });
+  const concepts = useMutation({
+    mutationFn: () => suggestConcepts(materialId),
+    onSuccess: () => {
+      setError(undefined);
+      setNotice('Concept suggestions queued. They appear on the knowledge map for you to review.');
+    },
+    onError,
+  });
   if (!approved) return null;
   const s = status.data;
   return (
@@ -47,6 +55,11 @@ export function IndexCard({ materialId, approved }: { materialId: string; approv
           {s?.canEmbed && s.embedded < s.chunks && (
             <Button variant="secondary" size="sm" loading={embed.isPending} onClick={() => embed.mutate()}>
               <Sparkles aria-hidden="true" className="size-4" /> Make embeddings
+            </Button>
+          )}
+          {s?.chunkedAt && (
+            <Button variant="secondary" size="sm" loading={concepts.isPending} onClick={() => concepts.mutate()}>
+              <Network aria-hidden="true" className="size-4" /> Suggest concepts
             </Button>
           )}
         </div>
@@ -74,8 +87,13 @@ export function IndexCard({ materialId, approved }: { materialId: string; approv
               Choose an embedding model in <Link to="/admin/ai">AI settings</Link> to search by meaning as well.
             </p>
           )}
-          <p className="text-[14px]">
+          <p className="flex flex-wrap gap-4 text-[14px]">
             <Link to="/admin/ai/search">Try a search</Link>
+            <Link to="/admin/ai/map">Open the knowledge map</Link>
+          </p>
+          <p className="text-[13px] text-muted">
+            Suggest concepts uses the model chosen for reading in AI settings (it may cost money). Suggestions wait for your
+            approval on the knowledge map.
           </p>
         </>
       )}

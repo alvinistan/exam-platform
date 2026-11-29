@@ -12,6 +12,9 @@ $COMPOSE build knowledge-service web
 $COMPOSE up -d knowledge-service web
 ```
 
+Materials approved before Phase 5 are not indexed by themselves. Open each approved material and click
+**Index again** on its **Search index** card (no AI is used).
+
 ## Without AI keys
 
 Everything works except meaning search. Approved materials are indexed and keyword search works. The AI settings
@@ -42,3 +45,10 @@ the pieces, at the cost of the embedding calls.
 
 Rollback: `$COMPOSE stop knowledge-service` (exams don't use it), or deploy the Phase 4 code, which ignores the new
 tables.
+
+## Phase 5b (knowledge map)
+
+Same steps as above: `git pull`, build and restart knowledge-service and web. The migration adds the graph tables.
+
+Materials approved before Phase 5b are not on the map yet. For each one, click **Index again** on its **Search index**
+card; its chapters and topics appear on the knowledge map within a minute or so. No AI is used for this.

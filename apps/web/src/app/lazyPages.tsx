@@ -12,6 +12,9 @@ export const MaterialPage = lazy(() =>
 export const AiSettingsPage = lazy(() =>
   import('@/features/admin/ai/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })),
 );
+export const KnowledgeMapPage = lazy(() =>
+  import('@/features/admin/ai/KnowledgeMapPage').then((m) => ({ default: m.KnowledgeMapPage })),
+);
 export const MaterialSearchPage = lazy(() =>
   import('@/features/admin/ai/SearchPage').then((m) => ({ default: m.SearchPage })),
 );

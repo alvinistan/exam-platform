@@ -108,6 +108,7 @@ export interface SearchHit {
   text: string;
   keywordRank: number | null;
   meaningRank: number | null;
+  graphRank: number | null;
   similarity: number | null;
   score: number;
 }
@@ -229,11 +230,142 @@ export const chooseModel = (t: TaskSetting, modelId: string | null, allowSamePro
 export const setBudget = (b: Budget, limitUsd: number) =>
   apiFetch<Budget[]>(`/admin/ai/budgets/${b.scope}`, { method: 'PUT', json: { limitUsd }, headers: ifMatch(b.version) });
 
-export const searchMaterials = (query: string, curriculumId: string | null, limit = 10) =>
-  apiFetch<SearchResult>('/admin/ai/retrieval/search', { method: 'POST', json: { query, curriculumId, limit } });
+export const searchMaterials = (query: string, curriculumId: string | null, nodeId: string | null = null, limit = 10) =>
+  apiFetch<SearchResult>('/admin/ai/retrieval/search', { method: 'POST', json: { query, curriculumId, nodeId, limit } });
 
 export const reindex = (materialId: string) => apiFetch<unknown>(`/admin/ai/materials/${materialId}/index`, { method: 'POST' });
 
 export const embedNow = (materialId: string) => apiFetch<unknown>(`/admin/ai/materials/${materialId}/embed`, { method: 'POST' });
 
 export const embedAll = () => apiFetch<{ queued: number }>('/admin/ai/retrieval/embed-all', { method: 'POST' });
+
+// ---- knowledge graph (Phase 5b) ----
+
+export type NodeKind = 'CHAPTER' | 'TOPIC' | 'SUBTOPIC' | 'CONCEPT';
+export type Relation = 'CONTAINS' | 'COVERS' | 'PREREQUISITE' | 'RELATED';
+export type GraphStatus = 'PROPOSED' | 'APPROVED' | 'REJECTED';
+export type GraphOrigin = 'STRUCTURE' | 'AI' | 'MANUAL';
+
+export interface GraphNode {
+  id: string;
+  curriculumId: string;
+  kind: NodeKind;
+  name: string;
+  description: string | null;
+  status: GraphStatus;
+  origin: GraphOrigin;
+  sourceCount: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GraphEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: Relation;
+  status: GraphStatus;
+  origin: GraphOrigin;
+  createdAt: string;
+}
+
+export interface Graph {
+  curriculumId: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  proposed: number;
+}
+
+export interface NodeDetail {
+  node: GraphNode;
+  edges: { edge: GraphEdge; direction: 'IN' | 'OUT'; otherId: string; otherName: string; otherKind: NodeKind }[];
+  sources: {
+    chunkId: string;
+    materialId: string;
+    materialTitle: string;
+    sectionTitle: string | null;
+    pageFrom: number;
+    pageTo: number;
+    text: string;
+  }[];
+  outcomes: { id: string; nodeId: string; code: string | null; text: string; position: number }[];
+  facts: {
+    id: string;
+    nodeId: string;
+    statement: string;
+    chunkId: string | null;
+    materialId: string;
+    materialTitle: string;
+    pageFrom: number;
+    pageTo: number;
+  }[];
+}
+
+export const KINDS: { value: NodeKind; label: string }[] = [
+  { value: 'CHAPTER', label: 'Chapter' },
+  { value: 'TOPIC', label: 'Topic' },
+  { value: 'SUBTOPIC', label: 'Subtopic' },
+  { value: 'CONCEPT', label: 'Concept' },
+];
+
+export const RELATIONS: { value: Relation; label: string; help: string }[] = [
+  { value: 'PREREQUISITE', label: 'Must be learned before', help: 'Learn this first, then the other.' },
+  { value: 'RELATED', label: 'Is related to', help: 'Useful together, in either order.' },
+  { value: 'CONTAINS', label: 'Contains', help: 'A chapter contains topics; a topic contains subtopics.' },
+  { value: 'COVERS', label: 'Covers the concept', help: 'A chapter or topic teaches this concept.' },
+];
+
+export const kindLabel = (k: NodeKind) => KINDS.find((x) => x.value === k)?.label ?? k;
+
+export const graphKeys = {
+  graph: (curriculumId: string) => [...aiKeys.all, 'graph', curriculumId] as const,
+  node: (id: string) => [...aiKeys.all, 'graph-node', id] as const,
+};
+
+export const useGraph = (curriculumId: string) =>
+  useQuery({
+    queryKey: graphKeys.graph(curriculumId),
+    queryFn: ({ signal }) => apiFetch<Graph>('/admin/ai/graph', { signal, query: { curriculumId } }),
+    enabled: curriculumId !== '',
+  });
+
+export const useNode = (id: string | null) =>
+  useQuery({
+    queryKey: graphKeys.node(id ?? ''),
+    queryFn: ({ signal }) => apiFetch<NodeDetail>(`/admin/ai/graph/nodes/${id}`, { signal }),
+    enabled: id !== null,
+  });
+
+export const addNode = (curriculumId: string, kind: NodeKind, name: string, description: string | null) =>
+  apiFetch<NodeDetail>('/admin/ai/graph/nodes', { method: 'POST', json: { curriculumId, kind, name, description } });
+
+export const updateNode = (n: GraphNode, change: { name: string; description: string | null; status: GraphStatus }) =>
+  apiFetch<NodeDetail>(`/admin/ai/graph/nodes/${n.id}`, { method: 'PUT', json: change, headers: ifMatch(n.version) });
+
+export const mergeNodes = (targetId: string, sourceIds: string[]) =>
+  apiFetch<NodeDetail>(`/admin/ai/graph/nodes/${targetId}/merge`, { method: 'POST', json: { sourceIds } });
+
+export const addEdge = (fromId: string, toId: string, relation: Relation) =>
+  apiFetch<NodeDetail>('/admin/ai/graph/edges', { method: 'POST', json: { fromId, toId, relation } });
+
+export const setEdgeStatus = (id: string, status: GraphStatus) =>
+  apiFetch<undefined>(`/admin/ai/graph/edges/${id}`, { method: 'PUT', json: { status } });
+
+export const deleteEdge = (id: string) => apiFetch<undefined>(`/admin/ai/graph/edges/${id}`, { method: 'DELETE' });
+
+export const addOutcome = (nodeId: string, code: string | null, text: string) =>
+  apiFetch<NodeDetail>(`/admin/ai/graph/nodes/${nodeId}/outcomes`, { method: 'POST', json: { code, text } });
+
+export const deleteOutcome = (id: string) => apiFetch<undefined>(`/admin/ai/graph/outcomes/${id}`, { method: 'DELETE' });
+
+export const addFact = (nodeId: string, statement: string, chunkId: string) =>
+  apiFetch<NodeDetail>(`/admin/ai/graph/nodes/${nodeId}/facts`, { method: 'POST', json: { statement, chunkId } });
+
+export const deleteFact = (id: string) => apiFetch<undefined>(`/admin/ai/graph/facts/${id}`, { method: 'DELETE' });
+
+export const approveAllProposed = (curriculumId: string) =>
+  apiFetch<{ approved: number }>('/admin/ai/graph/approve-proposed', { method: 'POST', query: { curriculumId } });
+
+export const suggestConcepts = (materialId: string) =>
+  apiFetch<unknown>(`/admin/ai/materials/${materialId}/concepts`, { method: 'POST' });

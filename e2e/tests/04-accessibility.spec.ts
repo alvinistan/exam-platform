@@ -92,6 +92,7 @@ test('admin pages', async ({ page }) => {
     ['admin-library', '/admin/library'],
     ['admin-ai-settings', '/admin/ai'],
     ['admin-material-search', '/admin/ai/search'],
+    ['admin-knowledge-map', '/admin/ai/map'],
   ] as const) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();

@@ -10,6 +10,7 @@ import {
   Gift,
   KeyRound,
   Library,
+  Network,
   Receipt,
   Search,
   Users,
@@ -43,6 +44,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/ai/search" className={linkClass}>
             <Search aria-hidden="true" className="size-4" /> Material search
+          </NavLink>
+          <NavLink to="/admin/ai/map" className={linkClass}>
+            <Network aria-hidden="true" className="size-4" /> Knowledge map
           </NavLink>
           <NavLink to="/admin/ai" end className={linkClass}>
             <Bot aria-hidden="true" className="size-4" /> AI settings

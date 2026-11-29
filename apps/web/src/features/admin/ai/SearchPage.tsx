@@ -5,7 +5,7 @@ import { Search } from 'lucide-react';
 import { Alert, Badge, Button, Card, SelectField, TextField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { curriculumName, useCurricula } from '@/features/admin/library/api';
-import { searchMaterials, type SearchHit } from './api';
+import { kindLabel, searchMaterials, useGraph, type SearchHit } from './api';
 
 const pages = (h: SearchHit) => (h.pageFrom === h.pageTo ? `p. ${h.pageFrom}` : `pp. ${h.pageFrom}–${h.pageTo}`);
 
@@ -17,9 +17,14 @@ export function SearchPage() {
   const curricula = useCurricula();
   const [query, setQuery] = useState('');
   const [curriculumId, setCurriculumId] = useState('');
+  const [nodeId, setNodeId] = useState('');
+  const graph = useGraph(curriculumId);
+  const focusable = (graph.data?.nodes ?? [])
+    .filter((n) => n.status === 'APPROVED')
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const [error, setError] = useState<string>();
   const run = useMutation({
-    mutationFn: () => searchMaterials(query.trim(), curriculumId || null),
+    mutationFn: () => searchMaterials(query.trim(), curriculumId || null, nodeId || null),
     onError: (e) =>
       setError(e instanceof ApiError ? (e.problem?.errors?.[0]?.message ?? e.message) : 'The search didn’t work. Try again.'),
   });
@@ -54,7 +59,14 @@ export function SearchPage() {
             />
           </div>
           <div className="md:w-72">
-            <SelectField label="Curriculum" value={curriculumId} onChange={(e) => setCurriculumId(e.target.value)}>
+            <SelectField
+              label="Curriculum"
+              value={curriculumId}
+              onChange={(e) => {
+                setCurriculumId(e.target.value);
+                setNodeId('');
+              }}
+            >
               <option value="">All curricula</option>
               {curricula.data?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -63,6 +75,18 @@ export function SearchPage() {
               ))}
             </SelectField>
           </div>
+          {curriculumId && focusable.length > 0 && (
+            <div className="md:w-64">
+              <SelectField label="Focus on" value={nodeId} onChange={(e) => setNodeId(e.target.value)}>
+                <option value="">Whole curriculum</option>
+                {focusable.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name} ({kindLabel(n.kind)})
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          )}
           <Button type="submit" loading={run.isPending}>
             <Search aria-hidden="true" className="size-4" /> Search
           </Button>
@@ -101,6 +125,7 @@ export function SearchPage() {
                     <p className="flex gap-1.5 text-[12.5px]">
                       {h.keywordRank !== null && <Badge>Keyword #{h.keywordRank}</Badge>}
                       {h.meaningRank !== null && <Badge tone="primary">Meaning #{h.meaningRank}</Badge>}
+                      {h.graphRank !== null && <Badge tone="premium">Map #{h.graphRank}</Badge>}
                     </p>
                   </div>
                   <p className="text-[14.5px] whitespace-pre-line text-ink-2">{h.text}</p>

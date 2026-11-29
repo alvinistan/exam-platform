@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 5. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 5b. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -45,7 +45,7 @@ Each module is a Java package, not a separate service.
 | Document processing (5) | `documents` | 4 | **Built**: PDF, Word, PowerPoint and image reading; Tesseract OCR only for pages without a text layer; chapters and topics proposed for review; material approval |
 | AI providers, budgets, usage (16) | `ai` | 5 | **Built**: OpenAI, Gemini and OpenAI-compatible adapters; model registry with prices; model per task; monthly, daily and per-job budgets checked before every call; every call recorded |
 | Hybrid retrieval (6) | `retrieval` | 5 | **Built**: chunks of approved material by section and page; embeddings (768, pgvector HNSW); keyword + meaning search fused by rank; evidence with every result |
-| Knowledge graph (6) | `graph` | 5b | Planned: built on top of the chunks, before generation needs it |
+| Knowledge graph (6) | `graph` | 5b | **Built**: chapters and topics from approved materials (no AI), AI-suggested concepts kept only when the text contains them and approved by an admin, prerequisites, syllabus outcomes, checked facts with citations; search can focus on a topic |
 | Past-paper extraction (7) | `papers` | 6 | Planned: output is rows in the **existing import template** |
 | Generation and variations (8) | `generation` | 7 | Planned |
 | Independent validation (9) | `validation` | 8 | Planned |
@@ -131,6 +131,22 @@ stateDiagram-v2
 - **Search**: PostgreSQL full-text search and pgvector cosine search, merged by reciprocal rank fusion (k = 60).
   Only the current file of approved, active materials is searched. Without an embedding model, or when the budget
   stops the question's embedding, it uses keywords only and says why.
+
+## 5c. The knowledge graph (Phase 5b)
+
+- **Nodes** are the chapters, topics, subtopics and concepts of one curriculum. A heading's numbering is ignored when
+  matching, so "Chapter 1 Cells" in one book and "Unit 1: Cells" in another become one node with evidence from both.
+- **Links:** CONTAINS (chapter → topic → subtopic), COVERS (topic → concept), PREREQUISITE (learn first) and RELATED.
+  CONTAINS and PREREQUISITE can't form a loop (checked with a recursive query when a link is added or approved).
+- **Evidence:** each node is linked to the search pieces that teach it. Indexing a material again replaces its pieces;
+  a `GRAPH_BUILD` job (no AI) runs after every indexing and links them again.
+- **AI suggestions** (`GRAPH_CONCEPTS`, started by an admin, uses the reading model and the budget): the material is
+  quoted as data under fixed instructions, the reply must be JSON in a fixed shape, and a concept is kept only if its
+  name appears word for word in the piece. Suggestions are PROPOSED until an admin approves them.
+- **Syllabus outcomes** and **checked facts** are entered by admins. A fact must cite a piece of approved material of
+  the same curriculum; the material and pages are kept even if the piece is replaced later.
+- **Search focus:** with a node chosen, the pieces of that node, of what it contains, and of its approved prerequisites,
+  related nodes and concepts form a third ranked list in the rank fusion. Only APPROVED nodes and links are used.
 
 ## 6. Security rules for the whole AI layer
 
