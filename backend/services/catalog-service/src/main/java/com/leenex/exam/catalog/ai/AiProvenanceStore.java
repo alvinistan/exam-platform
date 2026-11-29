@@ -25,7 +25,12 @@ public class AiProvenanceStore {
                              String writerPrompt, String checkerModel, String checkerPrompt, String checkStatus,
                              List<String> checkReasons, String checkerAnswer, String checkerQuote, boolean quoteFound,
                              String answerSource, String answerNote, UUID sentBy, OffsetDateTime sentAt,
-                             UUID reviewedBy, OffsetDateTime reviewedAt, String reviewNote, boolean needsChanges) {
+                             UUID reviewedBy, OffsetDateTime reviewedAt, String reviewNote, boolean needsChanges,
+                             Image image) {
+    }
+
+    /** The labelled picture a question was made from (Phase 12): stored media key and label revision. */
+    public record Image(String mediaKey, UUID annotationId, int revision) {
     }
 
     private final JdbcClient jdbc;
@@ -52,7 +57,10 @@ public class AiProvenanceStore {
                 rs.getString("answer_note"), rs.getObject("sent_by", UUID.class),
                 rs.getObject("sent_at", OffsetDateTime.class), rs.getObject("reviewed_by", UUID.class),
                 rs.getObject("reviewed_at", OffsetDateTime.class), rs.getString("review_note"),
-                rs.getBoolean("needs_changes"));
+                rs.getBoolean("needs_changes"),
+                rs.getString("image_media_key") == null ? null
+                        : new Image(rs.getString("image_media_key"), rs.getObject("image_annotation_id", UUID.class),
+                                rs.getInt("image_revision")));
     }
 
     public Optional<Provenance> ofQuestion(UUID questionId) {
@@ -70,10 +78,10 @@ public class AiProvenanceStore {
                         INSERT INTO catalog.ai_provenance (generated_question_id, bank, question_id, request_id, category_id,
                                topic_name, curriculum, evidence, writer_model, writer_prompt, checker_model, checker_prompt,
                                check_status, check_reasons, checker_answer, checker_quote, quote_found, answer_source,
-                               answer_note, sent_by)
+                               answer_note, sent_by, image_media_key, image_annotation_id, image_revision)
                         VALUES (:g, :bank, :q, :r, :c, :topic, :curriculum, CAST(:evidence AS jsonb), :writer, :writerPrompt,
                                 :checker, :checkerPrompt, :checkStatus, CAST(:reasons AS jsonb), :checkerAnswer, :quote,
-                                :quoteFound, :answerSource, :answerNote, :sentBy)""")
+                                :quoteFound, :answerSource, :answerNote, :sentBy, :imageKey, :imageSet, :imageRevision)""")
                 .param("g", p.generatedQuestionId()).param("bank", p.bank().name()).param("q", p.questionId())
                 .param("r", p.requestId()).param("c", p.categoryId()).param("topic", p.topicName())
                 .param("curriculum", p.curriculum()).param("evidence", json.writeValueAsString(p.evidence()))
@@ -82,7 +90,10 @@ public class AiProvenanceStore {
                 .param("checkStatus", p.checkStatus()).param("reasons", json.writeValueAsString(p.checkReasons()))
                 .param("checkerAnswer", p.checkerAnswer()).param("quote", p.checkerQuote())
                 .param("quoteFound", p.quoteFound()).param("answerSource", p.answerSource())
-                .param("answerNote", p.answerNote()).param("sentBy", p.sentBy()).update();
+                .param("answerNote", p.answerNote()).param("sentBy", p.sentBy())
+                .param("imageKey", p.image() == null ? null : p.image().mediaKey())
+                .param("imageSet", p.image() == null ? null : p.image().annotationId())
+                .param("imageRevision", p.image() == null ? null : p.image().revision()).update();
     }
 
     /** A person moved the question to Reviewed. */

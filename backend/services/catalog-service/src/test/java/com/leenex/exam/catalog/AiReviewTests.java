@@ -83,6 +83,52 @@ class AiReviewTests extends CatalogTestSupport {
                 Integer.class, generated)).isEqualTo(1);
     }
 
+    static String pngBase64() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(60, 40, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        return java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+    }
+
+    @Test
+    void labelQuestionsArriveWithTheirPictureAndLabelRevision() throws Exception {
+        Content content = createContent();
+        UUID annotation = UUID.randomUUID();
+        Map<String, Object> d = draft(content.topicId(), UUID.randomUUID(), null, "ADMIN");
+        d.put("question", "In the diagram, which letter shows the chloroplast?");
+        d.put("options", List.of("A", "B", "C", "D"));
+        d.put("writerModel", "Labels by an administrator");
+        d.put("writerPrompt", "label-questions-v1");
+        d.remove("checkerModel");
+        d.remove("checkerPrompt");
+        d.remove("checkerAnswer");
+        d.remove("checkerQuote");
+        d.put("quoteFound", false);
+        d.put("image", Map.of("base64", pngBase64(), "alt", "Leaf cell, parts labelled A to D", "annotationId",
+                annotation.toString(), "revision", 2));
+        UUID id = send(d, 201);
+        MockHttpServletResponse q = expect(adminGet("/api/admin/catalog/questions/" + id), 200);
+        assertThat((List<String>) read(q, "$.tags")).containsExactly("image labels");
+        assertThat((String) read(q, "$.stemMediaAlt")).isEqualTo("Leaf cell, parts labelled A to D");
+        assertThat((String) read(q, "$.stemMediaUrl")).isNotBlank();
+        MockHttpServletResponse detail = expect(call(get(REVIEW + "/" + id), REVIEWER, null), 200);
+        assertThat((String) read(detail, "$.provenance.image.annotationId")).isEqualTo(annotation.toString());
+        assertThat((Integer) read(detail, "$.provenance.image.revision")).isEqualTo(2);
+        assertThat((String) read(detail, "$.question.stemMediaUrl")).isNotBlank();
+
+        // A picture whose answer didn't come from the labels is refused; so is something that isn't an image.
+        Map<String, Object> writer = new java.util.LinkedHashMap<>(d);
+        writer.put("generatedQuestionId", UUID.randomUUID().toString());
+        writer.put("answerSource", "WRITER");
+        writer.put("checkStatus", "PASS");
+        expect(call(post("/internal/ai-drafts"), KNOWLEDGE, writer), 400);
+        Map<String, Object> notImage = new java.util.LinkedHashMap<>(d);
+        notImage.put("generatedQuestionId", UUID.randomUUID().toString());
+        notImage.put("image", Map.of("base64", java.util.Base64.getEncoder().encodeToString("hello".getBytes()), "alt", "x",
+                "annotationId", annotation.toString(), "revision", 2));
+        expect(call(post("/internal/ai-drafts"), KNOWLEDGE, notImage), 400);
+    }
+
     @Test
     void onlyTheKnowledgeServiceSendsAndOnlyCheckedAnswersAreAccepted() throws Exception {
         Content content = createContent();

@@ -25,15 +25,31 @@ public class SendService {
     }
 
     /** What catalog-service's /internal/ai-drafts expects. */
-    record Draft(UUID generatedQuestionId, UUID requestId, UUID categoryId, String bank, UUID topicId, UUID sentBy,
+    public record Draft(UUID generatedQuestionId, UUID requestId, UUID categoryId, String bank, UUID topicId, UUID sentBy,
                  String question, List<String> options, String correct, String explanation, List<String> keyPoints,
                  String difficulty, Integer estSeconds, String topicName, String curriculum, List<Source> evidence,
                  String writerModel, String writerPrompt, String checkerModel, String checkerPrompt, String checkStatus,
                  List<String> checkReasons, String checkerAnswer, String checkerQuote, boolean quoteFound,
-                 String answerSource, String answerNote) {
+                 String answerSource, String answerNote, Image image) {
+
+        Draft(UUID generatedQuestionId, UUID requestId, UUID categoryId, String bank, UUID topicId, UUID sentBy,
+              String question, List<String> options, String correct, String explanation, List<String> keyPoints,
+              String difficulty, Integer estSeconds, String topicName, String curriculum, List<Source> evidence,
+              String writerModel, String writerPrompt, String checkerModel, String checkerPrompt, String checkStatus,
+              List<String> checkReasons, String checkerAnswer, String checkerQuote, boolean quoteFound,
+              String answerSource, String answerNote) {
+            this(generatedQuestionId, requestId, categoryId, bank, topicId, sentBy, question, options, correct, explanation,
+                    keyPoints, difficulty, estSeconds, topicName, curriculum, evidence, writerModel, writerPrompt,
+                    checkerModel, checkerPrompt, checkStatus, checkReasons, checkerAnswer, checkerQuote, quoteFound,
+                    answerSource, answerNote, null);
+        }
     }
 
-    record Source(String title, int pageFrom, int pageTo) {
+    /** A labelled picture sent with a question (Phase 12): letters only, base64 PNG or JPEG. */
+    public record Image(String base64, String alt, UUID annotationId, int revision) {
+    }
+
+    public record Source(String title, int pageFrom, int pageTo) {
     }
 
     private record CurriculumInfo(String label, UUID categoryId) {

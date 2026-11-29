@@ -56,13 +56,35 @@ public class InternalAiDraftController {
             @Size(max = 1000) String checkerQuote,
             boolean quoteFound,
             @NotNull @Pattern(regexp = "WRITER|ADMIN") String answerSource,
-            @Size(max = 1000) String answerNote) {
+            @Size(max = 1000) String answerNote,
+            @Valid ImageInput image) {
+    }
+
+    /**
+     * A labelled picture (letters only) to show with the question (Phase 12): PNG or JPEG, base64, at most 2 MB once
+     * decoded; cleaned and stored like an administrator's upload.
+     */
+    public record ImageInput(@NotBlank @Size(max = 2_900_000) String base64, @NotBlank @Size(max = 300) String alt,
+                             @NotNull UUID annotationId, @Min(1) int revision) {
     }
 
     private final AiDraftService drafts;
 
     public InternalAiDraftController(AiDraftService drafts) {
         this.drafts = drafts;
+    }
+
+    private static AiDraftService.Image image(ImageInput in) {
+        if (in == null) {
+            return null;
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(in.base64());
+        } catch (IllegalArgumentException e) {
+            throw com.leenex.exam.catalog.support.Requests.invalid("image.base64", "must be base64");
+        }
+        return new AiDraftService.Image(bytes, in.alt().strip(), in.annotationId(), in.revision());
     }
 
     @PostMapping("/internal/ai-drafts")
@@ -73,7 +95,7 @@ public class InternalAiDraftController {
                 in.evidence().stream().map(e -> new AiProvenanceStore.Source(e.title(), e.pageFrom(), e.pageTo())).toList(),
                 in.writerModel(), in.writerPrompt(), in.checkerModel(), in.checkerPrompt(), in.checkStatus(),
                 in.checkReasons(), in.checkerAnswer(), in.checkerQuote(), in.quoteFound(), in.answerSource(),
-                in.answerNote()));
+                in.answerNote(), image(in.image())));
         return ResponseEntity.status(r.created() ? HttpStatus.CREATED : HttpStatus.OK).body(r);
     }
 }
