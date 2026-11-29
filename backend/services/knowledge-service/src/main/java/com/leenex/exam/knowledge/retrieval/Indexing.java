@@ -2,6 +2,7 @@ package com.leenex.exam.knowledge.retrieval;
 
 import com.leenex.exam.knowledge.ai.AiGateway;
 import com.leenex.exam.knowledge.ai.AiModel;
+import com.leenex.exam.knowledge.graph.GraphBuild;
 import com.leenex.exam.knowledge.jobs.Job;
 import com.leenex.exam.knowledge.jobs.JobContext;
 import com.leenex.exam.knowledge.jobs.JobHandler;
@@ -16,8 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Splits an approved material's current version into search chunks ({@code INDEXING}). Approving a material queues
- * it. No AI is used: keyword search works as soon as this finishes. If an embedding model is set up, an
- * {@code EMBEDDING} job is queued next.
+ * it. No AI is used: keyword search works as soon as this finishes. A {@code GRAPH_BUILD} job is queued next, and an
+ * {@code EMBEDDING} job if an embedding model is set up.
  */
 @Component
 public class Indexing implements JobHandler {
@@ -27,15 +28,17 @@ public class Indexing implements JobHandler {
     private final ChunkStore chunks;
     private final JobStore jobs;
     private final Embedding embedding;
+    private final GraphBuild graph;
     private final AiGateway ai;
     private final JsonMapper json;
     private final TransactionTemplate tx;
 
-    public Indexing(ChunkStore chunks, JobStore jobs, Embedding embedding, AiGateway ai, JsonMapper json,
+    public Indexing(ChunkStore chunks, JobStore jobs, Embedding embedding, GraphBuild graph, AiGateway ai, JsonMapper json,
             TransactionTemplate tx) {
         this.chunks = chunks;
         this.jobs = jobs;
         this.embedding = embedding;
+        this.graph = graph;
         this.ai = ai;
         this.json = json;
         this.tx = tx;
@@ -69,6 +72,8 @@ public class Indexing implements JobHandler {
         }
         List<Chunker.Piece> pieces = Chunker.split(chunks.pages(versionId), chunks.approvedSections(versionId));
         int n = tx.execute(s -> chunks.replace(versionId, pieces));
+        // The new pieces replace the old ones and their graph links: put the chapters and topics back (no AI).
+        graph.enqueue(versionId, "indexed:" + context.jobId(), null);
         String embeddingJob = null;
         Optional<AiModel> model = ai.embeddingModel();
         if (model.isPresent() && n > 0) {

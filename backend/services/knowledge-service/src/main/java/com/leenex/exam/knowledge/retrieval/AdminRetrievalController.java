@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AdminRetrievalController {
 
-    public record SearchInput(@NotBlank @Size(max = 500) String query, UUID curriculumId, UUID materialId,
+    public record SearchInput(@NotBlank @Size(max = 500) String query, UUID curriculumId, UUID materialId, UUID nodeId,
             @Min(1) @Max(20) Integer limit) {
     }
 
@@ -56,7 +56,7 @@ public class AdminRetrievalController {
 
     @PostMapping("/api/admin/ai/retrieval/search")
     public HybridSearch.Result search(@Valid @RequestBody SearchInput in) {
-        return search.search(new HybridSearch.Query(in.query().strip(), in.curriculumId(), in.materialId(),
+        return search.search(new HybridSearch.Query(in.query().strip(), in.curriculumId(), in.materialId(), in.nodeId(),
                 in.limit() == null ? 10 : in.limit()));
     }
 
