@@ -1,5 +1,15 @@
 # Changelog
 
+## AI extension Phase 11 — topic needs (adaptive learning feeds AI writing)
+
+- **Admin → Topic needs:** for a published exam, the topics that need questions: no questions yet, students
+  struggle, or too few questions for students' levels. Shows students at each level and published questions per
+  difficulty. Counts only; guests never count. Fixed, documented rules; no AI decides.
+- **Write questions** opens AI writing filled in for that topic (the exam's category curricula, the matching
+  knowledge-map topic, difficulty, count). The request remembers the exam topic; the Send dialog suggests it.
+- Migration knowledge V11. Database tests (220), contracts, guide `docs/ai/TOPIC_NEEDS_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_11.md`.
+
 ## AI extension Phase 10 — guest exams
 
 - **Try it free, no sign-in:** administrators can open a published exam to guests (exam setup, step 5). Guests get

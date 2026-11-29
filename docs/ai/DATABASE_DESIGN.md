@@ -128,9 +128,18 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 |---|---|---|
 | `generated_question` (changed) | status + SENT; + `sent_question_id`, `sent_bank` (MAIN / TRIAL), `sent_by`, `sent_at` | SENT exactly when the question id, bank and time are set. A sent draft can't be changed here |
 
+### V11 — built (Phase 11): writing for exam topics
+
+| Table | Columns | Rules |
+|---|---|---|
+| `generation_request` (changed) | + `target_exam_id`, `target_exam_title`, `target_topic_id`, `target_topic_title` (≤ 300 each), `target_reason` (WEAK_TOPIC / LOW_SUPPLY / NO_QUESTIONS / OTHER) | All five or none. The catalogue's ids, as given by the admin page; the catalogue checks the topic when drafts are sent |
+
+Phase 11 adds no table in assessment: Topic needs is worked out on request from `attempt`, `attempt_question` and
+`response`.
+
 ### Planned
 
-**V11 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V12 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
 ## 2. Changes in existing databases
 

@@ -174,6 +174,14 @@ views; internal `GET /internal/guest/exams/{id}/question-pool` and `POST /intern
 (Free Public bank only). The design's `GET /api/guest/exams` wasn't needed: the catalogue's exam views carry
 `guestAccess`.
 
+## Built (Phase 11): topic needs
+
+| Service | Method and path | What |
+|---|---|---|
+| assessment | `GET /api/admin/progress/exams/{examId}/topic-needs` (ADMIN) | Per topic: students (active, judged, at each level, need work, strong, answers), published questions per difficulty, and needs (kind, difficulty, count, students affected, why). 404 EXAM_UNAVAILABLE when not published |
+| knowledge | `POST /api/admin/ai/generation` and `/preview` | Optional `target {examId, examTitle, topicId, topicTitle, reason}` |
+| knowledge | `GET /api/admin/ai/generation?examId=` | Requests written for one exam |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.

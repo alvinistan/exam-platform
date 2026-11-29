@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 10, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 11, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -61,7 +61,7 @@ Work done in other services:
   AI-written question can't be published until a person has reviewed it (**built**, Phase 9).
 - **identity-service:** the REVIEWER role and the `knowledge-service` client for service tokens (**built**, Phase 9).
 - **assessment-service:** guest visits and guest attempts (**built**, Phase 10).
-- **Adaptive levels:** the existing per-topic levels, connected to generation requests (Phase 11).
+- **Adaptive levels:** the existing per-topic levels, connected to generation requests (**built**, Phase 11).
 
 ## 4. The job queue (built in Phase 2)
 
@@ -286,6 +286,24 @@ Public bank that AI questions can be published to.
   address.
 - **Web:** "Try it free, no sign-in" on the exam page; `/try/:slug/:mode` and `/try/attempts/:id` reuse the student
   start page, players and results, with a sign-in invitation on the result.
+
+## 5j. Topic needs: adaptive learning feeds AI writing (Phase 11)
+
+- **assessment-service** works out, for one published exam, which topics need questions:
+  `GET /api/admin/progress/exams/{id}/topic-needs` (ADMIN). It replays each student's answers per topic with the
+  students' own level rules (`TopicLevels`, ADR-016) and counts the published Main-bank questions per difficulty
+  from the catalogue pool. Only counts are returned, never a student. Guests never count.
+- **Rules (`TopicNeeds`, deterministic, no AI):**
+  - NO_QUESTIONS: no published questions → write a mixed first set of 10.
+  - WEAK_TOPIC: at least 3 students judged (5+ answers), and 30% or more of them below 50% recently → Easy questions
+    with explanations of the wrong options.
+  - LOW_SUPPLY: students at a level, but fewer than 20 published questions of that level's main difficulty
+    (Easy / Medium / Hard) → the difference, rounded up to 5, at most 30.
+- **knowledge-service** remembers the exam topic a writing request is for (`generation_request.target_*`); the Send
+  dialog suggests it first.
+- **Web:** Admin → Topic needs. "Write questions" opens AI writing with the exam's category curricula, the
+  knowledge-map topic of the same name, difficulty, count and a note. Everything after that is the normal
+  check → send → review → publish flow; nothing skips a person.
 
 ## 6. Security rules for the whole AI layer
 
