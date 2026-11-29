@@ -5,7 +5,7 @@ import { apiFetch } from '@/lib/api/client';
 export type Provider = 'OPENAI' | 'GEMINI' | 'COMPATIBLE';
 export type AiTask = 'EMBEDDING' | 'GENERATION' | 'VALIDATION' | 'EXTRACTION' | 'IMAGE';
 export type BudgetScope = 'MONTH' | 'DAY' | 'JOB';
-export type UsageStatus = 'RESERVED' | 'SUCCEEDED' | 'FAILED' | 'BLOCKED' | 'UNKNOWN';
+export type UsageStatus = 'RESERVED' | 'SUCCEEDED' | 'FAILED' | 'BLOCKED' | 'UNKNOWN' | 'CACHED';
 
 export interface ProviderStatus {
   provider: Provider;

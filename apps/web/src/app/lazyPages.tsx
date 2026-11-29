@@ -14,6 +14,9 @@ export const AiSettingsPage = lazy(() =>
 );
 export const PapersPage = lazy(() => import('@/features/admin/papers/PapersPage').then((m) => ({ default: m.PapersPage })));
 export const PaperPage = lazy(() => import('@/features/admin/papers/PaperPage').then((m) => ({ default: m.PaperPage })));
+export const AiOverviewPage = lazy(() =>
+  import('@/features/admin/overview/AiOverviewPage').then((m) => ({ default: m.AiOverviewPage })),
+);
 export const LabelEditorPage = lazy(() =>
   import('@/features/admin/images/LabelEditorPage').then((m) => ({ default: m.LabelEditorPage })),
 );
