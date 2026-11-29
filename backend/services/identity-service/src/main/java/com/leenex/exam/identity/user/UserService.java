@@ -107,6 +107,27 @@ public class UserService {
         audit.record(actorId, "ADMIN_ROLE_REVOKED", "USER", userId, Map.of());
     }
 
+    @Transactional
+    public void grantReviewer(UUID actorId, UUID userId) {
+        UserRecord user = users.findByIdForUpdate(userId).filter(u -> !"DELETED".equals(u.status()))
+                .orElseThrow(UserService::notFound);
+        if (user.roles().contains("REVIEWER")) {
+            return;
+        }
+        users.addRole(userId, "REVIEWER", actorId);
+        audit.record(actorId, "REVIEWER_ROLE_GRANTED", "USER", userId, Map.of());
+    }
+
+    @Transactional
+    public void revokeReviewer(UUID actorId, UUID userId) {
+        UserRecord user = users.findByIdForUpdate(userId).orElseThrow(UserService::notFound);
+        if (!user.roles().contains("REVIEWER")) {
+            return;
+        }
+        users.removeRole(userId, "REVIEWER");
+        audit.record(actorId, "REVIEWER_ROLE_REVOKED", "USER", userId, Map.of());
+    }
+
     /** Suspension ends every session at once; existing access tokens expire within 15 minutes (ADR-004). */
     @Transactional
     public void setStatus(UUID actorId, UUID userId, String status, String reason) {

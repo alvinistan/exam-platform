@@ -106,6 +106,28 @@ class UserAdministrationTests extends IdentityTestSupport {
     }
 
     @Test
+    void reviewersGetTheRoleInTheirNextTokenButNotTheAdminArea() throws Exception {
+        Session admin = signInAdmin();
+        Session other = signInStudent();
+
+        mvc.perform(withBearer(put("/api/admin/users/" + other.userId() + "/roles/REVIEWER"), other.accessToken()))
+                .andExpect(status().isForbidden());
+        mvc.perform(withBearer(put("/api/admin/users/" + other.userId() + "/roles/REVIEWER"), admin.accessToken()))
+                .andExpect(status().isNoContent());
+        String reviewer = read(refresh(other.refreshToken()), "$.accessToken");
+        assertThat(com.jayway.jsonpath.JsonPath.<List<String>>read(new String(java.util.Base64.getUrlDecoder()
+                .decode(reviewer.split("\\.")[1])), "$.roles")).contains("STUDENT", "REVIEWER");
+        mvc.perform(withBearer(get("/api/admin/users"), reviewer)).andExpect(status().isForbidden());
+        mvc.perform(withBearer(get("/api/admin/users").param("role", "REVIEWER"), admin.accessToken()))
+                .andExpect(status().isOk());
+        assertThat(auditCount("REVIEWER_ROLE_GRANTED", other.userId())).isEqualTo(1);
+
+        mvc.perform(withBearer(delete("/api/admin/users/" + other.userId() + "/roles/REVIEWER"), admin.accessToken()))
+                .andExpect(status().isNoContent());
+        assertThat(auditCount("REVIEWER_ROLE_REVOKED", other.userId())).isEqualTo(1);
+    }
+
+    @Test
     void administratorsCannotDemoteOrSuspendThemselves() throws Exception {
         Session admin = signInAdmin();
         mvc.perform(withBearer(delete("/api/admin/users/" + admin.userId() + "/roles/ADMIN"), admin.accessToken()))
