@@ -61,6 +61,9 @@ public abstract class KnowledgeTestSupport {
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("knowledge.materials.dir", MATERIALS_DIR::toString);
         // AI providers point at a local stand-in; OpenAI and Gemini are "configured", the compatible one isn't.
+        registry.add("knowledge.catalog.url", FakeCatalog::base);
+        registry.add("knowledge.catalog.token-uri", () -> FakeCatalog.base() + "/oauth2/token");
+        registry.add("knowledge.catalog.client-secret", () -> FakeCatalog.SECRET);
         registry.add("knowledge.ai.openai.api-key", () -> FakeAi.OPENAI_KEY);
         registry.add("knowledge.ai.openai.base-url", () -> FakeAi.base("openai"));
         registry.add("knowledge.ai.gemini.api-key", () -> FakeAi.GEMINI_KEY);
@@ -94,6 +97,7 @@ public abstract class KnowledgeTestSupport {
     /** Puts AI settings back to how a new server starts: no models, no task choices, $0 budgets, no usage, no chunks. */
     protected void resetAi() {
         FakeAi.reset();
+        FakeCatalog.reset();
         jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM chunk");
         jdbc.update("DELETE FROM ai_usage");

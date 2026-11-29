@@ -64,6 +64,8 @@ services:
       IDENTITY_JWT_SIGNING_KEYS: ${IDENTITY_JWT_SIGNING_KEYS:-}
       SUBSCRIPTION_SERVICE_CLIENT_SECRET: ${SUBSCRIPTION_SERVICE_CLIENT_SECRET:?set SUBSCRIPTION_SERVICE_CLIENT_SECRET in .env}
       ASSESSMENT_SERVICE_CLIENT_SECRET: ${ASSESSMENT_SERVICE_CLIENT_SECRET:?set ASSESSMENT_SERVICE_CLIENT_SECRET in .env}
+      # Optional: lets knowledge-service send reviewed-ready AI drafts to the question bank (AI extension Phase 9).
+      KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
 
   catalog-service:
     <<: *service
@@ -152,6 +154,10 @@ services:
       AI_COMPATIBLE_API_KEY: ${AI_COMPATIBLE_API_KEY:-}
       AI_COMPATIBLE_BASE_URL: ${AI_COMPATIBLE_BASE_URL:-}
       AI_COMPATIBLE_NAME: ${AI_COMPATIBLE_NAME:-Other (OpenAI-compatible)}
+      # Sending AI drafts to the question bank (Phase 9). Empty = off; the same value as in identity-service.
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      IDENTITY_TOKEN_URI: http://identity-service:8081/oauth2/token
+      KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
     volumes:
       # Uploaded textbooks, papers and images. Back this up with the database.
       - knowledgematerials:/data/materials

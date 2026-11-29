@@ -70,6 +70,14 @@ knowledge:
       api-key: ${AI_COMPATIBLE_API_KEY:}
       base-url: ${AI_COMPATIBLE_BASE_URL:}
       name: ${AI_COMPATIBLE_NAME:Other (OpenAI-compatible)}
+  catalog:
+    # Where reviewed-ready AI drafts are sent (AI extension Phase 9), with this service's own client (ADR-005).
+    # Without KNOWLEDGE_SERVICE_CLIENT_SECRET, sending to the question bank is off and the screen says so.
+    url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    token-uri: ${IDENTITY_TOKEN_URI:http://localhost:8081/oauth2/token}
+    client-id: knowledge-service
+    client-secret: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:}
+    timeout: 10s
   virus-scan:
     # ClamAV (clamd) needs about 1 GB of memory, so it is off until the server has room. See DEPLOYMENT_PHASE_4.md.
     enabled: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:false}

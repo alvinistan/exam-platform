@@ -158,7 +158,9 @@ public class CheckService {
         GenerationStore.Question q = generation.question(questionId).filter(x -> x.requestId().equals(requestId))
                 .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Question not found."));
         if (!"DRAFT".equals(q.status())) {
-            throw new ApiException(ProblemCode.CONFLICT, "Restore the question before deciding its answer.");
+            throw new ApiException(ProblemCode.CONFLICT, "SENT".equals(q.status())
+                    ? "This question is in the question bank now. Change it there."
+                    : "Restore the question before deciding its answer.");
         }
         String c = correct == null ? "" : correct.strip().toUpperCase(Locale.ROOT);
         if (c.length() != 1 || c.charAt(0) < 'A' || c.charAt(0) - 'A' >= q.options().size()) {

@@ -147,7 +147,7 @@ public class CheckStore {
                         UPDATE generated_question
                            SET correct = :c, answer_source = 'ADMIN', answer_decided_by = :by, answer_decided_at = now(),
                                answer_note = :note, version = version + 1
-                         WHERE id = :id AND version = :v""")
+                         WHERE id = :id AND version = :v AND status = 'DRAFT'""")
                 .param("id", questionId).param("v", expectedVersion).param("c", correct).param("note", note)
                 .param("by", by).update() == 1;
     }
