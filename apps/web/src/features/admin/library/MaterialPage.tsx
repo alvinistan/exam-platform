@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileUp, Pencil } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog, ErrorState, SelectField, Skeleton, TextAreaField, TextField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
+import { ReviewPanel } from './ReviewPanel';
 import { ApprovalBadge, ProcessingBadge } from './StatusBadges';
 import { detailsSchema, type DetailsValues } from './schema';
 import {
@@ -51,7 +52,7 @@ export function MaterialPage() {
 
   const newVersion = useMutation({
     mutationFn: (file: File) => uploadVersion(materialId ?? '', file),
-    onSuccess: (m) => saved(m, `Version ${m.currentVersionNo} uploaded. It is now the current file and needs approval again.`),
+    onSuccess: (m) => saved(m, `Version ${m.currentVersionNo} uploaded. It is being read and needs approval again.`),
     onError: fail,
   });
   const archive = useMutation({
@@ -126,11 +127,6 @@ export function MaterialPage() {
 
       {notice && <Alert tone="success" title={notice} />}
       {error && <Alert tone="error" title={error} />}
-      {m.status === 'ACTIVE' && m.approvalStatus === 'PENDING' && (
-        <Alert tone="info" title="Not used for questions yet">
-          <p>The next step reads the document and lists its chapters and topics for you to check. Only approved material is used to write questions.</p>
-        </Alert>
-      )}
 
       <Card className="p-6">
         <h2 className="mb-3 text-lg font-bold">Details</h2>
@@ -145,6 +141,8 @@ export function MaterialPage() {
             ))}
         </dl>
       </Card>
+
+      <ReviewPanel material={m} />
 
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -175,11 +173,21 @@ export function MaterialPage() {
             <caption className="sr-only">File versions, newest first</caption>
             <thead>
               <tr className="border-b border-border bg-[#fafbfc] text-left text-[12.5px] font-bold tracking-wider text-muted uppercase">
-                <th scope="col" className="px-4 py-3">Version</th>
-                <th scope="col" className="px-4 py-3">File</th>
-                <th scope="col" className="px-4 py-3">Uploaded</th>
-                <th scope="col" className="px-4 py-3">Reading</th>
-                <th scope="col" className="px-4 py-3"><span className="sr-only">Download</span></th>
+                <th scope="col" className="px-4 py-3">
+                  Version
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  File
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Uploaded
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Reading
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  <span className="sr-only">Download</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -291,7 +299,13 @@ function EditDialog({
           save.mutate(v);
         })}
       >
-        <TextField label="Title" maxLength={200} value={title} error={titleError ?? undefined} onChange={(e) => setTitle(e.target.value)} />
+        <TextField
+          label="Title"
+          maxLength={200}
+          value={title}
+          error={titleError ?? undefined}
+          onChange={(e) => setTitle(e.target.value)}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <SelectField label="Curriculum" {...register('curriculumId')}>
@@ -309,7 +323,13 @@ function EditDialog({
               </option>
             ))}
           </SelectField>
-          <TextField label="Year (optional)" inputMode="numeric" maxLength={4} error={formState.errors.publicationYear?.message} {...register('publicationYear')} />
+          <TextField
+            label="Year (optional)"
+            inputMode="numeric"
+            maxLength={4}
+            error={formState.errors.publicationYear?.message}
+            {...register('publicationYear')}
+          />
           <TextField label="Source" maxLength={500} error={formState.errors.source?.message} {...register('source')} />
           <TextField label="Licence" maxLength={500} error={formState.errors.licence?.message} {...register('licence')} />
           <TextField label="Author (optional)" maxLength={200} {...register('author')} />

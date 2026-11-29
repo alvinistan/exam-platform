@@ -144,6 +144,8 @@ services:
       KNOWLEDGE_MAX_UPLOAD: ${KNOWLEDGE_MAX_UPLOAD:-200MB}
       KNOWLEDGE_OCR_ENABLED: ${KNOWLEDGE_OCR_ENABLED:-true}
       KNOWLEDGE_VIRUS_SCAN_ENABLED: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:-false}
+      KNOWLEDGE_OCR_DPI: ${KNOWLEDGE_OCR_DPI:-300}
+      KNOWLEDGE_OCR_MAX_PAGES: ${KNOWLEDGE_OCR_MAX_PAGES:-500}
     volumes:
       # Uploaded textbooks, papers and images. Back this up with the database.
       - knowledgematerials:/data/materials

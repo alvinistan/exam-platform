@@ -58,7 +58,7 @@ components:
         correlationId: { type: string }
         blockers:
           type: array
-          description: With PUBLISH_BLOCKED, every reason the exam can't be (or stay) published.
+          description: With PUBLISH_BLOCKED, every reason the exam can't be (or stay) published; with CONFLICT on material approval, every reason the material can't be approved yet.
           items: { type: string }
         issues:
           type: array

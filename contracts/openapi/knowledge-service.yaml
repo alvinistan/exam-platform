@@ -17,6 +17,8 @@ tags:
     description: Background jobs (document processing, embeddings, generation, validation)
   - name: Admin material library
     description: Curricula and the textbooks, notes, papers and images filed under them (Phase 3)
+  - name: Admin document review
+    description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
 security:
   - bearerAuth: []
 paths:
@@ -363,6 +365,190 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/structure:
+    get:
+      tags: [Admin document review]
+      operationId: getMaterialStructure
+      summary: Chapters and topics found in a file version, and what still blocks approval
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: query, required: false, schema: { type: integer, minimum: 1 }, description: Defaults to the current version. }
+      responses:
+        '200':
+          description: The structure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/versions/{versionNo}/pages/{pageNo}:
+    get:
+      tags: [Admin document review]
+      operationId: getMaterialPage
+      summary: One page of text as read (for checking a heading or the OCR)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: pageNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The page text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageText' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/sections/{sectionId}:
+    put:
+      tags: [Admin document review]
+      operationId: updateMaterialSection
+      summary: Rename, move, re-level, approve or reject one section
+      description: Any change sends an approved material back to PENDING.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionInput' }
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections:
+    post:
+      tags: [Admin document review]
+      operationId: addMaterialSection
+      summary: Add a section the reader missed (starts APPROVED)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSection' }
+      responses:
+        '201':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections/merge:
+    post:
+      tags: [Admin document review]
+      operationId: mergeMaterialSections
+      summary: Merge sections into one target
+      description: Sources become MERGED and point at the target. A source may not contain the target.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergeInput' }
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections/approve-proposed:
+    post:
+      tags: [Admin document review]
+      operationId: approveProposedSections
+      summary: Approve every section still waiting for review
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/reprocess:
+    post:
+      tags: [Admin document review]
+      operationId: reprocessMaterial
+      summary: Read the current file again
+      description: The structure found replaces the old one and the review starts over. 409 while the file is queued or being read.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued reading job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/approve:
+    post:
+      tags: [Admin document review]
+      operationId: approveMaterial
+      summary: Approve the material for writing questions
+      description: >-
+        Needs the current file read, no section left to review, and at least one approved section when sections were
+        found. Otherwise 409 CONFLICT with `blockers`.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The approved material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/reject:
+    post:
+      tags: [Admin document review]
+      operationId: rejectMaterial
+      summary: Reject the material, with a reason
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectInput' }
+      responses:
+        '200':
+          description: The rejected material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -486,6 +672,13 @@ components:
         processingError: { type: [string, 'null'] }
         uploadedBy: { type: [string, 'null'], format: uuid }
         uploadedAt: { type: string, format: date-time }
+        pageCount: { type: [integer, 'null'], description: 'Pages (or slides) found; null until read.' }
+        textPageCount: { type: [integer, 'null'], description: Pages with a text layer. }
+        ocrPageCount: { type: [integer, 'null'], description: Pages read by OCR. }
+        unreadPageCount: { type: [integer, 'null'], description: Pages with no readable text. }
+        warnings: { type: array, items: { type: string }, description: Plain-language notes from reading. }
+        processingRuns: { type: integer, minimum: 0, description: How many times reading was started. }
+        processedAt: { type: [string, 'null'], format: date-time }
     Material:
       allOf:
         - $ref: '#/components/schemas/MaterialInput'
@@ -502,3 +695,81 @@ components:
             createdBy: { type: [string, 'null'], format: uuid }
             createdAt: { type: string, format: date-time }
             updatedAt: { type: string, format: date-time }
+            approvedBy: { type: [string, 'null'], format: uuid }
+            approvedAt: { type: [string, 'null'], format: date-time }
+            reviewNote: { type: [string, 'null'], description: The reason given when the material was rejected. }
+    SectionReview:
+      type: string
+      enum: [PROPOSED, APPROVED, REJECTED, MERGED]
+    SectionInput:
+      type: object
+      required: [title, level, reviewStatus]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        level: { type: integer, minimum: 1, maximum: 3, description: '1 chapter, 2 topic, 3 subtopic.' }
+        parentId: { type: [string, 'null'], format: uuid }
+        pageFrom: { type: [integer, 'null'], minimum: 1 }
+        pageTo: { type: [integer, 'null'], minimum: 1 }
+        reviewStatus: { $ref: '#/components/schemas/SectionReview' }
+    NewSection:
+      type: object
+      required: [section]
+      properties:
+        section: { $ref: '#/components/schemas/SectionInput' }
+        afterSectionId: { type: [string, 'null'], format: uuid, description: 'Placed after this section; first when null.' }
+    MergeInput:
+      type: object
+      required: [targetId, sourceIds]
+      properties:
+        targetId: { type: string, format: uuid }
+        sourceIds: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }
+    RejectInput:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 1000 }
+    DocumentSection:
+      type: object
+      required: [id, versionId, position, level, title, originalTitle, origin, reviewStatus, version]
+      properties:
+        id: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        parentId: { type: [string, 'null'], format: uuid }
+        position: { type: integer, minimum: 0 }
+        level: { type: integer, minimum: 1, maximum: 3 }
+        title: { type: string }
+        originalTitle: { type: string, description: 'What the reader found, kept after a rename.' }
+        pageFrom: { type: [integer, 'null'] }
+        pageTo: { type: [integer, 'null'] }
+        origin: { type: string, enum: [OUTLINE, HEADING, SLIDE, MANUAL] }
+        reviewStatus: { $ref: '#/components/schemas/SectionReview' }
+        mergedInto: { type: [string, 'null'], format: uuid }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, description: Send as If-Match when changing this section. }
+    ReviewCounts:
+      type: object
+      required: [proposed, approved, rejected, merged]
+      properties:
+        proposed: { type: integer }
+        approved: { type: integer }
+        rejected: { type: integer }
+        merged: { type: integer }
+    Structure:
+      type: object
+      required: [materialId, approvalStatus, version, sections, counts, approvalBlockers]
+      properties:
+        materialId: { type: string, format: uuid }
+        approvalStatus: { $ref: '#/components/schemas/Approval' }
+        version: { $ref: '#/components/schemas/MaterialVersion' }
+        sections: { type: array, items: { $ref: '#/components/schemas/DocumentSection' }, description: In reading order. }
+        counts: { $ref: '#/components/schemas/ReviewCounts' }
+        approvalBlockers: { type: array, items: { type: string }, description: Empty when the material can be approved. }
+    PageText:
+      type: object
+      required: [pageNo, text, charCount, ocr]
+      properties:
+        pageNo: { type: integer, minimum: 1 }
+        text: { type: string }
+        charCount: { type: integer }
+        ocr: { type: boolean, description: True when the text came from OCR. }

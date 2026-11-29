@@ -26,3 +26,19 @@ export function ApprovalBadge({ status }: { status: Approval }) {
   const a = approval[status];
   return <Badge tone={a.tone}>{a.label}</Badge>;
 }
+
+const section: Record<
+  'PROPOSED' | 'APPROVED' | 'REJECTED' | 'MERGED',
+  { label: string; tone: 'warning' | 'free' | 'danger' | 'neutral' }
+> = {
+  PROPOSED: { label: 'To review', tone: 'warning' },
+  APPROVED: { label: 'Approved', tone: 'free' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
+  MERGED: { label: 'Merged', tone: 'neutral' },
+};
+
+/** A chapter, topic or subtopic's review state. */
+export function SectionBadge({ status }: { status: keyof typeof section }) {
+  const s = section[status];
+  return <Badge tone={s.tone}>{s.label}</Badge>;
+}

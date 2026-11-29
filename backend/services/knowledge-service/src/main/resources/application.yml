@@ -52,7 +52,7 @@ knowledge:
       enabled: ${KNOWLEDGE_OCR_ENABLED:true}
       command: ${KNOWLEDGE_OCR_COMMAND:tesseract}
       languages: ${KNOWLEDGE_OCR_LANGUAGES:eng}
-      dpi: 300
+      dpi: ${KNOWLEDGE_OCR_DPI:300}
       timeout: 90s
       max-pages: ${KNOWLEDGE_OCR_MAX_PAGES:500}
   virus-scan:

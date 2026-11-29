@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 3. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 4. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -42,7 +42,7 @@ Each module is a Java package, not a separate service.
 |---|---|---|---|
 | Background jobs (17) | `jobs` | 2 | **Built**: queue, worker, retries, cancel, lease recovery, admin API |
 | Material library (4) | `materials` | 3 | **Built**: curricula, uploads checked by content, versions, duplicates refused, archive, download, admin screens |
-| Document processing (5) | `documents` | 4 | Planned (PDFBox, POI; Tesseract OCR only for pages without a text layer) |
+| Document processing (5) | `documents` | 4 | **Built**: PDF, Word, PowerPoint and image reading; Tesseract OCR only for pages without a text layer; chapters and topics proposed for review; material approval |
 | AI providers, budgets, usage (16) | `ai` | 5 | Planned (ADR-019) |
 | Hybrid RAG + knowledge graph (6) | `retrieval`, `graph` | 5 | Planned |
 | Past-paper extraction (7) | `papers` | 6 | Planned: output is rows in the **existing import template** |
@@ -93,8 +93,24 @@ stateDiagram-v2
 - A file is recognised by its content: PDF, DOCX, PPTX, PNG, JPEG or WebP. A renamed `.exe` is refused.
 - The same file (same SHA-256) can't be in the library twice. The database enforces this too.
 - **Back up this volume with the database.** The database rows point at these files.
-- Not done yet: a virus scan. Files are only ever downloaded by admins, as attachments, and never shown to students.
-  Adding ClamAV is listed for Phase 4, where documents are opened and read.
+- **Virus scan (Phase 4):** each upload can be sent to ClamAV before it is stored. It is **off by default**; turn it
+  on with `KNOWLEDGE_VIRUS_SCAN_ENABLED=true` once a ClamAV container runs. When it is on and ClamAV doesn't answer,
+  the upload is refused rather than stored unscanned.
+
+## 5a. Reading documents (Phase 4)
+
+- Every new file or version queues a `DOCUMENT_PROCESSING` job. One job per version and run, so asking twice does
+  nothing extra.
+- **PDF** (PDFBox): text per page, and the bookmarks as the first guess at chapters and topics. Pages with no text
+  layer are rendered at 300 dpi and read by **Tesseract** (a separate program, with a time limit per page).
+- **Word** (POI): Heading 1–3 styles. **PowerPoint**: one section per slide title. **Images**: OCR.
+- When there are no bookmarks or styles, headings like "Chapter 3" or "2.1 Enzymes" are looked for in the text.
+- What's found is only **proposed**. An admin approves, renames, moves, merges or rejects each section, then
+  approves the material. Only approved material will be used in later phases.
+- Password-protected, damaged or too-long files fail at once with a plain reason; other failures retry.
+- Re-reading, a new version or any change to the structure takes the approval away again.
+- Approved chapters and topics stay in the library for now. Turning them into catalog topics is a later step,
+  once confirmed with the client.
 
 ## 6. Security rules for the whole AI layer
 

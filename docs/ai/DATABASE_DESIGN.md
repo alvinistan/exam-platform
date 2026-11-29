@@ -60,12 +60,18 @@ them.
 - Versions are never changed or deleted.
 - Schema checks are in `backend/db-tests/schema_checks.sh`, section "knowledge: material library".
 
+### V3 — built (Phase 4): reading and review
+
+| Table | Columns | Rules |
+|---|---|---|
+| `material` (changed) | + `approved_by`, `approved_at`, `review_note` | APPROVED ⇔ `approved_at` set; REJECTED needs a note |
+| `material_version` (changed) | + `page_count`, `text_page_count`, `ocr_page_count`, `unread_page_count`, `warnings` (jsonb array), `processing_runs`, `processed_at` | Counts not negative |
+| `document_page` | `version_id`, `page_no`, `text` (≤ 200 000 chars), `char_count`, `ocr` | One row per page per version |
+| `document_section` | `version_id`, `parent_id`, `position`, `level` (1 chapter, 2 topic, 3 subtopic), `title`, `original_title`, `page_from`, `page_to`, `origin` (OUTLINE / HEADING / SLIDE / MANUAL), `review_status` (PROPOSED / APPROVED / REJECTED / MERGED), `merged_into`, `reviewed_by`, `reviewed_at`, `version` | MERGED ⇔ `merged_into` set, never itself; re-reading replaces a version's rows |
+
+Mapping approved sections to catalog modules and topics is left for a later phase (needs client confirmation).
+
 ### Planned
-
-**V3 — Phase 4, documents:**
-
-- `document_section` (version, parent, heading, level, page_from, page_to; approval status, approved_by)
-- `extracted_topic` (proposed chapter or topic, mapped to a catalog `module_id` / `topic_id` once approved)
 
 **V4 — Phase 5, retrieval, graph and AI:**
 

@@ -3,8 +3,8 @@
 The material library holds the textbooks, notes, past papers, mark schemes and pictures that the AI features will
 later read. Open it from **Admin → Material library**.
 
-> Uploading only **stores** a file. The file is not read, and not used for any question, until a later step reads
-> it and you approve it (AI extension Phase 4).
+> Every uploaded file is **read** by itself in the background. Nothing is used to write questions until you
+> review what was read and **approve** the material (section 4).
 
 ## 1. Add a curriculum
 
@@ -55,12 +55,36 @@ Click a material's title to open it:
 - **Download** (in the Files table) saves any version's file.
 - **Archive** hides the material from future question writing. **Restore** brings it back.
 
-## 4. The labels
+## 4. Review what was read, then approve
+
+Open a material. The **Reading the file** card shows how many pages were found, how many had text, how many were
+read by OCR (scanned pages) and how many had no readable text, plus any warnings. The page updates by itself while
+the file is being read.
+
+The **Chapters and topics** list is what the reader found (from PDF bookmarks, Word headings, slide titles or
+headings in the text). Each entry is **To review** until you decide:
+
+- **Approve** or **Reject** one entry with its buttons, or **Approve all to review** at once.
+- **Edit** to fix the title, the level (chapter, topic, subtopic), what it sits under, or the pages.
+- Tick several entries and click **Merge selected** to join them into one.
+- **Add** an entry the reader missed.
+- Click the page number to read that page's text and check the reading or the OCR.
+
+Then click **Approve material**. If something still blocks it, the list under **Before it can be approved** says
+what. **Reject** asks for a reason.
+
+- **Read again** reads the file from scratch. The review starts over.
+- A new version, re-reading, or any change to the list takes the approval away until you approve again.
+- If reading failed, the reason is shown (for example a password-protected PDF). Fix the file and upload a new
+  version, or click **Read again**.
+
+## 5. The labels
 
 | Label | Meaning |
 |---|---|
-| Not read yet | Stored, not read. Reading starts in Phase 4 |
-| Waiting to be read / Being read / Read / Reading failed | Progress of reading the document (Phase 4) |
+| Not read yet | Stored, not read yet |
+| Waiting to be read / Being read / Read / Reading failed | Progress of reading the document |
+| To review / Approved / Rejected / Merged | What you decided for one chapter or topic |
 | Not approved | Can't be used for questions |
 | Approved | Checked by an admin; can be used to write questions |
 | Archived | Kept, but not used |

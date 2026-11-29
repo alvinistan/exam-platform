@@ -36,13 +36,28 @@ the existing conventions:
 | `POST /api/admin/ai/materials/{id}/archive` `{archived}` | Archive or restore |
 | `GET /api/admin/ai/materials/{id}/versions/{n}/file` | Download, as an attachment and never cached |
 
+## Built (Phase 4): reading and review
+
+All under `/api/admin/ai/materials/{id}`. Every change returns the whole structure.
+
+| Method and path | What |
+|---|---|
+| `GET /structure?versionNo` | Chapters and topics of the current (or given) version, counts, and what blocks approval |
+| `GET /versions/{n}/pages/{p}` | One page of text as read, and whether it came from OCR |
+| `PUT /sections/{sectionId}` + `If-Match` | Rename, move, change level, approve or reject. 409 if someone else saved first |
+| `POST /sections` `{section, afterSectionId}` | Add a missed section (starts approved). 201 |
+| `POST /sections/merge` `{targetId, sourceIds}` | Merge sections into one |
+| `POST /sections/approve-proposed` | Approve every section still to review |
+| `POST /reprocess` | Read the file again. 202 with the job; 409 while reading |
+| `POST /approve` | Approve the material. 409 CONFLICT with `blockers` when it isn't ready |
+| `POST /reject` `{note}` | Reject, with a reason (3–1000 characters) |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
 
 | Phase | Endpoints |
 |---|---|
-| 4 | `POST /api/admin/ai/materials/{id}/approve` and `/reject` (only after processing), `GET /api/admin/ai/materials/{id}/structure`, `PATCH /api/admin/ai/sections/{id}` (rename, re-map, approve, reject), `POST /api/admin/ai/sections/merge`, `POST /api/admin/ai/materials/{id}/reprocess` |
 | 5 | `GET/PUT /api/admin/ai/settings/models`, `GET /api/admin/ai/providers` (configured or not, never keys), `GET/PUT /api/admin/ai/budgets`, `GET /api/admin/ai/usage`, `POST /api/admin/ai/retrieval/search` (admin test search with evidence), `GET/PUT /api/admin/ai/retrieval/config`, `GET /api/admin/ai/graph/nodes/{id}` |
 | 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
 | 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |

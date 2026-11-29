@@ -61,6 +61,14 @@ export interface MaterialVersion {
   processingError: string | null;
   uploadedBy: string | null;
   uploadedAt: string;
+  /** Filled in once the file has been read. */
+  pageCount: number | null;
+  textPageCount: number | null;
+  ocrPageCount: number | null;
+  unreadPageCount: number | null;
+  warnings: string[];
+  processingRuns: number;
+  processedAt: string | null;
 }
 
 export interface Material {
@@ -85,7 +93,59 @@ export interface Material {
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  reviewNote: string | null;
 }
+
+export type SectionReview = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'MERGED';
+
+/** contracts/openapi/knowledge-service.yaml → DocumentSection. Level 1 chapter, 2 topic, 3 subtopic. */
+export interface DocumentSection {
+  id: string;
+  versionId: string;
+  parentId: string | null;
+  position: number;
+  level: 1 | 2 | 3;
+  title: string;
+  originalTitle: string | null;
+  pageFrom: number | null;
+  pageTo: number | null;
+  origin: 'OUTLINE' | 'HEADING' | 'SLIDE' | 'MANUAL';
+  reviewStatus: SectionReview;
+  mergedInto: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  version: number;
+}
+
+export interface Structure {
+  materialId: string;
+  approvalStatus: Approval;
+  version: MaterialVersion;
+  sections: DocumentSection[];
+  counts: { proposed: number; approved: number; rejected: number; merged: number };
+  /** Why the material can't be approved yet; empty when it can. */
+  approvalBlockers: string[];
+}
+
+export interface SectionInput {
+  title: string;
+  level: 1 | 2 | 3;
+  parentId: string | null;
+  pageFrom: number | null;
+  pageTo: number | null;
+  reviewStatus: Exclude<SectionReview, 'MERGED'>;
+}
+
+export interface PageText {
+  pageNo: number;
+  text: string;
+  charCount: number;
+  ocr: boolean;
+}
+
+export const LEVELS: Record<1 | 2 | 3, string> = { 1: 'Chapter', 2: 'Topic', 3: 'Subtopic' };
 
 export interface MaterialDetails {
   curriculumId: string;
@@ -124,6 +184,8 @@ export const libraryKeys = {
   curricula: (includeArchived: boolean) => [...libraryKeys.all, 'curricula', includeArchived] as const,
   materials: (f: MaterialFilters) => [...libraryKeys.all, 'materials', f] as const,
   material: (id: string) => [...libraryKeys.all, 'material', id] as const,
+  structure: (id: string, versionNo?: number) => [...libraryKeys.all, 'structure', id, versionNo ?? 'current'] as const,
+  page: (id: string, versionNo: number, pageNo: number) => [...libraryKeys.all, 'page', id, versionNo, pageNo] as const,
 };
 
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
@@ -154,6 +216,61 @@ export function useMaterial(id: string | undefined) {
     enabled: !!id,
   });
 }
+
+/** While a file is waiting or being read, the structure is fetched again every few seconds. */
+export function useStructure(materialId: string | undefined, versionNo?: number) {
+  return useQuery({
+    queryKey: libraryKeys.structure(materialId ?? '', versionNo),
+    queryFn: ({ signal }) =>
+      apiFetch<Structure>(`/admin/ai/materials/${materialId ?? ''}/structure`, { signal, query: { versionNo } }),
+    enabled: !!materialId,
+    refetchInterval: (q) => {
+      const s = q.state.data?.version.processingStatus;
+      return s === 'QUEUED' || s === 'PROCESSING' ? 3000 : false;
+    },
+  });
+}
+
+export function usePageText(materialId: string, versionNo: number, pageNo: number | null) {
+  return useQuery({
+    queryKey: libraryKeys.page(materialId, versionNo, pageNo ?? 0),
+    queryFn: ({ signal }) =>
+      apiFetch<PageText>(`/admin/ai/materials/${materialId}/versions/${versionNo}/pages/${pageNo ?? 0}`, { signal }),
+    enabled: pageNo !== null,
+  });
+}
+
+const base = (materialId: string) => `/admin/ai/materials/${materialId}`;
+
+export const updateSection = (materialId: string, s: DocumentSection, input: SectionInput) =>
+  apiFetch<Structure>(`${base(materialId)}/sections/${s.id}`, { method: 'PUT', json: input, headers: ifMatch(s.version) });
+
+export const addSection = (materialId: string, section: SectionInput, afterSectionId: string | null) =>
+  apiFetch<Structure>(`${base(materialId)}/sections`, { method: 'POST', json: { section, afterSectionId } });
+
+export const mergeSections = (materialId: string, targetId: string, sourceIds: string[]) =>
+  apiFetch<Structure>(`${base(materialId)}/sections/merge`, { method: 'POST', json: { targetId, sourceIds } });
+
+export const approveProposed = (materialId: string) =>
+  apiFetch<Structure>(`${base(materialId)}/sections/approve-proposed`, { method: 'POST' });
+
+export const readAgain = (materialId: string) => apiFetch<unknown>(`${base(materialId)}/reprocess`, { method: 'POST' });
+
+export const approveMaterial = (materialId: string) => apiFetch<Material>(`${base(materialId)}/approve`, { method: 'POST' });
+
+export const rejectMaterial = (materialId: string, note: string) =>
+  apiFetch<Material>(`${base(materialId)}/reject`, { method: 'POST', json: { note } });
+
+/** The input that keeps a section as it is, with some fields changed. */
+export const sectionInput = (s: DocumentSection, change: Partial<SectionInput> = {}): SectionInput => ({
+  title: s.title,
+  level: s.level,
+  parentId: s.parentId,
+  pageFrom: s.pageFrom,
+  pageTo: s.pageTo,
+  reviewStatus: s.reviewStatus === 'MERGED' ? 'PROPOSED' : s.reviewStatus,
+  ...change,
+});
 
 export const createCurriculum = (input: CurriculumInput) =>
   apiFetch<Curriculum>('/admin/ai/curricula', { method: 'POST', json: input });
@@ -222,6 +339,10 @@ export function formatBytes(n: number): string {
 
 /** "Biology Coursebook 3rd ed.pdf" → "Biology Coursebook 3rd ed". */
 export function titleFromFilename(name: string): string {
-  const base = name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = name
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return base.length >= 2 ? base.slice(0, 200) : 'Untitled material';
 }
