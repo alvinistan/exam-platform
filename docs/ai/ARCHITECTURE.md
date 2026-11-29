@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 8, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 9, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -25,7 +25,9 @@ flowchart LR
     G --> I[identity-service]
   end
   G -- /api/admin/ai/** --> K[knowledge-service]
-  K -- drafts + provenance, internal API (Phase 7) --> CA
+  G -- /api/review/** --> CA
+  K -- checked drafts + provenance, /internal/ai-drafts (Phase 9) --> CA
+  K -- service token --> I
   K --> KDB[(knowledge DB + pgvector)]
   K -. HTTPS, budgeted (Phase 5) .-> P[AI providers: OpenAI, Gemini, others]
   K --> M[(media store: documents and images)]
@@ -50,12 +52,14 @@ Each module is a Java package, not a separate service.
 | Generation and variations (8) | `generation` | 7 | **Built**: MCQs for one approved knowledge-map item, written only from evidence in approved material, cost checked first; automatic rule checks; drafts kept in the Temporary AI Bank |
 | Independent validation (9) | `validation` | 8 | **Built**: a second model, not the writer and from another provider unless allowed, answers each draft blind from the pages it cites; fixed rules give PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE; admins settle disagreements; every check kept |
 | Exam categories as workspaces | `categories` | — | **Built**: each catalogue exam category (Cambridge, Edexcel, local, school …) groups its curricula, books, papers, images and AI writing; its own writing and checking models (else site-wide), notes for the AI, guidance for admins |
+| Sending to the question bank | `bank` | 9 | **Built**: checked (or admin-settled) drafts sent to the Main or Free Public bank as DRAFT questions with their provenance; a service token from identity-service; sending twice is harmless |
 | Image annotations (13) | `images` | 12 | Planned (image files can already be uploaded and previewed per category) |
 
 Work done in other services:
 
-- **catalog-service:** the AI provenance for each draft version, the Temporary AI bank review screen, the REVIEWER
-  role, and publishing to the Main or Free Public bank (Phase 9).
+- **catalog-service:** the AI provenance for each sent question, the review queue for people, and the rule that an
+  AI-written question can't be published until a person has reviewed it (**built**, Phase 9).
+- **identity-service:** the REVIEWER role and the `knowledge-service` client for service tokens (**built**, Phase 9).
 - **assessment-service:** guest sessions and guest attempts (Phase 10).
 - **Adaptive levels:** the existing per-topic levels, connected to generation requests (Phase 11).
 
@@ -238,9 +242,31 @@ stateDiagram-v2
 - **Web:** Admin → Categories → Open shows the workspace: Overview, Curricula, Books and notes, Past papers, Image
   library, AI writing, AI and instructions.
 
+## 5h. Human review and publishing (Phase 9)
+
+- **Sending (knowledge-service, `bank`):** an admin sends drafts from a writing request to one exam topic and a bank:
+  **Main** or **Free Public** (the trial bank, ADR-020). Only DRAFT drafts whose newest check is PASS or
+  PASS_WITH_WARNINGS, or whose answer an admin settled, can go (`sendBlocker` says why not). Each goes by
+  `POST /internal/ai-drafts` with a client-credentials token (scope `catalog.ai-drafts`). The draft is then marked
+  SENT with the question it became; it can't be changed, rejected or sent again here. If catalog is down, the rest
+  waits and the admin can send again; catalog answers 200 for a draft it already has, so nothing is made twice.
+- **Arrival (catalog-service):** an ordinary DRAFT question, tagged "ai written", plus a row in
+  `catalog.ai_provenance`: topic, curriculum, cited pages, writer and checker models and prompts, check result,
+  checker's answer and quote, and who settled the answer. The database refuses a row whose answer was neither
+  confirmed by the check nor settled by an admin.
+- **Review (people):** `/api/review/ai-questions` for ADMIN or REVIEWER. The reviewer sees the question next to its
+  evidence and check, and chooses **Approve** (→ REVIEWED), **Send back** (a note is required; an admin must edit the
+  question first) or **Reject** (→ ARCHIVED). Every decision is audited.
+- **Publishing:** ADMIN only, and only from REVIEWED. `QuestionService.transition` refuses DRAFT → PUBLISHED for an
+  AI-written question, and refuses REVIEWED while it is sent back, so the existing question screens can't skip review.
+  Publishing then follows the normal rules (version frozen, students see it in exams).
+- **Roles:** REVIEWER is granted by an admin on the Users page. A reviewer can only use the review screens; they
+  can't edit, publish or open other admin pages.
+
 ## 6. Security rules for the whole AI layer
 
-- All endpoints are admin-only (`/api/admin/ai/**`). The endpoint-security test fails if a new endpoint is left
+- All knowledge endpoints are admin-only (`/api/admin/ai/**`). Review endpoints (`/api/review/**`) allow ADMIN or
+  REVIEWER; `/internal/**` needs a service token with the right scope. The endpoint-security test fails if a new endpoint is left
   unprotected.
 - AI provider keys live only in environment variables (ADR-019).
 - **Uploaded documents are untrusted data.**

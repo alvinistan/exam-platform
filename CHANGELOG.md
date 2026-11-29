@@ -1,5 +1,21 @@
 # Changelog
 
+## AI extension Phase 9 — review and publishing
+
+- **Send to the question bank:** on an AI writing request, **Send ready questions** sends drafts the check agreed
+  with (or whose answer an admin decided) to one exam topic, in the **Main** or **Free Public** bank. They arrive as
+  drafts marked "ai written", with where they came from. Sending again never makes a question twice.
+- **New role: Reviewer.** Admins grant it on the Users page. Reviewers see only **Review AI questions**.
+- **Review AI questions:** each question with its cited pages, models and check. **Approve**, **Send back** (with a
+  note; an admin edits it) or **Reject**. Every decision is recorded.
+- **Publishing needs a review:** an AI-written question can't be published from draft or while sent back; only an
+  admin publishes, and only after approval.
+- knowledge-service talks to catalog-service with its own service token (new optional `.env` value
+  `KNOWLEDGE_SERVICE_CLIENT_SECRET`).
+- Migrations identity V3, catalog V4, knowledge V10. Database tests (204); the database test runner now applies
+  migrations in version order. Contracts, guides `docs/ai/REVIEW_GUIDE.md` and AI writing guide section 5a,
+  deployment notes `docs/ai/DEPLOYMENT_PHASE_9.md`.
+
 ## Exam categories as workspaces
 
 - **Admin → Categories → Open** a category (for example Cambridge, Edexcel, Local Examinations, School
