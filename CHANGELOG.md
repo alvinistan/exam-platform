@@ -1,5 +1,16 @@
 # Changelog
 
+## AI extension Phase 13 — monitoring and costs
+
+- **Admin → AI overview:** spending this month and today against the budgets, with warnings at 80% and 100%;
+  spending per day (7, 30 or 90 days, with a table view); costs by task and model; background job health with "Try
+  again"; recent failures; and work waiting for a person. Refreshes every minute.
+- **Embedding cache:** a piece of text already turned into a search vector is not paid for again (for example a new
+  edition of a book). Shown as "From cache (free)" with the money saved. Writing and answer checks are never cached.
+- **Cleanup:** usage records after 400 days, unused cache entries after 180 days.
+- Migration knowledge V13. Database tests (240), contracts, guide `docs/ai/AI_OVERVIEW_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_13.md`.
+
 ## AI extension Phase 12 — labelled diagrams
 
 - **Label a diagram:** in a category's Image library, put letters on the parts of a picture and name them. Every save

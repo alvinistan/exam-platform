@@ -198,6 +198,15 @@ knowledge-service (ADMIN), under `/api/admin/ai/images/{materialId}/labels`:
 catalog-service: `POST /internal/ai-drafts` takes an optional `image {base64, alt, annotationId, revision}` (ADMIN
 answers only); `ai_provenance.image` in the review detail.
 
+## Built (Phase 13): monitoring and costs
+
+| Service | Endpoint | What |
+|---|---|---|
+| knowledge | `GET /api/admin/ai/overview?days=` (ADMIN) | Month and day budgets with percent and warnings, savings from the cache, spending per UTC day (7–90, default 30), by task and by model, job health for the last 7 days, recent failures, work waiting |
+| knowledge | `GET /api/admin/ai/usage` | Status may now be `CACHED` (free, with `savedUsd`) |
+
+Jobs are retried with the existing `POST /api/admin/ai/jobs/{id}/retry`.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.

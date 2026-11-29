@@ -739,6 +739,21 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/overview:
+    get:
+      tags: [Admin AI settings]
+      operationId: getAiOverview
+      summary: The AI overview (Phase 13)
+      description: >-
+        Spending this month and today against the budgets (warnings at 80% and 100%), spending per UTC day, by task and
+        by model, what the embedding cache saved, background job health (last 7 days), recent failures, and work waiting
+        for a person. Read-only.
+      parameters:
+        - { name: days, in: query, required: false, description: "Days of spending, 7 to 90.", schema: { type: integer, default: 30, minimum: 7, maximum: 90 } }
+      responses:
+        '200': { description: Overview., content: { application/json: { schema: { $ref: '#/components/schemas/AiOverview' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/ai/usage:
     get:
       tags: [Admin AI settings]
@@ -1749,6 +1764,98 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    AiOverviewBudget:
+      type: object
+      required: [limitUsd, spentUsd]
+      properties:
+        limitUsd: { type: number }
+        spentUsd: { type: number }
+        percent: { type: [integer, 'null'], description: "Null when the budget is $0." }
+    AiOverviewGroup:
+      type: object
+      required: [key, label, calls, failed, blocked, cached, tokensIn, tokensOut, costUsd, savedUsd]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        calls: { type: integer, description: "Calls made (not blocked, not from the cache)." }
+        failed: { type: integer }
+        blocked: { type: integer }
+        cached: { type: integer }
+        tokensIn: { type: integer, format: int64 }
+        tokensOut: { type: integer, format: int64 }
+        costUsd: { type: number }
+        savedUsd: { type: number }
+        avgLatencyMs: { type: [integer, 'null'] }
+    AiOverview:
+      type: object
+      required: [generatedAt, month, today, jobLimitUsd, monthSavedUsd, monthCachedCalls, cachedEmbeddings, warnings, days, byTask, byModel, jobs, recentFailures, waiting]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        month: { $ref: '#/components/schemas/AiOverviewBudget' }
+        today: { $ref: '#/components/schemas/AiOverviewBudget' }
+        jobLimitUsd: { type: number }
+        monthSavedUsd: { type: number, description: What the cache hits this month would have cost. }
+        monthCachedCalls: { type: integer }
+        cachedEmbeddings: { type: integer, format: int64 }
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [level, area, message]
+            properties:
+              level: { type: string, enum: [WARNING, DANGER] }
+              area: { type: string, enum: [BUDGET, CALLS, JOBS] }
+              message: { type: string }
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, costUsd, calls, failed, blocked, cached, savedUsd]
+            properties:
+              day: { type: string, format: date }
+              costUsd: { type: number }
+              calls: { type: integer }
+              failed: { type: integer }
+              blocked: { type: integer }
+              cached: { type: integer }
+              savedUsd: { type: number }
+        byTask: { type: array, items: { $ref: '#/components/schemas/AiOverviewGroup' } }
+        byModel: { type: array, items: { $ref: '#/components/schemas/AiOverviewGroup' } }
+        jobs:
+          type: array
+          items:
+            type: object
+            required: [type, queued, running, stuck, succeeded, failed, cancelled]
+            properties:
+              type: { type: string }
+              queued: { type: integer }
+              running: { type: integer }
+              stuck: { type: integer, description: "Running, but its lease ran out." }
+              succeeded: { type: integer }
+              failed: { type: integer }
+              cancelled: { type: integer }
+              oldestWaitingSeconds: { type: [integer, 'null'], format: int64 }
+              avgRunSeconds: { type: [integer, 'null'] }
+        recentFailures:
+          type: array
+          items:
+            type: object
+            required: [id, type, attempts, finishedAt]
+            properties:
+              id: { type: string, format: uuid }
+              type: { type: string }
+              error: { type: [string, 'null'] }
+              attempts: { type: integer }
+              finishedAt: { type: string, format: date-time }
+        waiting:
+          type: object
+          required: [materialsToApprove, draftsToCheck, draftsToDecide, draftsToSend, labelsToApprove]
+          properties:
+            materialsToApprove: { type: integer }
+            draftsToCheck: { type: integer }
+            draftsToDecide: { type: integer }
+            draftsToSend: { type: integer }
+            labelsToApprove: { type: integer }
     LabelMarker:
       type: object
       required: [letter, x, y]
@@ -2083,7 +2190,7 @@ components:
         model: { type: string }
         status:
           type: string
-          enum: [RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN]
+          enum: [RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN, CACHED]
           description: 'UNKNOWN: the service stopped while the call was out; its estimated cost still counts.'
         tokensIn: { type: integer }
         tokensOut: { type: integer }

@@ -144,6 +144,15 @@ Phase 11 adds no table in assessment: Topic needs is worked out on request from 
 | `image_annotation` | `id`, `material_id`, `version_no` (unique together), `latest_revision`, `approved_revision`, `approved_by`, `approved_at`, `version`, `created_by`, timestamps | The approved revision exists (1 … latest); who and when are set exactly when it is |
 | `annotation_revision` | `annotation_id`, `revision_no` (key), `markers` jsonb `[{letter, x, y, text}]` (≤ 26), `alt_text` (3–300), `note` (≤ 1,000), `created_by`, `created_at` | Never updated. Letters, positions (0–1) and name lengths are checked by the service |
 
+### V13 — built (Phase 13): monitoring and the embedding cache
+
+| Table | Columns | Rules |
+|---|---|---|
+| `embedding_cache` | `model_id` (→ `ai_model`, deleted with it), `text_sha256` (32 bytes), `embedding` vector(768), `created_at`, `last_used_at` | Key (model, text hash); unused entries removed after 180 days |
+| `ai_usage` | adds status `CACHED` and `saved_usd` | A CACHED row costs 0 and is always EMBEDDING; only a CACHED row has savings |
+
+Index `job_status_finished_idx` serves the job health table.
+
 ## 2. Changes in existing databases
 
 ### Built (Phase 9)
