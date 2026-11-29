@@ -15,7 +15,9 @@ import org.springframework.stereotype.Repository;
 public class UsageStore {
 
     public enum Status {
-        RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN
+        RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN,
+        /** Answered from the embedding cache (Phase 13): no cost; what it would have cost is in saved_usd. */
+        CACHED
     }
 
     public record Usage(UUID id, Instant createdAt, Instant finishedAt, UUID jobId, AiTask task, UUID modelId,
@@ -77,6 +79,23 @@ public class UsageStore {
         return id;
     }
 
+    /** A cache hit: free, and what the call would have cost. */
+    void insertCached(UUID jobId, AiTask task, AiModel model, int tokensIn, BigDecimal saved) {
+        jdbc.sql("""
+                        INSERT INTO ai_usage (id, job_id, task, model_id, provider, model, status, tokens_in, tokens_out,
+                                              tokens_estimated, cost_usd, saved_usd, latency_ms, finished_at)
+                        VALUES (:id, :job, :task, :modelId, :provider, :model, 'CACHED', :in, 0, true, 0, :saved, 0, now())""")
+                .param("id", UUID.randomUUID()).param("job", jobId).param("task", task.name()).param("modelId", model.id())
+                .param("provider", model.provider().name()).param("model", model.model()).param("in", tokensIn)
+                .param("saved", saved).update();
+    }
+
+    /** Deletes call records older than the given time (they are no longer needed for budgets). */
+    public int deleteOlderThan(Instant before) {
+        return jdbc.sql("DELETE FROM ai_usage WHERE created_at < :before AND status <> 'RESERVED'")
+                .param("before", Timestamp.from(before)).update();
+    }
+
     void finish(UUID id, Status status, int tokensIn, int tokensOut, boolean estimated, BigDecimal cost, long latencyMs,
             String error) {
         jdbc.sql("""
@@ -105,7 +124,7 @@ public class UsageStore {
                         SELECT coalesce(sum(cost_usd) FILTER (WHERE status IN ('RESERVED', 'SUCCEEDED', 'UNKNOWN')), 0) AS month_usd,
                                coalesce(sum(cost_usd) FILTER (WHERE status IN ('RESERVED', 'SUCCEEDED', 'UNKNOWN')
                                                               AND created_at >= :day), 0) AS today_usd,
-                               count(*) FILTER (WHERE status <> 'BLOCKED') AS calls,
+                               count(*) FILTER (WHERE status NOT IN ('BLOCKED', 'CACHED')) AS calls,
                                count(*) FILTER (WHERE status = 'BLOCKED') AS blocked,
                                count(*) FILTER (WHERE status = 'FAILED') AS failed
                           FROM ai_usage WHERE created_at >= :month""")
