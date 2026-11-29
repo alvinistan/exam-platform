@@ -55,6 +55,21 @@ knowledge:
       dpi: ${KNOWLEDGE_OCR_DPI:300}
       timeout: 90s
       max-pages: ${KNOWLEDGE_OCR_MAX_PAGES:500}
+  ai:
+    # Provider API keys come only from the environment (.env on the server), never from the database (ADR-019).
+    # A provider without a key is shown as "not configured" and is never called.
+    timeout: ${KNOWLEDGE_AI_TIMEOUT:60s}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    compatible:
+      # Any service that speaks the OpenAI API, e.g. OpenRouter (https://openrouter.ai/api/v1) or a self-hosted model.
+      api-key: ${AI_COMPATIBLE_API_KEY:}
+      base-url: ${AI_COMPATIBLE_BASE_URL:}
+      name: ${AI_COMPATIBLE_NAME:Other (OpenAI-compatible)}
   virus-scan:
     # ClamAV (clamd) needs about 1 GB of memory, so it is off until the server has room. See DEPLOYMENT_PHASE_4.md.
     enabled: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:false}

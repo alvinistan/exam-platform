@@ -20,6 +20,7 @@ export type ProblemCode =
   | 'RATE_LIMITED'
   | 'METHOD_NOT_ALLOWED'
   | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'AI_PROVIDER_ERROR'
   | 'INTERNAL_ERROR';
 
 export interface Problem {

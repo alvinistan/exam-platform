@@ -5,6 +5,7 @@ import com.leenex.exam.knowledge.materials.Material;
 import com.leenex.exam.knowledge.materials.MaterialService;
 import com.leenex.exam.knowledge.materials.MaterialStore;
 import com.leenex.exam.knowledge.materials.MaterialVersion;
+import com.leenex.exam.knowledge.retrieval.Indexing;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
 import java.util.ArrayList;
@@ -41,14 +42,16 @@ public class StructureService {
     private final MaterialStore materialStore;
     private final DocumentStore documents;
     private final DocumentProcessing processing;
+    private final Indexing indexing;
     private final TransactionTemplate tx;
 
     public StructureService(MaterialService materials, MaterialStore materialStore, DocumentStore documents,
-            DocumentProcessing processing, TransactionTemplate tx) {
+            DocumentProcessing processing, Indexing indexing, TransactionTemplate tx) {
         this.materials = materials;
         this.materialStore = materialStore;
         this.documents = documents;
         this.processing = processing;
+        this.indexing = indexing;
         this.tx = tx;
     }
 
@@ -173,6 +176,8 @@ public class StructureService {
                         Map.of("blockers", blockers));
             }
             materialStore.setApproval(materialId, Material.Approval.APPROVED, by, null);
+            // Approved material becomes searchable: split it into chunks (and make embeddings, if set up).
+            indexing.enqueue(m.current().id(), "approved:" + UUID.randomUUID(), by);
         });
         return materials.material(materialId);
     }
