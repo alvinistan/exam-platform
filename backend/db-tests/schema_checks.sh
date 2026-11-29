@@ -49,6 +49,9 @@ deny catalog "one question, two AI records"     "$AP) VALUES (gen_random_uuid(),
 deny catalog "a reviewer without a time"        "UPDATE catalog.ai_provenance SET reviewed_by='$U1' WHERE question_id='$Q1'"
 deny catalog "sent back without a note"         "UPDATE catalog.ai_provenance SET needs_changes=true WHERE question_id='$Q1'"
 ok   catalog "sent back with a note"            "UPDATE catalog.ai_provenance SET needs_changes=true, review_note='Option C is also right.', reviewed_by='$U1', reviewed_at=now() WHERE question_id='$Q1'"
+deny catalog "a labelled picture on an AI answer" "UPDATE catalog.ai_provenance SET image_media_key='a.png', image_annotation_id=gen_random_uuid(), image_revision=1 WHERE question_id='$Q1'"
+deny catalog "half a picture record"          "UPDATE catalog.ai_provenance SET image_media_key='a.png' WHERE answer_source='ADMIN'"
+ok   catalog "a labelled picture on a label question" "UPDATE catalog.ai_provenance SET image_media_key='a.png', image_annotation_id=gen_random_uuid(), image_revision=1 WHERE answer_source='ADMIN'"
 ok   catalog "exams start closed to guests"     "DO \$\$ BEGIN IF (SELECT guest_access FROM catalog.exam WHERE id='$E1') THEN RAISE EXCEPTION 'open'; END IF; END \$\$"
 ok   catalog "an exam opened to guests"         "UPDATE catalog.exam SET guest_access=true WHERE id='$E1'"
 ok   catalog "the guest path reads the exam and free bank" "SET ROLE catalog_trial_reader; SELECT guest_access FROM catalog.exam; SELECT count(*) FROM bank_trial.question_option; RESET ROLE"
@@ -293,5 +296,16 @@ ok   knowledge "a request for an exam topic"      "$TGT, target_reason='WEAK_TOP
 deny knowledge "an unknown reason"                "$TGT, target_reason='BORED' WHERE id='$GR2'"
 deny knowledge "half a target"                    "UPDATE generation_request SET target_topic_id=NULL WHERE id='$GR2'"
 ok   knowledge "no target at all"                 "UPDATE generation_request SET target_exam_id=NULL, target_exam_title=NULL, target_topic_id=NULL, target_topic_title=NULL, target_reason=NULL WHERE id='$GR2'"
+
+echo "== knowledge: labelled diagrams"
+IA=7c000000-0000-0000-0000-000000000001
+ok   knowledge "labels for an image version"     "INSERT INTO image_annotation (id,material_id,version_no,latest_revision,created_by) VALUES ('$IA','$M1',1,1,'$U1')"
+deny knowledge "a second label set for the same version" "INSERT INTO image_annotation (id,material_id,version_no,created_by) VALUES (gen_random_uuid(),'$M1',1,'$U1')"
+ok   knowledge "a revision"                      "INSERT INTO annotation_revision (annotation_id,revision_no,markers,alt_text,created_by) VALUES ('$IA',1,'[{\"letter\":\"A\",\"x\":0.1,\"y\":0.2,\"text\":\"nucleus\"}]','Diagram of a cell','$U1')"
+deny knowledge "a revision without a description" "INSERT INTO annotation_revision (annotation_id,revision_no,markers,alt_text,created_by) VALUES ('$IA',2,'[]','  ','$U1')"
+deny knowledge "markers that aren't a list"      "INSERT INTO annotation_revision (annotation_id,revision_no,markers,alt_text,created_by) VALUES ('$IA',2,'{}','Diagram','$U1')"
+deny knowledge "approving a revision not saved yet" "UPDATE image_annotation SET approved_revision=2, approved_by='$U1', approved_at=now() WHERE id='$IA'"
+deny knowledge "approved without who and when"   "UPDATE image_annotation SET approved_revision=1 WHERE id='$IA'"
+ok   knowledge "approve revision 1"              "UPDATE image_annotation SET approved_revision=1, approved_by='$U1', approved_at=now() WHERE id='$IA'"
 
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

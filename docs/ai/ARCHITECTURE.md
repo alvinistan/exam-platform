@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 11, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 12, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -53,7 +53,7 @@ Each module is a Java package, not a separate service.
 | Independent validation (9) | `validation` | 8 | **Built**: a second model, not the writer and from another provider unless allowed, answers each draft blind from the pages it cites; fixed rules give PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE; admins settle disagreements; every check kept |
 | Exam categories as workspaces | `categories` | — | **Built**: each catalogue exam category (Cambridge, Edexcel, local, school …) groups its curricula, books, papers, images and AI writing; its own writing and checking models (else site-wide), notes for the AI, guidance for admins |
 | Sending to the question bank | `bank` | 9 | **Built**: checked (or admin-settled) drafts sent to the Main or Free Public bank as DRAFT questions with their provenance; a service token from identity-service; sending twice is harmless |
-| Image annotations (13) | `images` | 12 | Planned (image files can already be uploaded and previewed per category) |
+| Image labels (13) | `images` | 12 | **Built**: letters on a diagram's parts with names, revisions and approval; questions made from the labels without AI, sent with the letters-only picture |
 
 Work done in other services:
 
@@ -304,6 +304,25 @@ Public bank that AI questions can be published to.
 - **Web:** Admin → Topic needs. "Write questions" opens AI writing with the exam's category curricula, the
   knowledge-map topic of the same name, difficulty, count and a note. Everything after that is the normal
   check → send → review → publish flow; nothing skips a person.
+
+## 5k. Labelled diagrams and image questions (Phase 12)
+
+- **Labels (knowledge-service, `images`):** an administrator opens an IMAGE material of the library (Admin →
+  Categories → Image library → Label) and puts letters A–Z on its parts, each at a position given as a share of the
+  width and height, with the part's name. Every save is a new, unchanging revision (`annotation_revision`); one is
+  approved (`image_annotation.approved_revision`). Labels belong to one version of the image.
+- **Questions without AI (`ImageLabels`):** an approved revision with at least 4 named parts, all named differently,
+  makes two questions per part: "which letter shows the …?" (Easy, letters as options) and "what is the part labelled
+  …?" (Medium, names as options). The other options are the next three labels in letter order. The answer is the
+  administrator's label, so it is certain; ids are derived from the labels, so sending twice makes nothing twice.
+- **The picture (`LabelPicture`, Java2D):** letters in white discs drawn on the image, at most 1,600 px. Students
+  get the letters only; names are drawn only for the administrator's check. The description for screen readers may
+  not name a labelled part.
+- **Sending:** through the Phase 9 route (`POST /internal/ai-drafts`) with the picture (base64) and
+  `answerSource = ADMIN`. catalog cleans and stores the picture like an upload (`media_object`), sets it as the stem
+  image, tags the question "image labels", and pins the picture and label revision in `ai_provenance` (catalog V6).
+  A person reviews it in the review queue; an administrator publishes it.
+- **Not built:** AI-written questions about pictures (needs a vision model, the IMAGE task, and keys).
 
 ## 6. Security rules for the whole AI layer
 

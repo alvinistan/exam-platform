@@ -17,7 +17,7 @@ They are the same categories students browse on the site. Create, rename, order 
 | **Curricula** | Add a curriculum (exam board, level, subject) to this category, edit one, or **move an existing curriculum here** |
 | **Books and notes** | Upload and open textbooks, notes and syllabuses. Only approved ones are used to write questions |
 | **Past papers** | Upload papers and mark schemes, and see the papers already read. **Read a past paper** opens the past papers page |
-| **Image library** | Upload diagrams and pictures and see small previews. Labelling them and using them in questions comes later |
+| **Image library** | Upload diagrams and pictures and see small previews. **Label** a diagram's parts with letters to make questions from it (`IMAGE_LABELS_GUIDE.md`) |
 | **AI writing** | See the questions written for this category and **Write questions** (only this category's topics are offered) |
 | **AI and instructions** | The category's own AI models, notes for the AI, and guidance for admins |
 
