@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, FileUp, Pencil } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog, ErrorState, SelectField, Skeleton, TextAreaField, TextField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
+import { IndexCard } from '@/features/admin/ai/IndexCard';
 import { ReviewPanel } from './ReviewPanel';
 import { ApprovalBadge, ProcessingBadge } from './StatusBadges';
 import { detailsSchema, type DetailsValues } from './schema';
@@ -143,6 +144,7 @@ export function MaterialPage() {
       </Card>
 
       <ReviewPanel material={m} />
+      <IndexCard materialId={m.id} approved={m.approvalStatus === 'APPROVED' && m.status === 'ACTIVE'} />
 
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

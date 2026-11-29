@@ -71,19 +71,25 @@ them.
 
 Mapping approved sections to catalog modules and topics is left for a later phase (needs client confirmation).
 
+### V4 — built (Phase 5): AI settings and search
+
+| Table | Columns | Rules |
+|---|---|---|
+| `ai_model` | `provider` (OPENAI / GEMINI / COMPATIBLE), `model`, `display_name`, `for_embedding`, `for_text`, `free`, `input_price_per_mtok`, `output_price_per_mtok` (USD per million tokens), `enabled`, `notes`, `version` | One row per provider and model; used for at least one thing; prices not negative. No keys here |
+| `ai_task_setting` | `task` (EMBEDDING / GENERATION / VALIDATION / EXTRACTION / IMAGE), `model_id`, `allow_same_provider`, `version` | One row per task; `allow_same_provider` only for VALIDATION |
+| `ai_budget` | `scope` (MONTH / DAY / JOB), `limit_usd`, `version` | Starts at 0, which blocks every paid call; MONTH and DAY are UTC calendar periods |
+| `ai_usage` | `job_id`, `task`, `model_id`, `provider`, `model`, `status` (RESERVED / SUCCEEDED / FAILED / BLOCKED / UNKNOWN), `tokens_in`, `tokens_out`, `tokens_estimated`, `cost_usd`, `latency_ms`, `error` | RESERVED, SUCCEEDED and UNKNOWN count as spent |
+| `material_version` (changed) | + `chunked_at`, `chunk_count` | |
+| `chunk` | `version_id`, `section_id`, `position`, `page_from`, `page_to`, `text`, `char_count`, `content_hash` (sha256), `tsv` (generated, GIN), `embedding vector(768)` (HNSW, cosine), `embedding_model_id`, `embedded_at` | One position per version; embedding ⇔ `embedded_at` |
+
 ### Planned
 
-**V4 — Phase 5, retrieval, graph and AI:**
+**V5 — Phase 5b, knowledge graph:**
 
-- `chunk` (version, section, topic_id, page, text, `tsvector` (GIN), `embedding vector(n)` (HNSW), embedding model,
-  content hash, approval)
 - `syllabus_outcome`, `approved_fact`
 - `knowledge_node`, `knowledge_edge` (from, to, relation type, weight), `node_source` (node → chunk / page)
-- `ai_model` (provider, model, task, price per 1k tokens in and out, free flag, enabled)
-- `ai_budget` (scope: month / day / job, limit_minor, currency)
-- `ai_usage` (job, provider, model, task, tokens in and out, estimated cost, status, latency)
 
-**V5 — Phases 7–8, generation and validation:**
+**V6 — Phases 7–8, generation and validation:**
 
 - `generation_request` (curriculum, topic, difficulty mix, count, variations, models, evidence settings)
 - `generated_question` (request, original or variation, variation number, structured draft, evidence chunk ids,
@@ -91,7 +97,7 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 - `validation_report` (question, validator model, prompt version, status PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW /
   FAIL / INSUFFICIENT_EVIDENCE, issues, disagreement)
 
-**V6 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V7 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
 ## 2. Changes in existing databases (planned)
 

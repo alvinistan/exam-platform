@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
+  AiSettingsPage,
   AccessPage,
   AccountPage,
   AdminExamsPage,
@@ -20,6 +21,7 @@ import {
   FinancePage,
   LibraryPage,
   MaterialPage,
+  MaterialSearchPage,
   PaymentsPage,
   PaymentHistoryPage,
   ReceiptPage,
@@ -160,6 +162,8 @@ export const routes: RouteObject[] = [
           { path: 'questions/:questionId', element: <QuestionEditorPage /> },
           { path: 'library', element: <LibraryPage /> },
           { path: 'library/:materialId', element: <MaterialPage /> },
+          { path: 'ai', element: <AiSettingsPage /> },
+          { path: 'ai/search', element: <MaterialSearchPage /> },
           { path: 'users', element: <UsersPage /> },
         ],
       },

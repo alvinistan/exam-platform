@@ -37,7 +37,7 @@ public final class FakeAi {
     private static final List<Request> REQUESTS = Collections.synchronizedList(new ArrayList<>());
     private static final Map<String, Function<Request, Reply>> OVERRIDES = new ConcurrentHashMap<>();
 
-    public static final String OPENAI_KEY = "sk-test-openai-key-123";
+    public static final String OPENAI_KEY = "fake-openai-key-for-tests";
     public static final String GEMINI_KEY = "test-gemini-key-456";
 
     private FakeAi() {

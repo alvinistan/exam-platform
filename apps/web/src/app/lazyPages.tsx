@@ -9,6 +9,12 @@ export const LibraryPage = lazy(() =>
 export const MaterialPage = lazy(() =>
   import('@/features/admin/library/MaterialPage').then((m) => ({ default: m.MaterialPage })),
 );
+export const AiSettingsPage = lazy(() =>
+  import('@/features/admin/ai/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })),
+);
+export const MaterialSearchPage = lazy(() =>
+  import('@/features/admin/ai/SearchPage').then((m) => ({ default: m.SearchPage })),
+);
 export const UsersPage = lazy(() => import('@/features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const AdminExamsPage = lazy(() => import('@/features/admin/catalog/ExamsPage').then((m) => ({ default: m.ExamsPage })));
 export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.NewExamPage })));

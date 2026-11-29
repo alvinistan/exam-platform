@@ -119,8 +119,8 @@ class ProviderAdapterTests {
 
     @Test
     void keysAreNeverPrintedAndOnlyHttpsIsAllowedForRemoteHosts() {
-        AiProperties.Connection c = new AiProperties.Connection("sk-secret", "http://api.example.com/v1", "X");
-        assertThat(c.toString()).doesNotContain("sk-secret").contains("(set)");
+        AiProperties.Connection c = new AiProperties.Connection("fake-secret-for-tests", "http://api.example.com/v1", "X");
+        assertThat(c.toString()).doesNotContain("fake-secret-for-tests").contains("(set)");
         assertThatThrownBy(c::base).isInstanceOf(IllegalStateException.class).hasMessageContaining("https");
         assertThat(new AiProperties.Connection("k", "https://api.example.com/v1/", "X").base())
                 .isEqualTo("https://api.example.com/v1");

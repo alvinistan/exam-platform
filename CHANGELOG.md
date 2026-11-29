@@ -1,5 +1,31 @@
 # Changelog
 
+## AI extension Phase 5 — AI settings, budgets and search over approved materials
+
+- **AI providers** (ADR-019): OpenAI, Google Gemini, and any service that speaks the OpenAI API (e.g. OpenRouter).
+  Keys only in `.env` (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `AI_COMPATIBLE_*`); the admin screen shows only
+  "Key set / Not configured".
+- **Admin → AI settings** (new):
+  - models with their prices (USD per million tokens) or marked free, picked from the provider's own list;
+  - the model for each task (embeddings, reading past papers, writing, checking, images); checking must use a
+    different provider from writing unless allowed;
+  - budgets per month, day and job, **$0 by default, so paid calls are blocked until you set one**;
+  - every AI call with tokens, estimated cost and result, including calls the budget stopped.
+- **Every AI call is checked first**: the cost is estimated and reserved against the budgets before it is sent, then
+  the real use is recorded. Free models need no budget; when a free quota runs out, work waits; it never switches to
+  a paid model.
+- **Approved materials become searchable** (`INDEXING` job, no AI): pieces of about 1,200 characters inside one
+  approved chapter or topic, with pages. With an embedding model, an `EMBEDDING` job adds 768-number embeddings
+  (pgvector). Pieces that didn't change keep their embeddings when indexed again.
+- **Admin → Material search** (new): keyword and meaning search merged by rank, over approved, current, active
+  materials only, showing the material, chapter, pages and text of each piece. Keyword-only, with the reason, when no
+  embedding model is set up or the budget stops it. A **Search index** card on each approved material.
+- Migration V4 (`ai_model`, `ai_task_setting`, `ai_budget`, `ai_usage`, `chunk`); new error code `AI_PROVIDER_ERROR`
+  (502). Database tests, contract, admin guide `docs/ai/AI_SETTINGS_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_5.md`.
+- Not done yet: the knowledge graph (Phase 5b). No real provider was called during development (no keys); the
+  adapters are tested against a stand-in that answers like the real APIs.
+
 ## AI extension Phase 4 — reading documents and approving materials
 
 - **Every upload is read in the background** (a `DOCUMENT_PROCESSING` job per version):

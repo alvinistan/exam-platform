@@ -17,6 +17,10 @@ tags:
     description: Background jobs (document processing, embeddings, generation, validation)
   - name: Admin material library
     description: Curricula and the textbooks, notes, papers and images filed under them (Phase 3)
+  - name: Admin AI settings
+    description: Providers (key set or not, never the key), models and prices, the model for each task, budgets, usage (Phase 5)
+  - name: Admin retrieval
+    description: Search pieces of approved materials, embeddings, and a test search with evidence (Phase 5)
   - name: Admin document review
     description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
 security:
@@ -549,6 +553,279 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/providers:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiProviders
+      summary: Which providers have a key on the server (never the key itself)
+      responses:
+        '200':
+          description: Every provider.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ProviderStatus' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/providers/{provider}/models:
+    get:
+      tags: [Admin AI settings]
+      operationId: listProviderModels
+      summary: The provider's own list of model IDs (needs its key)
+      parameters:
+        - { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/AiProvider' } }
+      responses:
+        '200':
+          description: Model IDs, sorted.
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '502':
+          description: AI_PROVIDER_ERROR, with the provider's reason (never the key).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/models:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiModels
+      summary: The registered models with their prices
+      responses:
+        '200':
+          description: Every model.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiModel' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin AI settings]
+      operationId: addAiModel
+      summary: Register a model
+      description: A model that isn't free needs its input price (and output price when used for text).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiModelInput' }
+      responses:
+        '201':
+          description: The new model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiModel' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/models/{modelId}:
+    put:
+      tags: [Admin AI settings]
+      operationId: updateAiModel
+      summary: Change a model's name, prices or uses, or turn it off
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiModelInput' }
+      responses:
+        '200':
+          description: The saved model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiModel' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/settings/tasks:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiTasks
+      summary: The model chosen for each task
+      responses:
+        '200':
+          description: Every task.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiTaskSetting' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/settings/tasks/{task}:
+    put:
+      tags: [Admin AI settings]
+      operationId: chooseAiTaskModel
+      summary: Choose the model for a task
+      description: >-
+        The model must be turned on and fit the task (embedding or text). Validation must use a different provider from
+        generation unless allowSameProvider is true (validation only).
+      parameters:
+        - { name: task, in: path, required: true, schema: { $ref: '#/components/schemas/AiTask' } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiTaskInput' }
+      responses:
+        '200':
+          description: Every task after the change.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiTaskSetting' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/budgets:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiBudgets
+      summary: Spending limits and what has been spent
+      responses:
+        '200':
+          description: Every budget.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiBudget' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/budgets/{scope}:
+    put:
+      tags: [Admin AI settings]
+      operationId: setAiBudget
+      summary: Set a spending limit in US dollars (0 blocks every paid call)
+      parameters:
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [MONTH, DAY, JOB] } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiBudgetInput' }
+      responses:
+        '200':
+          description: Every budget after the change.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiBudget' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/usage:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiUsage
+      summary: Every AI call and every call the budget stopped, newest first
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: This month so far, and a page of calls.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiUsagePage' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/retrieval/search:
+    post:
+      tags: [Admin retrieval]
+      operationId: searchMaterials
+      summary: Test search over approved materials, with evidence
+      description: >-
+        Keyword and meaning search merged by reciprocal rank fusion, over the current version of approved, active
+        materials only. Falls back to keywords only (mode KEYWORD_ONLY, with a notice) when no embedding model is set up
+        or the budget stops the query's embedding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchInput' }
+      responses:
+        '200':
+          description: The pieces found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/retrieval/embed-all:
+    post:
+      tags: [Admin retrieval]
+      operationId: embedAllMaterials
+      summary: Queue embeddings for every approved material missing some (e.g. after a new embedding model)
+      responses:
+        '202':
+          description: How many jobs were queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued, jobs]
+                properties:
+                  queued: { type: integer }
+                  jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/index:
+    get:
+      tags: [Admin retrieval]
+      operationId: getMaterialIndex
+      summary: How much of the material's current file can be searched
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The index status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IndexStatus' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    post:
+      tags: [Admin retrieval]
+      operationId: reindexMaterial
+      summary: Split the current file into search pieces again (unchanged pieces keep their embeddings)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/embed:
+    post:
+      tags: [Admin retrieval]
+      operationId: embedMaterial
+      summary: Make the missing embeddings with the current embedding model
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -773,3 +1050,160 @@ components:
         text: { type: string }
         charCount: { type: integer }
         ocr: { type: boolean, description: True when the text came from OCR. }
+    AiProvider:
+      type: string
+      enum: [OPENAI, GEMINI, COMPATIBLE]
+    AiTask:
+      type: string
+      enum: [EMBEDDING, GENERATION, VALIDATION, EXTRACTION, IMAGE]
+    ProviderStatus:
+      type: object
+      required: [provider, name, configured, baseUrl]
+      properties:
+        provider: { $ref: '#/components/schemas/AiProvider' }
+        name: { type: string }
+        configured: { type: boolean, description: 'True when a key is set on the server.' }
+        baseUrl: { type: string }
+    AiModelInput:
+      type: object
+      required: [provider, model, displayName]
+      properties:
+        provider: { $ref: '#/components/schemas/AiProvider' }
+        model: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$', description: 'The ID exactly as the provider gives it.' }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        forEmbedding: { type: boolean, default: false, description: 'Must give 768 numbers per text.' }
+        forText: { type: boolean, default: false }
+        free: { type: boolean, default: false, description: 'Free models need no budget.' }
+        inputPricePerMtok: { type: [number, 'null'], minimum: 0, description: 'US dollars per million input tokens.' }
+        outputPricePerMtok: { type: [number, 'null'], minimum: 0, description: 'US dollars per million output tokens.' }
+        enabled: { type: boolean, default: true }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    AiModel:
+      allOf:
+        - $ref: '#/components/schemas/AiModelInput'
+        - type: object
+          required: [id, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    AiTaskInput:
+      type: object
+      properties:
+        modelId: { type: [string, 'null'], format: uuid, description: 'Null to clear.' }
+        allowSameProvider: { type: boolean, default: false, description: 'VALIDATION only.' }
+    AiTaskSetting:
+      type: object
+      required: [task, allowSameProvider, version, updatedAt]
+      properties:
+        task: { $ref: '#/components/schemas/AiTask' }
+        modelId: { type: [string, 'null'], format: uuid }
+        model:
+          oneOf:
+            - $ref: '#/components/schemas/AiModel'
+            - type: 'null'
+        allowSameProvider: { type: boolean }
+        version: { type: integer }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: string, format: date-time }
+    AiBudgetInput:
+      type: object
+      required: [limitUsd]
+      properties:
+        limitUsd: { type: number, minimum: 0, maximum: 100000 }
+    AiBudget:
+      type: object
+      required: [scope, limitUsd, version]
+      properties:
+        scope: { type: string, enum: [MONTH, DAY, JOB], description: 'MONTH and DAY are calendar periods in UTC.' }
+        limitUsd: { type: number }
+        spentUsd: { type: [number, 'null'], description: 'This month or today; null for JOB.' }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    AiUsage:
+      type: object
+      required: [id, createdAt, task, provider, model, status, tokensIn, tokensOut, tokensEstimated, costUsd]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        jobId: { type: [string, 'null'], format: uuid }
+        task: { $ref: '#/components/schemas/AiTask' }
+        modelId: { type: [string, 'null'], format: uuid }
+        provider: { type: string }
+        model: { type: string }
+        status:
+          type: string
+          enum: [RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN]
+          description: 'UNKNOWN: the service stopped while the call was out; its estimated cost still counts.'
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        tokensEstimated: { type: boolean }
+        costUsd: { type: number, description: 'Estimated from the registered prices.' }
+        latencyMs: { type: [integer, 'null'] }
+        error: { type: [string, 'null'] }
+    AiUsagePage:
+      type: object
+      required: [summary, items, page, size, totalElements]
+      properties:
+        summary:
+          type: object
+          required: [monthUsd, todayUsd, monthCalls, monthBlocked, monthFailed, monthStart, dayStart]
+          properties:
+            monthUsd: { type: number }
+            todayUsd: { type: number }
+            monthCalls: { type: integer }
+            monthBlocked: { type: integer }
+            monthFailed: { type: integer }
+            monthStart: { type: string, format: date-time }
+            dayStart: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/AiUsage' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+    SearchInput:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 500 }
+        curriculumId: { type: [string, 'null'], format: uuid }
+        materialId: { type: [string, 'null'], format: uuid }
+        limit: { type: [integer, 'null'], minimum: 1, maximum: 20, default: 10 }
+    SearchHit:
+      type: object
+      required: [chunkId, materialId, materialTitle, versionNo, pageFrom, pageTo, text, score]
+      properties:
+        chunkId: { type: string, format: uuid }
+        materialId: { type: string, format: uuid }
+        materialTitle: { type: string }
+        versionNo: { type: integer }
+        sectionId: { type: [string, 'null'], format: uuid }
+        sectionTitle: { type: [string, 'null'] }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+        text: { type: string }
+        keywordRank: { type: [integer, 'null'] }
+        meaningRank: { type: [integer, 'null'] }
+        similarity: { type: [number, 'null'], description: 'Cosine similarity, when found by meaning.' }
+        score: { type: number, description: 'Reciprocal rank fusion score.' }
+    SearchResult:
+      type: object
+      required: [mode, hits]
+      properties:
+        mode: { type: string, enum: [HYBRID, KEYWORD_ONLY] }
+        notice: { type: [string, 'null'], description: 'Why only keywords were used.' }
+        hits: { type: array, items: { $ref: '#/components/schemas/SearchHit' } }
+    IndexStatus:
+      type: object
+      required: [materialId, versionNo, approved, chunks, embedded, embeddedWithOtherModel, canEmbed]
+      properties:
+        materialId: { type: string, format: uuid }
+        versionNo: { type: integer }
+        approved: { type: boolean }
+        chunkedAt: { type: [string, 'null'], format: date-time }
+        chunks: { type: integer }
+        embedded: { type: integer, description: 'Pieces with an embedding from the current model.' }
+        embeddedWithOtherModel: { type: integer }
+        embeddingModel: { type: [string, 'null'] }
+        canEmbed: { type: boolean }
