@@ -15,7 +15,7 @@ all of this again.
 | Database migrations and schema rules (6 databases) | 240 checks | ✅ |
 | OpenAPI contract lint, dependency/secret scan, 9 images built and scanned | — | ✅ |
 | End-to-end journeys (Playwright, whole stack in Docker) | 13, of which 2 new for the AI layer | ✅ |
-| Accessibility (axe-core, WCAG 2.2 A/AA) | 27 screens, of which 9 new (writing request, label editor, material, review question with and without a picture, guest start, question and result) | ✅ no serious or critical problems |
+| Accessibility (axe-core, WCAG 2.2 A/AA) | 36 screens, of which 9 new in the AI journey (writing request, label editor, material, review question with and without a picture, guest start, question and result) | ✅ no serious or critical problems |
 | Smoke check from outside (`infra/scripts/smoke-check.sh`) | 12 checks | ✅ |
 | Load test of mock exams (20 students, 3 minutes) | 183 mock exams, 2,321 requests, 0% failed | ✅ start p95 372 ms, answer 15 ms, submit 17 ms |
 
