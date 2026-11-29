@@ -70,6 +70,7 @@ Then sign in as admin and start a practice exam, to check that nothing else chan
 | knowledge-service keeps restarting, and its log says "The pgvector extension is missing" | Step 7 wasn't run; run it, then `$COMPOSE restart knowledge-service` |
 | knowledge-service log says `password authentication failed` | `.env` was changed after step 7. Set the role's password again, as postgres: `ALTER ROLE knowledge_svc PASSWORD '…'` with the value from `.env` |
 | Step 7 says "KNOWLEDGE_DB_PASSWORD is not set" | The postgres container started before step 4. Run `$COMPOSE up -d postgres` again |
+| The database log says `could not open file ... Permission denied` or `data directory has wrong ownership` | The new image runs as the postgres user (uid 70), not root. Fix the folder owner once: `$COMPOSE run --rm --user root --entrypoint chown postgres -R postgres:postgres /var/lib/postgresql/data`, then `$COMPOSE up -d postgres` |
 | The database won't start on the new image | Put back the old image: in `docker-compose.yml` set the postgres image to `postgres:16-alpine`, remove its `build:` lines, then `$COMPOSE up -d postgres` (the data volume is unchanged) |
 | Anything else in the exam site breaks | `$COMPOSE stop knowledge-service`. Nothing else depends on it |
 
