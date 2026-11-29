@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 5b. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 6. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -46,7 +46,7 @@ Each module is a Java package, not a separate service.
 | AI providers, budgets, usage (16) | `ai` | 5 | **Built**: OpenAI, Gemini and OpenAI-compatible adapters; model registry with prices; model per task; monthly, daily and per-job budgets checked before every call; every call recorded |
 | Hybrid retrieval (6) | `retrieval` | 5 | **Built**: chunks of approved material by section and page; embeddings (768, pgvector HNSW); keyword + meaning search fused by rank; evidence with every result |
 | Knowledge graph (6) | `graph` | 5b | **Built**: chapters and topics from approved materials (no AI), AI-suggested concepts kept only when the text contains them and approved by an admin, prerequisites, syllabus outcomes, checked facts with citations; search can focus on a topic |
-| Past-paper extraction (7) | `papers` | 6 | Planned: output is rows in the **existing import template** |
+| Past-paper extraction (7) | `papers` | 6 | **Built**: MCQs read by rules (optional AI for missed pages), answers from the mark scheme, topic suggested from textbooks, admin review, download as the **existing import template** |
 | Generation and variations (8) | `generation` | 7 | Planned |
 | Independent validation (9) | `validation` | 8 | Planned |
 | Image annotations (13) | `images` | 12 | Planned |
@@ -147,6 +147,25 @@ stateDiagram-v2
   the same curriculum; the material and pages are kept even if the piece is replaced later.
 - **Search focus:** with a node chosen, the pieces of that node, of what it contains, and of its approved prerequisites,
   related nodes and concepts form a third ranked list in the rank fusion. Only APPROVED nodes and links are used.
+
+## 5d. Past papers (Phase 6)
+
+- **Input:** a PAST_PAPER or MODEL_PAPER from the material library (read in Phase 4), and optionally its MARK_SCHEME
+  from the same curriculum.
+- **Rules first (free):** questions numbered in order (1., 1), Q1, or "1 Which…" after the previous question's
+  options), options A–E or (1)–(5) on their own lines or on one line. Numbers out of sequence stay part of the text.
+  Questions that mention a diagram, or have empty options, are flagged "needs a figure".
+- **AI only where the rules failed** (method AI, reading model, budget-checked): only pages with a missing question
+  number or a question with fewer than four options are sent. A question the AI returns is kept only if its text and
+  every option appear in the page text. The AI is never asked for, and never gives, the correct answer.
+- **Answers** come only from the mark scheme ("1 B", "1. (2)", "Q4 - D"; digits mean options A–E) or from an admin.
+  The database refuses an answer whose source is AI.
+- **Topics** are suggested by keyword search over the curriculum's approved textbooks, notes and syllabuses (never
+  other papers), through the knowledge graph. The admin confirms or types the exam's topic name.
+- **Hand-off:** approved questions download as the existing import template (CSV with BOM, or Excel). knowledge-service
+  never writes the question bank: the admin imports the file, and questions arrive as drafts. A shared sample in
+  `contracts/fixtures/` is written byte for byte by knowledge-service tests and imported with no errors by
+  catalog-service tests, so the two can't drift apart.
 
 ## 6. Security rules for the whole AI layer
 
