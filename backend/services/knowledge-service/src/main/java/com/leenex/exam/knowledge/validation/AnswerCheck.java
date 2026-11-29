@@ -75,7 +75,7 @@ public class AnswerCheck implements JobHandler {
     /** Why the checker can't be used for questions written by {@code writer}, or null. */
     String independence(AiModel checker, UUID writerModelId) {
         if (checker == null) {
-            return "No model is chosen for checking answers in AI settings.";
+            return "No model is chosen for checking questions in AI settings.";
         }
         if (checker.id().equals(writerModelId)) {
             return "The checking model is the model that wrote these questions. Choose a different one in AI settings.";

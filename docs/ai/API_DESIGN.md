@@ -109,6 +109,18 @@ All under `/api/admin/ai/materials/{id}`. Every change returns the whole structu
 
 Stop a running request with the existing `POST /api/admin/ai/jobs/{jobId}/cancel`.
 
+## Built (Phase 8): independent answer checks
+
+| Method and path | What |
+|---|---|
+| `POST /api/admin/ai/generation/{id}/check/preview` `{scope: UNCHECKED\|ALL\|QUESTION, questionId}` | Checking model, number of questions, tokens, cost estimate, budget left and `blockedReason`. Nothing is called |
+| `POST /api/admin/ai/generation/{id}/check` (same body) | Start checking (202). 409 with no checking model, the writing model or its provider (unless allowed), writing or checking still running, nothing to check, or a rejected question. No budget: the job fails with the reason |
+| `GET /api/admin/ai/generation/{id}/questions/{questionId}/checks` | Every check of a question, newest first |
+| `PUT /api/admin/ai/generation/{id}/questions/{questionId}/answer` + `If-Match` `{correct, note}` | The admin settles the answer |
+
+Each question in `GET /api/admin/ai/generation/{id}` carries its newest `check`, `answerSource` and `answerNote`; the
+request carries its latest checking run in `check`. Stop a running check with `POST /api/admin/ai/jobs/{jobId}/cancel`.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -116,7 +128,6 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 | Phase | Endpoints |
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
-| 8 | `GET /api/admin/ai/generation/{id}/questions/{questionId}/validation` (validation report), `POST …/revalidate`, `POST …/regenerate` |
 | 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |
 | 9 (internal) | `POST /internal/catalog/ai-drafts` (knowledge → catalog only, with a service token) |
 | 10 (assessment) | `POST /api/guest/sessions`, `GET /api/guest/exams`, `POST /api/guest/attempts`, `PUT /api/guest/attempts/{id}/answers/{n}`, `POST /api/guest/attempts/{id}/submit`. Public, but rate-limited and tied to the guest session token |

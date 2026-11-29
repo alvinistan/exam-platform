@@ -98,7 +98,7 @@ public class CheckService {
                     CheckPrompts.request(q.question(), q.options(), job.evidence(q)));
         }
         int tokensOut = AnswerCheck.OUTPUT_TOKENS * questions.size();
-        CostCheck.Estimate e = costs.estimate(model, "checking", "No model is chosen for checking answers in AI settings.",
+        CostCheck.Estimate e = costs.estimate(model, "checking", "No model is chosen for checking questions in AI settings.",
                 "questions", tokensIn, tokensOut);
         String blocked = job.independence(model, r.modelId());
         if (blocked == null) {

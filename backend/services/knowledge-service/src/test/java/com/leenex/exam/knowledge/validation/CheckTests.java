@@ -230,7 +230,7 @@ class CheckTests extends KnowledgeTestSupport {
     @Test
     void theCheckerMustBeIndependentOfTheWriter() throws Exception {
         send("/api/admin/ai/generation/" + requestId + "/check/preview", "{\"scope\": \"UNCHECKED\"}")
-                .andExpect(jsonPath("$.blockedReason").value("No model is chosen for checking answers in AI settings."));
+                .andExpect(jsonPath("$.blockedReason").value("No model is chosen for checking questions in AI settings."));
         task("VALIDATION", writerId, true, 0);
         send("/api/admin/ai/generation/" + requestId + "/check/preview", "{\"scope\": \"UNCHECKED\"}")
                 .andExpect(jsonPath("$.blockedReason").value(

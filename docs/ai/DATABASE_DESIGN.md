@@ -107,10 +107,15 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `generation_request` | `curriculum_id`, `node_id` (knowledge-map item), `mode` (NEW / VARIATION), `seed` (jsonb), `count` (1–50), `difficulty` (SIMPLE / MEDIUM / HARD / MIXED), `subject`, `module`, `topic`, `instructions` (≤ 1000), `status` (QUEUED / RUNNING / COMPLETED / FAILED / CANCELLED), `model_id`, `model_name`, `prompt_version`, `evidence` (jsonb), `made`, `dropped`, `warnings`, `error`, `job_id`, `created_by`, `finished_at`, `version` | A seed exactly when the mode is VARIATION |
 | `generated_question` | `request_id` (deleted with it), `curriculum_id`, `position`, `question`, `options` (jsonb, 4–5), `correct` (one letter A–E, the writer's proposal), `explanation`, `key_points`, `difficulty`, `evidence` (jsonb, ≥ 1: chunk, material, title, pages), `warnings`, `content_hash`, `status` (DRAFT / REJECTED), `reviewed_by`, `reviewed_at`, `review_note`, `version` | Always cites evidence; the same question never twice in a curriculum; no status that lets it reach students |
 
-### Planned
+### V8 — built (Phase 8): independent answer checks
 
-**V8 — Phase 8, validation:** `validation_report` (question, validator model, prompt version, status PASS /
-PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE, issues, disagreement).
+| Table | Columns | Rules |
+|---|---|---|
+| `validation_report` | `question_id` and `request_id` (deleted with them), `job_id`, `model_id`, `model_name`, `provider`, `writer_model`, `same_provider`, `prompt_version`, `status` (PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE), `proposed_answer`, `checker_answer`, `agrees`, `confidence`, `supported`, `quote`, `quote_found`, `issues`, `reasons`, `created_at` | `agrees` must equal "the two letters are the same"; a pass needs agreement; a clean pass needs the quote found. Every check is kept; the newest is the current one |
+| `generated_question` (changed) | + `answer_source` (WRITER / ADMIN), `answer_decided_by`, `answer_decided_at`, `answer_note` | ADMIN exactly when a decision time is set |
+| `generation_request` (changed) | + `check_status`, `check_job_id`, `check_model_name`, `check_warnings`, `check_error` | The latest checking run |
+
+### Planned
 
 **V9 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 

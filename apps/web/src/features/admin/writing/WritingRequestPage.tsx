@@ -1,10 +1,22 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ban, RotateCcw, Square } from 'lucide-react';
+import { Ban, Gavel, RotateCcw, ShieldCheck, Square } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
-import { STATUS, cancelJob, pages, reviewQuestion, useRequest, writingKeys, type WrittenQuestion } from './api';
+import {
+  STATUS,
+  cancelJob,
+  pages,
+  reviewQuestion,
+  useRequest,
+  writingKeys,
+  type CheckInput,
+  type CheckStatus,
+  type Detail,
+  type WrittenQuestion,
+} from './api';
+import { CheckDialog, CheckResult, DecideDialog } from './CheckParts';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -17,6 +29,8 @@ export function WritingRequestPage() {
   const detail = useRequest(requestId);
   const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState<WrittenQuestion | null>(null);
+  const [deciding, setDeciding] = useState<WrittenQuestion | null>(null);
+  const [checking, setChecking] = useState<{ input: CheckInput; title: string } | null>(null);
   const [error, setError] = useState<string>();
   const cancel = useMutation({
     mutationFn: (jobId: string) => cancelJob(jobId),
@@ -33,6 +47,17 @@ export function WritingRequestPage() {
   if (detail.isError) return <ErrorState onRetry={() => void detail.refetch()} />;
   const { request: r, questions } = detail.data;
   const busy = r.status === 'QUEUED' || r.status === 'RUNNING';
+  const checkBusy = r.check.status === 'QUEUED' || r.check.status === 'RUNNING';
+  const drafts = questions.filter((q) => q.status === 'DRAFT');
+  const unchecked = drafts.filter((q) => !q.check).length;
+  const tally = drafts.reduce<Partial<Record<CheckStatus, number>>>((t, q) => {
+    if (q.check) t[q.check.status] = (t[q.check.status] ?? 0) + 1;
+    return t;
+  }, {});
+  const saved = (d: Detail) => {
+    queryClient.setQueryData(writingKeys.detail(requestId), d);
+    void queryClient.invalidateQueries({ queryKey: writingKeys.list() });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -78,6 +103,85 @@ export function WritingRequestPage() {
         </Alert>
       )}
       {error && <Alert tone="error" title={error} />}
+
+      {!busy && drafts.length > 0 && (
+        <section aria-labelledby="answer-check" className="flex flex-col gap-3">
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="answer-check" className="font-bold">
+                  Independent answer check
+                </h2>
+                <p className="text-[14px] text-muted">
+                  {unchecked === drafts.length
+                    ? 'Not checked yet.'
+                    : [
+                        tally.PASS && `${tally.PASS} agree`,
+                        tally.PASS_WITH_WARNINGS && `${tally.PASS_WITH_WARNINGS} agree with remarks`,
+                        tally.NEEDS_REVIEW && `${tally.NEEDS_REVIEW} disagree`,
+                        tally.FAIL && `${tally.FAIL} failed`,
+                        tally.INSUFFICIENT_EVIDENCE && `${tally.INSUFFICIENT_EVIDENCE} not enough evidence`,
+                        unchecked && `${unchecked} not checked`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {unchecked > 0 && (
+                  <Button
+                    size="sm"
+                    disabled={checkBusy}
+                    onClick={() => setChecking({ input: { scope: 'UNCHECKED' }, title: 'Check answers' })}
+                  >
+                    <ShieldCheck aria-hidden="true" className="size-4" /> Check answers ({unchecked})
+                  </Button>
+                )}
+                {unchecked < drafts.length && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={checkBusy}
+                    onClick={() => setChecking({ input: { scope: 'ALL' }, title: 'Check all again' })}
+                  >
+                    Check all again
+                  </Button>
+                )}
+              </div>
+            </div>
+            {checkBusy && (
+              <Alert tone="info" title="Checking answers">
+                <p>This page updates by itself.</p>
+                {r.check.jobId && (
+                  <Button
+                    className="mt-2"
+                    size="sm"
+                    variant="secondary"
+                    loading={cancel.isPending}
+                    onClick={() => cancel.mutate(r.check.jobId ?? '')}
+                  >
+                    <Square aria-hidden="true" className="size-4" /> Stop checking
+                  </Button>
+                )}
+              </Alert>
+            )}
+            {r.check.status === 'FAILED' && (
+              <Alert tone="error" title="Checking failed">
+                {r.check.error && <p>{r.check.error}</p>}
+              </Alert>
+            )}
+            {r.check.warnings.length > 0 && (
+              <Alert tone="warning" title="About the last check">
+                <ul className="list-disc pl-5">
+                  {r.check.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+          </Card>
+        </section>
+      )}
 
       {r.seed && (
         <Card className="p-5">
@@ -145,14 +249,20 @@ export function WritingRequestPage() {
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {q.options.map((o, j) => {
                       const correct = q.correct === LETTERS[j];
+                      const checker = !correct && q.check?.checkerAnswer === LETTERS[j];
                       return (
                         <li
                           key={j}
-                          className={`rounded-md border px-3 py-1.5 text-[14.5px] ${correct ? 'border-success bg-success-soft' : 'border-border'}`}
+                          className={`rounded-md border px-3 py-1.5 text-[14.5px] ${correct ? 'border-success bg-success-soft' : checker ? 'border-danger border-dashed' : 'border-border'}`}
                         >
                           <span className="mr-2 font-bold">{LETTERS[j]}</span>
                           {o}
-                          {correct && <span className="sr-only"> (proposed answer)</span>}
+                          {correct && (
+                            <span className="sr-only">
+                              {q.answerSource === 'ADMIN' ? ' (answer decided by an admin)' : ' (proposed answer)'}
+                            </span>
+                          )}
+                          {checker && <span className="ml-1 text-[12.5px] text-danger-ink">(checker’s answer)</span>}
                         </li>
                       );
                     })}
@@ -184,6 +294,35 @@ export function WritingRequestPage() {
                       ))}
                     </ul>
                   )}
+                  {q.answerSource === 'ADMIN' && (
+                    <p className="text-[13px] text-ink-2">Answer decided by an admin{q.answerNote ? `: ${q.answerNote}` : '.'}</p>
+                  )}
+                  {q.check && q.status === 'DRAFT' && <CheckResult check={q.check} correct={q.correct} />}
+                  {q.status === 'DRAFT' && q.check && (
+                    <div className="flex flex-wrap gap-2">
+                      {q.check?.status === 'NEEDS_REVIEW' && q.answerSource === 'WRITER' && (
+                        <Button size="sm" aria-label={`Decide the answer of question ${i + 1}`} onClick={() => setDeciding(q)}>
+                          <Gavel aria-hidden="true" className="size-4" /> Decide the answer
+                        </Button>
+                      )}
+                      {q.check && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Check question ${i + 1} again`}
+                          disabled={checkBusy}
+                          onClick={() =>
+                            setChecking({
+                              input: { scope: 'QUESTION', questionId: q.id },
+                              title: `Check question ${i + 1} again`,
+                            })
+                          }
+                        >
+                          <ShieldCheck aria-hidden="true" className="size-4" /> Check again
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {q.reviewNote && <p className="text-[13px] text-muted">Rejected: {q.reviewNote}</p>}
                 </Card>
               </li>
@@ -191,13 +330,34 @@ export function WritingRequestPage() {
           </ol>
         </section>
       )}
+      {checking && (
+        <CheckDialog
+          requestId={requestId}
+          input={checking.input}
+          title={checking.title}
+          onClose={() => setChecking(null)}
+          onStarted={(d) => {
+            saved(d);
+            setChecking(null);
+          }}
+        />
+      )}
+      {deciding && (
+        <DecideDialog
+          question={deciding}
+          onClose={() => setDeciding(null)}
+          onDone={(d) => {
+            saved(d);
+            setDeciding(null);
+          }}
+        />
+      )}
       {rejecting && (
         <RejectDialog
           question={rejecting}
           onClose={() => setRejecting(null)}
           onDone={(d) => {
-            queryClient.setQueryData(writingKeys.detail(requestId), d);
-            void queryClient.invalidateQueries({ queryKey: writingKeys.list() });
+            saved(d);
             setRejecting(null);
           }}
         />

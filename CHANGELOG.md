@@ -1,5 +1,20 @@
 # Changelog
 
+## AI extension Phase 8 — independent answer checks
+
+- On each AI writing request: **Check answers**. A second AI model (the **Checking questions** model in AI settings)
+  answers every draft **without seeing the proposed answer**, using only the pages the question cites, and quotes the
+  words that prove its answer.
+- The checker can't be the writing model, and must come from another provider unless AI settings allow the same one.
+- **Fixed rules, not AI, give the result:** agrees, agrees with remarks, answers differ, failed (more than one correct
+  option, no correct option, or a factual error), or not enough evidence. The quote must be found word for word in the
+  pages for a clean pass.
+- **Answers differ:** the checker's option is shown; an admin decides the answer, with a note. Check one question or
+  all of them again; every check is kept.
+- Cost check before starting; paid calls stay blocked while the budget is $0; a check can be stopped.
+- Migration V8 (`validation_report`, answer decision on drafts, checking run on requests). Database tests (183),
+  contract, AI writing guide section 5, deployment notes `docs/ai/DEPLOYMENT_PHASE_8.md`.
+
 ## AI extension Phase 7 — AI question writing
 
 - **Admin → AI question writing** (new): AI writes multiple-choice questions for one approved knowledge-map item,
