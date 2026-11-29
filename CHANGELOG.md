@@ -1,5 +1,21 @@
 # Changelog
 
+## AI extension Phase 7 — AI question writing
+
+- **Admin → AI question writing** (new): AI writes multiple-choice questions for one approved knowledge-map item,
+  either new questions or variations of a question you give, 1–50 at a time, with a difficulty or a mix.
+- Written only from approved textbooks, notes and syllabuses linked to the item (never past papers). Every question
+  cites the pages it came from.
+- **Cost check first:** model, pages, calls, tokens and estimated cost against the budgets. Nothing is sent until you
+  start; paid calls stay blocked while the budget is $0.
+- Fixed prompt with the material quoted as data, so text in a book can't instruct the AI. Automatic rule checks drop
+  bad questions (wrong option count, duplicates, "all/none of the above", needs a picture, no evidence, copies of the
+  seed) and warn when the answer isn't clearly in the cited pages.
+- Drafts stay in the **Temporary AI Bank**; students never see them. Admins can reject (with a reason) or restore.
+  Independent checking (Phase 8) and review into the question bank (Phase 9) come next.
+- Migration V7 (`generation_request`, `generated_question`). Database tests (172), contract, admin guide
+  `docs/ai/AI_WRITING_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_7.md`.
+
 ## AI extension Phase 6 — past papers
 
 - **Admin → Past papers** (new): read the multiple-choice questions of a past paper, with the answers from its mark

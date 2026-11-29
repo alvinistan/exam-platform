@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 6. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 7. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -47,7 +47,7 @@ Each module is a Java package, not a separate service.
 | Hybrid retrieval (6) | `retrieval` | 5 | **Built**: chunks of approved material by section and page; embeddings (768, pgvector HNSW); keyword + meaning search fused by rank; evidence with every result |
 | Knowledge graph (6) | `graph` | 5b | **Built**: chapters and topics from approved materials (no AI), AI-suggested concepts kept only when the text contains them and approved by an admin, prerequisites, syllabus outcomes, checked facts with citations; search can focus on a topic |
 | Past-paper extraction (7) | `papers` | 6 | **Built**: MCQs read by rules (optional AI for missed pages), answers from the mark scheme, topic suggested from textbooks, admin review, download as the **existing import template** |
-| Generation and variations (8) | `generation` | 7 | Planned |
+| Generation and variations (8) | `generation` | 7 | **Built**: MCQs for one approved knowledge-map item, written only from evidence in approved material, cost checked first; automatic rule checks; drafts kept in the Temporary AI Bank |
 | Independent validation (9) | `validation` | 8 | Planned |
 | Image annotations (13) | `images` | 12 | Planned |
 
@@ -166,6 +166,28 @@ stateDiagram-v2
   never writes the question bank: the admin imports the file, and questions arrive as drafts. A shared sample in
   `contracts/fixtures/` is written byte for byte by knowledge-service tests and imported with no errors by
   catalog-service tests, so the two can't drift apart.
+
+## 5e. AI question writing (Phase 7)
+
+- **Input:** one APPROVED knowledge-map item, NEW questions or VARIATIONs of a seed question, count 1–50, a
+  difficulty (or mixed), and an optional note.
+- **Evidence:** pieces of live, APPROVED textbooks, notes and syllabuses linked to the item and everything it contains
+  (up to 8 pieces, 8,000 characters), plus its syllabus outcomes and checked facts. Past papers and mark schemes are
+  never used. With no evidence, nothing is written.
+- **Cost check first:** the preview names the model, the evidence, the most calls the job can make (5 questions per
+  call, plus 2 retries), the tokens and a cost estimate against the month, day and job budgets. Nothing is called.
+  The gateway checks the budget again before every call.
+- **Fixed prompt** (`generate-mcq-v1`): the evidence, seed and admin note are quoted as data, and their closing tags
+  are neutralised, so text in a textbook can't give the model new orders. The note can't change the rules.
+- **Rule checks** (no AI) drop a question with: no text, not 4 filled options, two options the same, an invalid answer
+  letter, no explanation, "all/none of the above", a need for a picture, no cited evidence, or a copy of the seed.
+  The same question twice in a curriculum is dropped by the database. Warnings (kept, shown to the admin): few of
+  the answer's words in the cited evidence; a difficulty other than the one asked.
+- **Result:** drafts in the **Temporary AI Bank** (`generated_question`). The answer is only the writer's proposal; the
+  database has no status that would let it reach students. Phase 8 checks it independently with a different model,
+  and Phase 9 sends reviewed questions to the question bank.
+- **Failure:** no budget or a permanent provider error stops the job (failed if nothing was written, otherwise
+  completed with "Stopped early"). Temporary errors are retried by the job queue. An admin can stop a running job.
 
 ## 6. Security rules for the whole AI layer
 
