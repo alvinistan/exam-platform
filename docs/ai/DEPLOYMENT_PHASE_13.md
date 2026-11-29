@@ -17,7 +17,7 @@ $COMPOSE up -d knowledge-service web
 ## Check it worked
 
 1. `$COMPOSE ps`: all services healthy.
-2. **Admin → AI overview** opens and shows this month's spending against the budget (or "no budget set").
+2. **Admin → AI overview** opens and shows this month's spending against the budget (with a $0 budget it says paid models are blocked).
 3. Re-process a material that was already indexed. On **AI settings → Usage**, its search calls show
    "From cache (free)".
 
