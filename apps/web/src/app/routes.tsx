@@ -48,6 +48,7 @@ import { HomePage } from '@/features/home/HomePage';
 import { PlansPage } from '@/features/billing/PlansPage';
 import { NotFoundPage } from '@/features/NotFoundPage';
 import { RequireAuth, RequireRole } from '@/lib/auth/guards';
+import { GuestArea } from '@/features/guest/GuestArea';
 
 /**
  * Route table. Exams use one dynamic route; there is never a page per exam.
@@ -66,6 +67,23 @@ export const routes: RouteObject[] = [
           <RequireAuth>
             <StartPage />
           </RequireAuth>
+        ),
+      },
+      // Guest exams (Phase 10): no sign-in, exams opened to guests only.
+      {
+        path: 'try/:slug/:mode',
+        element: (
+          <GuestArea start>
+            <StartPage />
+          </GuestArea>
+        ),
+      },
+      {
+        path: 'try/attempts/:attemptId',
+        element: (
+          <GuestArea>
+            <AttemptPage />
+          </GuestArea>
         ),
       },
       {
