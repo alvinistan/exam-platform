@@ -6,7 +6,7 @@
 # exactly as it is.
 #
 # Build (Docker Compose does this):  docker build -f infra/docker/postgres.Dockerfile -t leenex/postgres:16-pgvector .
-FROM postgres:16-alpine
+FROM postgres:16-alpine AS build
 
 ARG PGVECTOR_VERSION=0.8.1
 # The commit the v0.8.1 tag points to; the build stops if the tag ever points somewhere else.
@@ -27,8 +27,7 @@ RUN set -eux; \
 # Security fixes (CI's image scan):
 # - apk upgrade: the base image's Alpine packages (e.g. libxml2) can lag behind their fixed versions.
 # - The upstream gosu binary is built with an old Go version with known CRITICAL issues. Alpine's su-exec (plain C)
-#   does the same job with the same command line, so a two-line script calling it takes gosu's place. (A plain
-#   symlink isn't enough: image scanners skip symlinks and keep reporting the old file from the base layer.)
+#   does the same job with the same command line, so a two-line script calling it takes gosu's place.
 RUN set -eux; \
     apk upgrade --no-cache; \
     apk add --no-cache su-exec; \
@@ -36,6 +35,22 @@ RUN set -eux; \
     printf '#!/bin/sh\nexec su-exec "$@"\n' > /usr/local/bin/gosu; \
     chmod 755 /usr/local/bin/gosu
 
+# One flat layer: the finished filesystem only. Deleting a file in a later layer leaves it inside the base layer, where
+# image scanners still find it (the old gosu did exactly that), so nothing of the base layers is kept as a layer.
+FROM scratch
+COPY --from=build / /
+
+# The official image's settings (docker-library/postgres 16/alpine Dockerfile).
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LANG=en_US.utf8 \
+    PG_MAJOR=16 \
+    PGDATA=/var/lib/postgresql/data
+VOLUME /var/lib/postgresql/data
+ENTRYPOINT ["docker-entrypoint.sh"]
+STOPSIGNAL SIGINT
+EXPOSE 5432
+
 # Run as the postgres user, never root. The official entrypoint supports this: it skips the root-only step of
 # fixing folder ownership. The data folder already belongs to this user (uid 70), on new and existing volumes.
 USER postgres
+CMD ["postgres"]
