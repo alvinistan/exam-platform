@@ -158,6 +158,22 @@ The existing `POST /api/admin/catalog/questions/{id}/transition` refuses DRAFT �
 
 identity-service (ADMIN): `PUT` and `DELETE /api/admin/users/{id}/roles/REVIEWER` grant and remove the role.
 
+## Built (Phase 10): guest exams
+
+assessment-service (no sign-in; every call but the first carries `X-Guest-Token`):
+
+| Method and path | What |
+|---|---|
+| `POST /api/guest/sessions` | Start a visit: `token` (returned once), `expiresAt`, `attemptsLeft`, `maxAttempts`, `maxQuestions`, `maxMinutes` |
+| `GET /api/guest/session` | The visit (no token). 401 GUEST_SESSION_INVALID when unknown or removed |
+| `POST /api/guest/attempts` | Start a guest attempt (same body as students). 403 GUEST_LIMIT_REACHED; 404 when the exam isn't open to guests |
+| `GET /api/guest/attempts` · `GET /api/guest/attempts/{id}` · `PUT …/answers/{n}` · `POST …/submit` | As the student endpoints, for this visit's attempts only |
+
+catalog-service: `PUT /api/admin/catalog/exams/{id}/guest-access {enabled}` (ADMIN, audited); `guestAccess` on exam
+views; internal `GET /internal/guest/exams/{id}/question-pool` and `POST /internal/guest/question-versions`
+(Free Public bank only). The design's `GET /api/guest/exams` wasn't needed: the catalogue's exam views carry
+`guestAccess`.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -166,7 +182,6 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
 | later | Bulk approve or publish in the review queue, if needed |
-| 10 (assessment) | `POST /api/guest/sessions`, `GET /api/guest/exams`, `POST /api/guest/attempts`, `PUT /api/guest/attempts/{id}/answers/{n}`, `POST /api/guest/attempts/{id}/submit`. Public, but rate-limited and tied to the guest session token |
 | 12 | `GET/POST /api/admin/ai/images/{mediaKey}/annotations`, `POST …/annotations/{id}/approve` |
 
 ## Rules every new endpoint follows
