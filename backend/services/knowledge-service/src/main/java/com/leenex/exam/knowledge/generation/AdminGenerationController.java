@@ -91,7 +91,7 @@ public class AdminGenerationController {
         return generation.review(id, questionId, ifMatchVersion(ifMatch), in.status(), in.note(), CurrentUser.id());
     }
 
-    static int ifMatchVersion(String ifMatch) {
+    public static int ifMatchVersion(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "If-Match header with the record version is required.");
         }

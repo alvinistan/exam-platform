@@ -37,12 +37,27 @@ public class GenerationStore {
             String difficulty, String subject, String module, String topic, String instructions, Status status,
             UUID modelId, String modelName, String promptVersion, List<Evidence> evidence, int made, int dropped,
             int rejected, List<String> warnings, String error, UUID jobId, UUID createdBy, Instant createdAt,
-            Instant finishedAt, int version) {
+            Instant finishedAt, int version, CheckRun check) {
+    }
+
+    /** The latest answer-checking run of a request (Phase 8), or null fields when never checked. */
+    public record CheckRun(Status status, UUID jobId, String modelName, List<String> warnings, String error) {
+    }
+
+    /** A problem the checking model reported, by code (see the checking prompt) with its note. */
+    public record Issue(String code, String note) {
+    }
+
+    /** The newest independent check of a question (Phase 8). */
+    public record Check(UUID id, String status, String modelName, String provider, boolean sameProvider,
+            String proposedAnswer, String checkerAnswer, boolean agrees, String confidence, Boolean supported, String quote,
+            boolean quoteFound, List<Issue> issues, List<String> reasons, Instant createdAt) {
     }
 
     public record Question(UUID id, UUID requestId, int position, String question, List<String> options, String correct,
             String explanation, List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings,
-            String status, UUID reviewedBy, Instant reviewedAt, String reviewNote, Instant createdAt, int version) {
+            String status, UUID reviewedBy, Instant reviewedAt, String reviewNote, Instant createdAt, int version,
+            String answerSource, UUID answerDecidedBy, Instant answerDecidedAt, String answerNote, Check check) {
     }
 
     public record NewRequest(UUID curriculumId, UUID nodeId, Mode mode, Seed seed, int count, String difficulty,
@@ -107,7 +122,10 @@ public class GenerationStore {
                 rs.getObject("model_id", UUID.class), rs.getString("model_name"), rs.getString("prompt_version"),
                 evidence(rs.getString("evidence")), rs.getInt("made"), rs.getInt("dropped"), rs.getInt("rejected"),
                 strings(rs.getString("warnings")), rs.getString("error"), rs.getObject("job_id", UUID.class),
-                rs.getObject("created_by", UUID.class), time(rs, "created_at"), time(rs, "finished_at"), rs.getInt("version"));
+                rs.getObject("created_by", UUID.class), time(rs, "created_at"), time(rs, "finished_at"), rs.getInt("version"),
+                new CheckRun(rs.getString("check_status") == null ? null : Status.valueOf(rs.getString("check_status")),
+                        rs.getObject("check_job_id", UUID.class), rs.getString("check_model_name"),
+                        strings(rs.getString("check_warnings")), rs.getString("check_error")));
     }
 
     public List<Request> list() {
@@ -190,22 +208,51 @@ public class GenerationStore {
                 .param("n", nodeId).param("limit", limit).query(String.class).list();
     }
 
+    /** A question with its newest check, if any. */
+    private static final String QUESTION = """
+            SELECT q.*, v.id AS c_id, v.status AS c_status, v.model_name AS c_model, v.provider AS c_provider,
+                   v.same_provider AS c_same, v.proposed_answer AS c_proposed, v.checker_answer AS c_answer,
+                   v.agrees AS c_agrees, v.confidence AS c_confidence, v.supported AS c_supported, v.quote AS c_quote,
+                   v.quote_found AS c_quote_found, v.issues AS c_issues, v.reasons AS c_reasons, v.created_at AS c_at
+              FROM generated_question q
+              LEFT JOIN LATERAL (SELECT * FROM validation_report r WHERE r.question_id = q.id
+                                  ORDER BY r.created_at DESC, r.id LIMIT 1) v ON true
+            """;
+
+    List<Issue> issues(String array) {
+        List<Issue> out = new ArrayList<>();
+        for (JsonNode n : json.readTree(array == null ? "[]" : array)) {
+            out.add(new Issue(n.path("code").asString(""), n.path("note").asString("")));
+        }
+        return out;
+    }
+
     private Question mapQuestion(ResultSet rs, int i) throws SQLException {
+        Check check = null;
+        if (rs.getObject("c_id") != null) {
+            check = new Check(rs.getObject("c_id", UUID.class), rs.getString("c_status"), rs.getString("c_model"),
+                    rs.getString("c_provider"), rs.getBoolean("c_same"), rs.getString("c_proposed"), rs.getString("c_answer"),
+                    rs.getBoolean("c_agrees"), rs.getString("c_confidence"), rs.getObject("c_supported", Boolean.class),
+                    rs.getString("c_quote"), rs.getBoolean("c_quote_found"), issues(rs.getString("c_issues")),
+                    strings(rs.getString("c_reasons")), time(rs, "c_at"));
+        }
         return new Question(rs.getObject("id", UUID.class), rs.getObject("request_id", UUID.class), rs.getInt("position"),
                 rs.getString("question"), strings(rs.getString("options")), rs.getString("correct"),
                 rs.getString("explanation"), strings(rs.getString("key_points")), rs.getString("difficulty"),
                 evidence(rs.getString("evidence")), strings(rs.getString("warnings")), rs.getString("status"),
                 rs.getObject("reviewed_by", UUID.class), time(rs, "reviewed_at"), rs.getString("review_note"),
-                time(rs, "created_at"), rs.getInt("version"));
+                time(rs, "created_at"), rs.getInt("version"), rs.getString("answer_source"),
+                rs.getObject("answer_decided_by", UUID.class), time(rs, "answer_decided_at"), rs.getString("answer_note"),
+                check);
     }
 
     public List<Question> questions(UUID requestId) {
-        return jdbc.sql("SELECT * FROM generated_question WHERE request_id = :r ORDER BY position").param("r", requestId)
+        return jdbc.sql(QUESTION + " WHERE q.request_id = :r ORDER BY q.position").param("r", requestId)
                 .query(this::mapQuestion).list();
     }
 
     public Optional<Question> question(UUID id) {
-        return jdbc.sql("SELECT * FROM generated_question WHERE id = :id").param("id", id).query(this::mapQuestion).optional();
+        return jdbc.sql(QUESTION + " WHERE q.id = :id").param("id", id).query(this::mapQuestion).optional();
     }
 
     public boolean review(UUID id, int expectedVersion, String status, String note, UUID by) {
