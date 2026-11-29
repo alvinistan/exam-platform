@@ -18,6 +18,13 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+  servlet:
+    multipart:
+      # Uploads are written to disk as they arrive, never held in memory. The service checks the real limit
+      # (knowledge.materials.max-file-size) itself; this framework limit is just above it.
+      max-file-size: ${KNOWLEDGE_MAX_REQUEST:210MB}
+      max-request-size: ${KNOWLEDGE_MAX_REQUEST:210MB}
+      file-size-threshold: 0
   jpa:
     open-in-view: false
     hibernate:
@@ -34,6 +41,9 @@ platform:
     jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
 knowledge:
+  materials:
+    dir: ${KNOWLEDGE_MATERIALS_DIR:./data/materials}
+    max-file-size: ${KNOWLEDGE_MAX_UPLOAD:200MB}
   jobs:
     # Background work (OCR, embeddings, AI calls) shares the host with live exams, so it runs slowly on purpose.
     enabled: ${KNOWLEDGE_JOBS_ENABLED:true}

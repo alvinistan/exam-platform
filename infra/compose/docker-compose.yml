@@ -135,6 +135,11 @@ services:
       DB_USERNAME: knowledge_svc
       DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD}
       KNOWLEDGE_JOBS_CONCURRENCY: ${KNOWLEDGE_JOBS_CONCURRENCY:-2}
+      KNOWLEDGE_MATERIALS_DIR: /data/materials
+      KNOWLEDGE_MAX_UPLOAD: ${KNOWLEDGE_MAX_UPLOAD:-200MB}
+    volumes:
+      # Uploaded textbooks, papers and images. Back this up with the database.
+      - knowledgematerials:/data/materials
 
   gateway:
     build: { <<: *service-build, args: { MODULE: gateway } }
@@ -175,3 +180,4 @@ services:
 volumes:
   pgdata:
   catalogmedia:
+  knowledgematerials:
