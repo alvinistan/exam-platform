@@ -1,5 +1,17 @@
 # Changelog
 
+## Book autopilot
+
+- **Make an exam from a book with one start** (Material library → a book → Make an exam from this book):
+  - creates the category (or uses one), subject, draft exam, a module per chapter and a topic per chapter part
+  - writes questions for every topic at your mix of Simple, Medium and Hard
+  - checks every answer with the second model
+  - sends the ready ones to the Free Public bank (your share) and the Main bank
+  - every question still waits for review, and the exam stays a draft until you publish it
+- Preview first: topics, number of questions, estimated cost, and anything that stops it.
+- Run page with progress per topic, totals, stop, and links to the review queue and the exam.
+- Knowledge migration V15. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment: `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
+
 ## Whole-book test (Biology 2e) and the fixes it led to
 
 - Tested a 1,475-page, 401 MB textbook through upload, reading, indexing, embeddings, search, writing and checking

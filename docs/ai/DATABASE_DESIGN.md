@@ -153,6 +153,14 @@ Phase 11 adds no table in assessment: Topic needs is worked out on request from 
 
 Index `job_status_finished_idx` serves the job health table.
 
+### V14 and V15 — built (whole-book test, book autopilot)
+
+| Table | Columns | Rules |
+|---|---|---|
+| `document_section` | adds `skip_reason` (FRONT_BACK_MATTER, CHAPTER_EXTRAS) | Set by reading on parts that aren't teaching text (left out, REJECTED); cleared when an admin changes the section |
+| `autopilot_run` | material, version, curriculum, catalogue ids (category, exam, subject), exam title, per topic, mix, public %, status, job, error | Mix adds up to 100; finished exactly when not RUNNING |
+| `autopilot_topic` | run, position, book section, knowledge node, catalogue module and topic, stage, writing request ids, counts, note | Deleted with its run; stage WAITING → WRITING → CHECKING → SENDING → DONE, or SKIPPED / FAILED |
+
 ## 2. Changes in existing databases
 
 ### Built (Phase 9)

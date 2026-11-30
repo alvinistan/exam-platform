@@ -29,6 +29,8 @@ tags:
     description: A second, independent model answers each AI-written draft blind; fixed rules give the result; admins settle disagreements (Phase 8)
   - name: Admin image labels
     description: Letters on the parts of a diagram, revisions and approval, and questions made from the labels without AI (Phase 12)
+  - name: Admin book autopilot
+    description: One run makes a draft exam from an approved book, with checked questions waiting for review.
   - name: Admin exam categories
     description: An exam category (from the catalogue) as a workspace; its own writing and checking models, notes for the AI, guidance for admins, and counts
   - name: Admin knowledge graph
@@ -739,6 +741,96 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/autopilot/preview:
+    post:
+      tags: [Admin book autopilot]
+      operationId: previewAutopilot
+      summary: What a book autopilot run would make and roughly cost
+      description: Plans the exam from the material's approved chapters and topics and estimates the writing cost. Changes nothing and calls no AI.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [materialId, settings]
+              properties:
+                materialId: { type: string, format: uuid }
+                settings: { $ref: '#/components/schemas/AutopilotSettings' }
+      responses:
+        '200': { description: The plan., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotPreview' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/autopilot:
+    get:
+      tags: [Admin book autopilot]
+      operationId: listAutopilotRuns
+      summary: Book autopilot runs, newest first (up to 50)
+      parameters:
+        - { name: materialId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Runs (without their topics)., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AutopilotDetail' } } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin book autopilot]
+      operationId: startAutopilot
+      summary: Make an exam from a book
+      description: >-
+        Creates, with the caller's own sign-in, a category (or uses the one given), a subject, a draft exam, a module per
+        approved chapter and a topic per approved chapter part in catalog-service, then starts a background run that
+        writes questions for every topic at the difficulty mix, checks each answer with the second model, and sends the
+        ready ones to the Free Public bank (publicPercent) and the Main bank as drafts. A person reviews every question
+        before students see it. 409 with blockers when it can't start (not approved or indexed, no writing or checking
+        model, sending not set up); nothing is created then.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [materialId, examTitle, settings]
+              properties:
+                materialId: { type: string, format: uuid }
+                categoryId: { type: [string, 'null'], format: uuid, description: An existing category; or give newCategoryName. }
+                newCategoryName: { type: [string, 'null'], maxLength: 80 }
+                examTitle: { type: string, minLength: 2, maxLength: 160 }
+                settings: { $ref: '#/components/schemas/AutopilotSettings' }
+      responses:
+        '202': { description: Started., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The exam catalogue didn't answer., content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+  /api/admin/ai/autopilot/{runId}:
+    get:
+      tags: [Admin book autopilot]
+      operationId: getAutopilotRun
+      summary: One run with each topic's progress
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/autopilot/{runId}/cancel:
+    post:
+      tags: [Admin book autopilot]
+      operationId: cancelAutopilotRun
+      summary: Stop a run
+      description: Questions already sent stay in the banks as drafts.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/admin/ai/overview:
     get:
       tags: [Admin AI settings]
@@ -1764,6 +1856,100 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    AutopilotSettings:
+      type: object
+      required: [perTopic, simple, medium, hard, publicPercent]
+      description: Simple + medium + hard must be 100.
+      properties:
+        perTopic: { type: integer, minimum: 1, maximum: 30 }
+        simple: { type: integer, minimum: 0, maximum: 100 }
+        medium: { type: integer, minimum: 0, maximum: 100 }
+        hard: { type: integer, minimum: 0, maximum: 100 }
+        publicPercent: { type: integer, minimum: 0, maximum: 100, description: Share of ready questions sent to the Free Public bank. }
+    AutopilotPreview:
+      type: object
+      required: [material, chapters, topics, skipped, questions, writingCostUsd, free, plan, blockers, notes]
+      properties:
+        material: { type: string }
+        chapters: { type: integer }
+        topics: { type: integer, description: Topics that can be written from. }
+        skipped: { type: integer, description: "Approved parts not on the knowledge map, so skipped." }
+        questions: { type: integer }
+        writingCostUsd: { type: number, description: "Estimated from the first topic; checking adds about as much again." }
+        free: { type: boolean }
+        plan:
+          type: array
+          items:
+            type: object
+            required: [sectionId, chapter, topic]
+            properties:
+              sectionId: { type: string, format: uuid }
+              chapter: { type: string }
+              topic: { type: string }
+              nodeId: { type: [string, 'null'], format: uuid }
+              note: { type: [string, 'null'] }
+        blockers: { type: array, items: { type: string } }
+        notes: { type: array, items: { type: string } }
+    AutopilotDetail:
+      type: object
+      required: [run, totals, topics]
+      properties:
+        run:
+          type: object
+          required: [id, materialId, versionId, curriculumId, categoryId, examId, examTitle, subjectId, perTopic, mixSimple, mixMedium, mixHard, publicPercent, status, createdBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            materialId: { type: string, format: uuid }
+            versionId: { type: string, format: uuid }
+            curriculumId: { type: string, format: uuid }
+            categoryId: { type: string, format: uuid }
+            examId: { type: string, format: uuid }
+            examTitle: { type: string }
+            subjectId: { type: string, format: uuid }
+            perTopic: { type: integer }
+            mixSimple: { type: integer }
+            mixMedium: { type: integer }
+            mixHard: { type: integer }
+            publicPercent: { type: integer }
+            status: { type: string, enum: [RUNNING, COMPLETED, FAILED, CANCELLED] }
+            jobId: { type: [string, 'null'], format: uuid }
+            error: { type: [string, 'null'] }
+            createdBy: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            finishedAt: { type: [string, 'null'], format: date-time }
+        totals:
+          type: object
+          properties:
+            topics: { type: integer }
+            done: { type: integer }
+            failed: { type: integer }
+            skipped: { type: integer }
+            written: { type: integer }
+            sentPublic: { type: integer }
+            sentMain: { type: integer }
+            notSent: { type: integer, description: "Written but not confirmed by the checker: an admin decides them." }
+        topics:
+          type: array
+          description: Empty in the list.
+          items:
+            type: object
+            required: [id, position, moduleTitle, topicTitle, stage, requestIds]
+            properties:
+              id: { type: string, format: uuid }
+              position: { type: integer }
+              sectionId: { type: string, format: uuid }
+              nodeId: { type: [string, 'null'], format: uuid }
+              moduleId: { type: string, format: uuid }
+              moduleTitle: { type: string }
+              topicId: { type: string, format: uuid }
+              topicTitle: { type: string }
+              stage: { type: string, enum: [WAITING, WRITING, CHECKING, SENDING, DONE, SKIPPED, FAILED] }
+              requestIds: { type: array, items: { type: string, format: uuid } }
+              written: { type: integer }
+              sentPublic: { type: integer }
+              sentMain: { type: integer }
+              notSent: { type: integer }
+              note: { type: [string, 'null'] }
     AiOverviewBudget:
       type: object
       required: [limitUsd, spentUsd]

@@ -323,4 +323,17 @@ deny knowledge "the same text twice"             "INSERT INTO embedding_cache (m
 deny knowledge "a key that is not a sha-256"     "INSERT INTO embedding_cache (model_id,text_sha256,embedding) VALUES ('$EM','\\x01',array_fill(0.1::real,ARRAY[768])::vector)"
 ok   knowledge "removing a model clears its cache" "DELETE FROM ai_model WHERE id='$EM'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM embedding_cache) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 
+echo "== knowledge: book autopilot"
+R="INSERT INTO autopilot_run (id,material_id,version_id,curriculum_id,category_id,exam_id,exam_title,subject_id,per_topic,mix_simple,mix_medium,mix_hard,public_percent,created_by) SELECT"
+V="FROM material_version v JOIN material m ON m.id = v.material_id WHERE m.id='$M1' LIMIT 1"
+AP=7e000000-0000-0000-0000-000000000001
+ok   knowledge "an autopilot run"               "${R} '$AP',m.id,v.id,m.curriculum_id,gen_random_uuid(),gen_random_uuid(),'Biology practice',gen_random_uuid(),5,40,40,20,20,gen_random_uuid() ${V}"
+deny knowledge "a mix that isn't 100%"          "${R} gen_random_uuid(),m.id,v.id,m.curriculum_id,gen_random_uuid(),gen_random_uuid(),'Biology practice',gen_random_uuid(),5,50,40,20,20,gen_random_uuid() ${V}"
+deny knowledge "more than 30 per topic"         "${R} gen_random_uuid(),m.id,v.id,m.curriculum_id,gen_random_uuid(),gen_random_uuid(),'Biology practice',gen_random_uuid(),31,40,40,20,20,gen_random_uuid() ${V}"
+deny knowledge "finished but still running"     "UPDATE autopilot_run SET finished_at = now() WHERE id='$AP'"
+ok   knowledge "a topic of the run"             "INSERT INTO autopilot_topic (id,run_id,position,section_id,module_id,module_title,topic_id,topic_title) VALUES (gen_random_uuid(),'$AP',0,gen_random_uuid(),gen_random_uuid(),'Cells',gen_random_uuid(),'Organelles')"
+deny knowledge "an unknown stage"               "INSERT INTO autopilot_topic (id,run_id,position,section_id,module_id,module_title,topic_id,topic_title,stage) VALUES (gen_random_uuid(),'$AP',1,gen_random_uuid(),gen_random_uuid(),'Cells',gen_random_uuid(),'Membranes','DREAMING')"
+ok   knowledge "a run ends with its time"       "UPDATE autopilot_run SET status='COMPLETED', finished_at=now() WHERE id='$AP'"
+ok   knowledge "removing a run removes its topics" "DELETE FROM autopilot_run WHERE id='$AP'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM autopilot_topic) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

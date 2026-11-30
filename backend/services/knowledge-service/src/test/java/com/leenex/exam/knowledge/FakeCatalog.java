@@ -15,9 +15,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A stand-in for identity-service's token endpoint ({@code /oauth2/token}) and catalog-service's AI drafts endpoint
- * ({@code /internal/ai-drafts}). By default drafts are accepted (one question per draft id); tests can replace the
- * answer and see every request.
+ * A stand-in for identity-service's token endpoint ({@code /oauth2/token}), catalog-service's AI drafts endpoint
+ * ({@code /internal/ai-drafts}) and the admin create endpoints the book autopilot uses ({@code /api/admin/catalog/…}:
+ * each answers 201 with a new id). By default drafts are accepted (one question per draft id); tests can replace the
+ * answers and see every request.
  */
 public final class FakeCatalog {
 
@@ -32,6 +33,7 @@ public final class FakeCatalog {
     private static final HttpServer SERVER = start();
     private static final List<Request> REQUESTS = Collections.synchronizedList(new ArrayList<>());
     private static volatile Function<Request, Reply> drafts;
+    private static volatile Function<Request, Reply> admin;
 
     private FakeCatalog() {
     }
@@ -43,6 +45,7 @@ public final class FakeCatalog {
     public static void reset() {
         REQUESTS.clear();
         drafts = null;
+        admin = null;
     }
 
     public static List<Request> requests() {
@@ -59,6 +62,15 @@ public final class FakeCatalog {
         drafts = reply;
     }
 
+    /** Replaces the answer to the admin create endpoints (return null to give the default). */
+    public static void answerAdmin(Function<Request, Reply> reply) {
+        admin = reply;
+    }
+
+    public static List<Request> admin(String what) {
+        return requests().stream().filter(r -> r.path().equals("/api/admin/catalog/" + what)).toList();
+    }
+
     private static HttpServer start() {
         try {
             HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -73,7 +85,7 @@ public final class FakeCatalog {
     private static void handle(HttpExchange ex) throws IOException {
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String path = ex.getRequestURI().getPath();
-        JsonNode json = path.equals("/internal/ai-drafts") ? JSON.readTree(body) : null;
+        JsonNode json = path.equals("/internal/ai-drafts") || path.startsWith("/api/admin/catalog/") ? JSON.readTree(body) : null;
         Request r = new Request(path, ex.getRequestHeaders().getFirst("Authorization"), body, json);
         REQUESTS.add(r);
         Reply reply;
@@ -84,6 +96,11 @@ public final class FakeCatalog {
             reply = d != null ? d.apply(r) : new Reply(201, JSON.writeValueAsString(Map.of(
                     "questionId", UUID.nameUUIDFromBytes(json.path("generatedQuestionId").asString().getBytes()).toString(),
                     "bank", json.path("bank").asString(), "status", "DRAFT", "created", true)));
+        } else if (path.startsWith("/api/admin/catalog/") && ex.getRequestMethod().equals("POST")) {
+            Function<Request, Reply> a = admin;
+            Reply custom = a == null ? null : a.apply(r);
+            reply = custom != null ? custom : new Reply(201, JSON.writeValueAsString(Map.of("id", UUID.randomUUID().toString(),
+                    "version", 0)));
         } else {
             reply = new Reply(404, "{}");
         }
