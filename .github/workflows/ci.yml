@@ -17,10 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-
-  # --------------------------------------------------
   # 1. Backend build and tests
-  # --------------------------------------------------
   backend:
     name: Backend build and tests
     runs-on: ubuntu-24.04
@@ -31,9 +28,9 @@ jobs:
         working-directory: backend
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
           java-version: '21'
@@ -60,15 +57,13 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: backend-test-reports
           path: backend/**/target/surefire-reports/
           retention-days: 7
 
-  # --------------------------------------------------
   # 2. Web lint, typecheck, tests and build
-  # --------------------------------------------------
   web:
     name: Web lint, typecheck, tests and build
     runs-on: ubuntu-24.04
@@ -79,9 +74,9 @@ jobs:
         working-directory: apps/web
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           cache: npm
@@ -93,9 +88,7 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # --------------------------------------------------
   # 3. OpenAPI contract validation
-  # --------------------------------------------------
   contracts:
     name: OpenAPI contract lint
     runs-on: ubuntu-24.04
@@ -106,17 +99,15 @@ jobs:
         working-directory: contracts/openapi
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
 
       - run: npx --yes @redocly/cli@2.62.1 lint
 
-  # --------------------------------------------------
   # 4. Database migration tests
-  # --------------------------------------------------
   database:
     name: Migrations and schema rules
     runs-on: ubuntu-24.04
@@ -142,25 +133,23 @@ jobs:
       PGPASSWORD: ci-only-password
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - run: sudo apt-get install -y --no-install-recommends postgresql-client
 
       - run: backend/db-tests/run.sh
 
-  # --------------------------------------------------
   # 5. Security scan
-  # --------------------------------------------------
   security-scan:
     name: Dependency and secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Critical vulnerability and secret scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: fs
           scan-ref: .
@@ -170,7 +159,7 @@ jobs:
           exit-code: '1'
 
       - name: High and critical vulnerability report
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: fs
           scan-ref: .
@@ -178,9 +167,7 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '0'
 
-  # --------------------------------------------------
   # 6. End-to-end tests
-  # --------------------------------------------------
   e2e:
     name: End-to-end, accessibility and load tests
     runs-on: ubuntu-24.04
@@ -190,9 +177,9 @@ jobs:
       COMPOSE: docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.e2e.yml --env-file .env
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26'
           cache: npm
@@ -233,7 +220,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Load test
+      - name: Load test (mock exams)
         if: ${{ !cancelled() }}
         run: |
           docker run --rm --network host \
@@ -253,7 +240,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: $COMPOSE logs --no-color --timestamps > compose-logs.txt
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
         with:
           name: e2e-report
@@ -268,9 +255,7 @@ jobs:
         if: always()
         run: $COMPOSE down -v
 
-  # --------------------------------------------------
   # 7. Build, scan and publish Docker images
-  # --------------------------------------------------
   images:
     name: Image ${{ matrix.image }}
     needs:
@@ -317,12 +302,12 @@ jobs:
             module: ''
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
       - name: Build Docker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -334,7 +319,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
       - name: Scan Docker image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: leenex/${{ matrix.image }}:ci
           severity: HIGH,CRITICAL
@@ -356,7 +341,6 @@ jobs:
               ;;
           esac
 
-      # Only the deploy branch publishes images.
       - name: Login to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
         env:
@@ -384,9 +368,11 @@ jobs:
           docker push "$LATEST"
           docker push "$COMMIT"
 
-  # --------------------------------------------------
-  # 8. Deploy to EC2 after all images are published
-  # --------------------------------------------------
+      - name: Logout from Docker Hub
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+        run: docker logout
+
+  # 8. Deploy to EC2 after all seven image jobs succeed
   deploy:
     name: Deploy to EC2
     needs: images
