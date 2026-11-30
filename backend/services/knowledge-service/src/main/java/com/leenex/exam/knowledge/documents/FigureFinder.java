@@ -46,6 +46,8 @@ public class FigureFinder {
     static final int MAX_SIDE = 1400;
     static final int MIN_WIDTH = 250;
     static final int MIN_HEIGHT = 150;
+    static final int MAX_SENTENCES = 3;
+    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?])\\s+(?=[A-Z(])");
     static final Pattern CAPTION = Pattern.compile("(?m)^\\s*(?:FIGURE|Figure|Fig\\.)\\s+(\\d{1,3}(?:\\.\\d{1,3}){0,2}[a-z]?)[.:]?\\s+(\\S.*)$");
 
     public record Caption(String label, String text) {
@@ -106,7 +108,7 @@ public class FigureFinder {
         return count(versionId);
     }
 
-    /** Captions on a page, in order: the label and the caption up to a blank line (at most 600 characters). */
+    /** Captions on a page, in order: the label and the caption, up to a blank line or the next caption (see trimmed). */
     public static List<Caption> captions(String pageText) {
         List<Caption> out = new ArrayList<>();
         String page = pageText == null ? "" : pageText;
@@ -120,15 +122,36 @@ public class FigureFinder {
             String label = page.substring(at[1], at[2]);
             int blank = page.indexOf("\n\n", at[3]);
             int end = Math.min(blank < 0 ? page.length() : blank, i + 1 < starts.size() ? starts.get(i + 1)[0] : page.length());
-            String text = page.substring(at[3], end).replaceAll("\\s+", " ").strip();
-            if (text.length() > 600) {
-                text = text.substring(0, 600).strip();
-            }
+            String text = trimmed(page.substring(at[3], end).replaceAll("\\s+", " ").strip());
             if (text.length() >= 10 && out.stream().noneMatch(c -> c.label().equals(label))) {
                 out.add(new Caption(label, text));
             }
         }
         return out;
+    }
+
+    /**
+     * The caption alone: up to a "(credit: …)" note, else at most {@link #MAX_SENTENCES} sentences and 600 characters,
+     * because page text often runs straight on from a caption into the body text.
+     */
+    static String trimmed(String text) {
+        int credit = text.toLowerCase(java.util.Locale.ROOT).indexOf("(credit");
+        if (credit > 0) {
+            text = text.substring(0, credit).strip();
+        }
+        Matcher end = SENTENCE_END.matcher(text);
+        int sentences = 0;
+        while (end.find()) {
+            if (++sentences == MAX_SENTENCES) {
+                text = text.substring(0, end.start()).strip();
+                break;
+            }
+        }
+        if (text.length() > 600) {
+            int cut = text.lastIndexOf(' ', 600);
+            text = text.substring(0, cut < 300 ? 600 : cut).strip();
+        }
+        return text;
     }
 
     private static BufferedImage largestImage(PDPage page) throws IOException {

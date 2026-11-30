@@ -13,7 +13,8 @@
 - **Picture questions from the book's own figures** (0–5 per topic, default 2): a figure with its caption becomes
   "Which description matches Figure 4.7?", with the picture shown, made without AI and checked by the second model.
   Reviewers see the picture in the writing request; the bank question keeps it and the tag "book figures".
-- Fix found by the tests: a caption no longer runs into the next caption on the same page.
+- Fixes found on the test book: a caption ends at the next caption, at its "(credit: …)" note or after three
+  sentences, instead of running on into the body text.
 - Knowledge migrations V15–V16, catalog migration V7. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment:
   `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
 

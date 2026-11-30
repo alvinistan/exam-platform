@@ -95,7 +95,7 @@ function check(prompt) {
   // a picture question from a book figure: the option the evidence gives as that figure's caption
   const figure = /^Look at Figure (\S+) from the book\./.exec(q)?.[1];
   if (figure) {
-    const at = text.indexOf(`Figure ${figure} `);
+    const at = text.toLowerCase().indexOf(`figure ${figure} `); // books write "Figure" or "FIGURE"
     const caption = at < 0 ? '' : text.slice(at, at + 400);
     const o = options.find((x) => caption.includes(x.text.replace(/…$/, '').trim()));
     if (o) {

@@ -290,7 +290,7 @@ class AutopilotTests extends KnowledgeTestSupport {
             Matcher label = Pattern.compile("Look at Figure (\\S+) from").matcher(text);
             label.find();
             String evidence = text.substring(text.indexOf("Evidence:")).replaceAll("\\s+", " ");
-            int at = evidence.indexOf("Figure " + label.group(1) + " ");
+            int at = evidence.toLowerCase(java.util.Locale.ROOT).indexOf("figure " + label.group(1) + " ");
             evidence = at < 0 ? "" : evidence.substring(at, Math.min(evidence.length(), at + 120));
             Matcher option = Pattern.compile("(?m)^([A-D])\\. (.+)$").matcher(text.substring(0, text.indexOf("Evidence:")));
             while (option.find()) {

@@ -22,6 +22,17 @@ class FigureCaptionsTests {
     }
 
     @Test
+    void aCaptionStopsAtItsCreditOrAfterThreeSentences() {
+        assertThat(FigureFinder.captions("""
+                FIGURE 1.4 The diversity of scientific fields includes astronomy and biology. (credit: "Image Editor"/Flickr) There
+                is no complete agreement when it comes to defining what the natural sciences include."""))
+                .singleElement().satisfies(c -> assertThat(c.text())
+                        .isEqualTo("The diversity of scientific fields includes astronomy and biology."));
+        assertThat(FigureFinder.captions("Figure 2.1 One cell. Two cells divide. Three cells grow. Body text goes on here."))
+                .singleElement().satisfies(c -> assertThat(c.text()).isEqualTo("One cell. Two cells divide. Three cells grow."));
+    }
+
+    @Test
     void mentionsInsideASentenceAreNotCaptions() {
         assertThat(FigureFinder.captions("As Figure 4.7 shows, cells divide.\nSee figure 2.1 for more.")).isEmpty();
     }
