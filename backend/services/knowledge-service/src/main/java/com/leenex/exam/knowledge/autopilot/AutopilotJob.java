@@ -12,6 +12,7 @@ import com.leenex.exam.knowledge.jobs.JobHandler;
 import com.leenex.exam.knowledge.jobs.PermanentJobFailure;
 import com.leenex.exam.knowledge.validation.CheckService;
 import com.leenex.exam.platform.web.ApiException;
+import com.leenex.exam.platform.web.ProblemCode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -254,7 +255,16 @@ public class AutopilotJob implements JobHandler {
             if (ids.isEmpty()) {
                 continue;
             }
-            SendService.Result r = send.send(requestId, ids, t.topicId(), bank, by);
+            SendService.Result r;
+            try {
+                r = send.send(requestId, ids, t.topicId(), bank, by);
+            } catch (ApiException e) {
+                if (e.code() == ProblemCode.SERVICE_UNAVAILABLE) {
+                    throw new CatalogClient.Unavailable(e.getMessage()); // try the step again later
+                }
+                problems.add(e.getMessage()); // this request's questions stay; the topic's others still go
+                continue;
+            }
             sent += r.sent();
             if (r.stoppedBecause() != null) {
                 problems.add(r.stoppedBecause());

@@ -14,7 +14,8 @@
   "Which description matches Figure 4.7?", with the picture shown, made without AI and checked by the second model.
   Reviewers see the picture in the writing request; the bank question keeps it and the tag "book figures".
 - Fixes found on the test book: a caption ends at the next caption, at its "(credit: …)" note or after three
-  sentences, instead of running on into the body text.
+  sentences, instead of running on into the body text; a photo too big for the question bank's 2 MB limit is kept
+  as a JPEG (29 of the test book's 784 figures); a question the bank refuses no longer fails its whole topic.
 - Knowledge migrations V15–V16, catalog migration V7. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment:
   `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
 

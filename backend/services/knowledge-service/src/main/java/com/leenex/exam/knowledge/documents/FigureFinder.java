@@ -20,7 +20,11 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -36,14 +40,16 @@ import org.springframework.stereotype.Component;
 /**
  * Finds a PDF book's figures: on each page with exactly one caption ("Figure 4.7 …" or "FIGURE 4.7 …" at the start of
  * a line), the largest picture on that page is the figure. Pages with several captions are left out, because which
- * picture belongs to which caption can't be told reliably. Pictures are stored as PNG, at most {@link #MAX_SIDE} pixels
- * on their longest side. No AI is used. Runs once per file version.
+ * picture belongs to which caption can't be told reliably. Pictures are stored as PNG (JPEG for a photo too big as PNG),
+ * at most {@link #MAX_SIDE} pixels on their longest side and under 2 MB. No AI is used. Runs once per file version.
  */
 @Component
 public class FigureFinder {
 
     private static final Logger log = LoggerFactory.getLogger(FigureFinder.class);
     static final int MAX_SIDE = 1400;
+    /** Below the question bank's 2 MB picture limit. */
+    static final int MAX_BYTES = 1_900_000;
     static final int MIN_WIDTH = 250;
     static final int MIN_HEIGHT = 150;
     static final int MAX_SENTENCES = 3;
@@ -171,21 +177,25 @@ public class FigureFinder {
     }
 
     private boolean save(UUID versionId, int pageNo, Caption caption, BufferedImage source) throws IOException {
-        BufferedImage image = scaled(source);
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", png)) {
+        BufferedImage image = scaled(source, MAX_SIDE);
+        Encoded file = encode(image);
+        while (file.bytes().length > MAX_BYTES && Math.max(image.getWidth(), image.getHeight()) > 400) {
+            image = scaled(image, (int) (Math.max(image.getWidth(), image.getHeight()) * 0.75));
+            file = encode(image);
+        }
+        if (file.bytes().length > MAX_BYTES) {
             return false;
         }
-        String key = HexFormat.of().formatHex(randomBytes()) + ".png";
-        try (DocumentStorage.Staged staged = storage.stage(new ByteArrayInputStream(png.toByteArray()), Long.MAX_VALUE)) {
+        String key = HexFormat.of().formatHex(randomBytes()) + file.extension();
+        try (DocumentStorage.Staged staged = storage.stage(new ByteArrayInputStream(file.bytes()), Long.MAX_VALUE)) {
             storage.keep(staged, key);
         }
         int rows = jdbc.sql("""
                         INSERT INTO document_figure (id, version_id, page_no, label, caption, storage_key, content_type, width, height)
-                        VALUES (:id, :v, :page, :label, :caption, :key, 'image/png', :w, :h)
+                        VALUES (:id, :v, :page, :label, :caption, :key, :type, :w, :h)
                         ON CONFLICT (version_id, label) DO NOTHING""")
                 .param("id", UUID.randomUUID()).param("v", versionId).param("page", pageNo).param("label", caption.label())
-                .param("caption", caption.text()).param("key", key).param("w", image.getWidth()).param("h", image.getHeight())
+                .param("caption", caption.text()).param("key", key).param("type", file.contentType()).param("w", image.getWidth()).param("h", image.getHeight())
                 .update();
         if (rows == 0) {
             storage.remove(key);
@@ -193,10 +203,36 @@ public class FigureFinder {
         return rows == 1;
     }
 
-    private static BufferedImage scaled(BufferedImage source) {
+    record Encoded(byte[] bytes, String contentType, String extension) {
+    }
+
+    /** PNG for drawings; a photo too big as PNG becomes a JPEG (quality 0.85). */
+    static Encoded encode(BufferedImage image) throws IOException {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", png)) {
+            throw new IOException("PNG writer missing");
+        }
+        if (png.size() <= MAX_BYTES) {
+            return new Encoded(png.toByteArray(), "image/png", ".png");
+        }
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream jpg = new ByteArrayOutputStream();
+        try (ImageOutputStream out = ImageIO.createImageOutputStream(jpg)) {
+            ImageWriteParam p = writer.getDefaultWriteParam();
+            p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            p.setCompressionQuality(0.85f);
+            writer.setOutput(out);
+            writer.write(null, new IIOImage(image, null, null), p);
+        } finally {
+            writer.dispose();
+        }
+        return new Encoded(jpg.toByteArray(), "image/jpeg", ".jpg");
+    }
+
+    private static BufferedImage scaled(BufferedImage source, int maxSide) {
         int w = source.getWidth();
         int h = source.getHeight();
-        double factor = Math.min(1.0, (double) MAX_SIDE / Math.max(w, h));
+        double factor = Math.min(1.0, (double) maxSide / Math.max(w, h));
         int nw = Math.max(1, (int) Math.round(w * factor));
         int nh = Math.max(1, (int) Math.round(h * factor));
         BufferedImage out = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);

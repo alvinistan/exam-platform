@@ -33,6 +33,25 @@ class FigureCaptionsTests {
     }
 
     @Test
+    void aPhotoTooBigAsPngIsKeptAsAJpegUnderTwoMegabytes() throws Exception {
+        java.awt.image.BufferedImage noisy = new java.awt.image.BufferedImage(1400, 1000,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.util.Random random = new java.util.Random(7);
+        for (int x = 0; x < 1400; x++) {
+            for (int y = 0; y < 1000; y++) {
+                noisy.setRGB(x, y, random.nextInt(0xFFFFFF));
+            }
+        }
+        FigureFinder.Encoded file = FigureFinder.encode(noisy);
+        assertThat(file.contentType()).isEqualTo("image/jpeg");
+        assertThat(file.bytes().length).isLessThan(FigureFinder.MAX_BYTES);
+
+        java.awt.image.BufferedImage drawing = new java.awt.image.BufferedImage(1400, 1000,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        assertThat(FigureFinder.encode(drawing).contentType()).as("a plain drawing stays PNG").isEqualTo("image/png");
+    }
+
+    @Test
     void mentionsInsideASentenceAreNotCaptions() {
         assertThat(FigureFinder.captions("As Figure 4.7 shows, cells divide.\nSee figure 2.1 for more.")).isEmpty();
     }
