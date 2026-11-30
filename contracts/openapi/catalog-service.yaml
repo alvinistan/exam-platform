@@ -344,19 +344,6 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { description: A published exam would stop being publishable (PUBLISH_BLOCKED)., content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
-  /api/admin/catalog/sample-exams/ol-science:
-    post:
-      tags: [Admin exams]
-      operationId: createSampleExam
-      summary: Create the O/L Science sample exam
-      description: >-
-        Creates a complete, clearly labelled draft exam ("O/L Science Revision (sample)"): category, subject, 3 modules,
-        6 topics, 24 ready questions, and Practice and Mock exam turned on. Each call creates a new copy with its own
-        address (ol-science-sample, ol-science-sample-2, …).
-      responses:
-        '201': { description: Created as DRAFT., content: { application/json: { schema: { $ref: '#/components/schemas/AdminExamDetail' } } } }
-        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
-        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/catalog/exams/{examId}/modes:
     get:
       tags: [Admin exams]

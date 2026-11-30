@@ -227,9 +227,6 @@ export const linkSubject = (examId: string, input: { subjectId: string } | { tit
 export const unlinkSubject = (examId: string, subjectId: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${examId}/subjects/${subjectId}`, { method: 'DELETE' });
 
-export const createSampleExam = () =>
-  apiFetch<AdminExamDetail>('/admin/catalog/sample-exams/ol-science', { method: 'POST' });
-
 export const configureMode = (examId: string, mode: Mode, input: ModeInput) =>
   apiFetch<ModeSettings>(`/admin/catalog/exams/${examId}/modes/${mode}`, { method: 'PUT', json: input });
 

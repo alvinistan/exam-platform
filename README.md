@@ -119,8 +119,7 @@ in five guided steps (`/admin/exams/<id>/<step>`):
    time limit).
 5. **Review & publish**: a checklist where every problem links to the step that fixes it; publish when it is ready.
 
-**Create sample exam (O/L Science)** on the Exams page builds a complete draft exam with 24 ready questions, to see a
-finished setup or try it as a student. Renaming an exam's address keeps the old one redirecting. Archived exams leave
+Renaming an exam's address keeps the old one redirecting. Archived exams leave
 the catalogue and their page says "unavailable"; **Restore to draft** brings them (and their address) back.
 
 Questions are written in **Administration → Questions** (Phase 7). For a quick local demo you can still add clearly

@@ -1,5 +1,12 @@
 # Changelog
 
+## Clean-up
+
+- **The "Create sample exam (O/L Science)" button is gone**, with its endpoint
+  (`POST /api/admin/catalog/sample-exams/ol-science`). Exams come from your own content or the book autopilot. Sample
+  exams made earlier are ordinary exams: archive them, or delete their category (below).
+- The browser tests now build their own test exam ("Science Revision (e2e)") from `e2e/fixtures/science-questions.csv`.
+
 ## Book autopilot
 
 - **Make an exam from a book with one start** (Material library → a book → Make an exam from this book):

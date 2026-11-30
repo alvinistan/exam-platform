@@ -10,7 +10,9 @@ import com.leenex.exam.platform.security.TestTokens;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.leenex.exam.catalog.testdata.SampleExam;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /** Phase 9: question delivery to assessment-service, topics straight under a subject, and exam events. */
@@ -19,8 +21,11 @@ class DeliveryTests extends CatalogTestSupport {
     static final String ASSESSMENT = TestTokens.builder().subject("assessment-service").roles(PlatformJwt.ROLE_SERVICE)
             .scope("catalog.internal").build();
 
+    @Autowired
+    SampleExam sample;
+
     UUID sampleExam() throws Exception {
-        return UUID.fromString(read(expect(adminPost("/api/admin/catalog/sample-exams/ol-science", null), 201), "$.id"));
+        return sample.create(ADMIN_ID).id();
     }
 
     @Test

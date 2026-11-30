@@ -163,7 +163,7 @@ public class ImportService {
     }
 
     /**
-     * Creates Draft questions straight from rows the platform ships with (the sample exam). Every row must be valid;
+     * Creates Draft questions straight from rows that are known to be valid (test data). Every row must be valid;
      * a bad row is a packaging bug, not something an administrator can fix.
      */
     @Transactional

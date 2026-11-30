@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 /** The bootstrap admin (ADMIN_BOOTSTRAP_EMAIL in docker-compose.e2e.yml). */
 export const ADMIN_EMAIL = 'admin@e2e.test';
-export const SAMPLE_TITLE = 'O/L Science Revision (sample)';
+/** The exam 00-admin-publishes-exam.spec.ts builds and publishes; the other journeys use it. */
+export const SAMPLE_TITLE = 'Science Revision (e2e)';
 
 /** A new student for each test, so free attempts and history never leak between tests. */
 export function newStudentEmail(label: string): string {
@@ -97,7 +98,7 @@ export interface PublicExam {
   title: string;
 }
 
-/** The sample exam published by 00-admin-publishes-exam.spec.ts, from the public catalogue. */
+/** The test exam published by 00-admin-publishes-exam.spec.ts, from the public catalogue. */
 export async function sampleExam(page: Page): Promise<PublicExam> {
   const r = await page.request.get('/api/exams?size=100');
   expect(r.status()).toBe(200);
