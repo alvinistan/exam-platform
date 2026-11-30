@@ -58,6 +58,7 @@ export function AutopilotRunPage() {
           <p className="mt-1 text-[13.5px] text-muted">
             Book autopilot · {run.perTopic} questions per topic ({run.mixSimple}% Simple, {run.mixMedium}% Medium, {run.mixHard}%
             Hard) · {run.publicPercent}% to the Free Public bank
+            {run.figuresPerTopic > 0 && ` · up to ${run.figuresPerTopic} picture questions per topic from the book’s figures`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -1665,16 +1665,18 @@ components:
         answerNote: { type: [string, 'null'], maxLength: 1000 }
         image:
           description: >-
-            A labelled picture to show with the question (Phase 12), letters only. PNG or JPEG, base64, at most 2 MB
-            decoded; cleaned and stored like an upload. Only with answerSource ADMIN (the answer is the label).
+            A picture to show with the question. PNG or JPEG, base64, at most 2 MB decoded; cleaned and stored like an
+            upload. Either a labelled picture (Phase 12: annotationId and revision, letters only, answerSource ADMIN) or a
+            book figure (figureId; the answer comes from its caption and must have been confirmed by the checker).
           oneOf:
             - type: object
-              required: [base64, alt, annotationId, revision]
+              required: [base64, alt]
               properties:
                 base64: { type: string, maxLength: 2900000 }
                 alt: { type: string, maxLength: 300 }
-                annotationId: { type: string, format: uuid }
-                revision: { type: integer, minimum: 1 }
+                annotationId: { type: [string, 'null'], format: uuid }
+                revision: { type: [integer, 'null'], minimum: 1 }
+                figureId: { type: [string, 'null'], format: uuid, description: The knowledge-service book figure. }
             - { type: 'null' }
     AiDraftReceived:
       type: object
@@ -1714,14 +1716,15 @@ components:
         reviewNote: { type: [string, 'null'] }
         needsChanges: { type: boolean, description: "Sent back; cleared when an administrator saves an edit." }
         image:
-          description: The stored picture and label revision a question was made from (Phase 12).
+          description: The stored picture and the label revision or book figure a question was made from.
           oneOf:
             - type: object
-              required: [mediaKey, annotationId, revision]
+              required: [mediaKey]
               properties:
                 mediaKey: { type: string }
-                annotationId: { type: string, format: uuid }
-                revision: { type: integer }
+                annotationId: { type: [string, 'null'], format: uuid }
+                revision: { type: [integer, 'null'] }
+                figureId: { type: [string, 'null'], format: uuid }
             - { type: 'null' }
     AiReviewItem:
       type: object

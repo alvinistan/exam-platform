@@ -96,7 +96,7 @@ export function WritingPage() {
                       {r.topic}
                     </Link>
                     <span className="block text-[13px] text-muted">
-                      {r.mode === 'VARIATION' ? 'Variations of a question' : 'New questions'} · {r.difficulty.toLowerCase()}
+                      {r.mode === 'VARIATION' ? 'Variations of a question' : r.mode === 'FIGURES' ? 'Picture questions from figures' : 'New questions'} · {r.difficulty.toLowerCase()}
                     </span>
                   </td>
                   <td className="px-5 py-3">

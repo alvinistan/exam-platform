@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
+import { fetchAdminBlob } from '../library/api';
 import type { BadgeTone } from '@/components/ui';
 
 /** contracts/openapi/knowledge-service.yaml → AI question writing (Phase 7) and answer checks (Phase 8). */
-export type Mode = 'NEW' | 'VARIATION';
+/** FIGURES: picture questions made from a book's own figures and captions, without AI (book autopilot). */
+export type Mode = 'NEW' | 'VARIATION' | 'FIGURES';
 export type RequestStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 export type Difficulty = 'SIMPLE' | 'MEDIUM' | 'HARD' | 'MIXED';
 
@@ -130,6 +132,8 @@ export interface WrittenQuestion {
   /** MAIN, or TRIAL (the Free Public bank). */
   sentBank: 'MAIN' | 'TRIAL' | null;
   sentAt: string | null;
+  /** The book figure shown with this question (a picture question), or null. */
+  figureId: string | null;
 }
 
 export interface Detail {
@@ -287,3 +291,5 @@ const usd = new Intl.NumberFormat('en-US', {
 export const money = (n: number) => usd.format(n);
 export const pages = (e: { pageFrom: number; pageTo: number }) =>
   e.pageFrom === e.pageTo ? `p. ${e.pageFrom}` : `pp. ${e.pageFrom}–${e.pageTo}`;
+
+export const fetchFigure = (figureId: string) => fetchAdminBlob(`/api/admin/ai/figures/${figureId}/image`);

@@ -27,10 +27,10 @@ public class AdminAutopilotController {
 
     public record SettingsInput(@NotNull @Min(1) @Max(30) Integer perTopic, @NotNull @Min(0) @Max(100) Integer simple,
             @NotNull @Min(0) @Max(100) Integer medium, @NotNull @Min(0) @Max(100) Integer hard,
-            @NotNull @Min(0) @Max(100) Integer publicPercent) {
+            @NotNull @Min(0) @Max(100) Integer publicPercent, @Min(0) @Max(5) Integer figures) {
 
         AutopilotService.Settings settings() {
-            return new AutopilotService.Settings(perTopic, simple, medium, hard, publicPercent);
+            return new AutopilotService.Settings(perTopic, simple, medium, hard, publicPercent, figures == null ? 0 : figures);
         }
     }
 

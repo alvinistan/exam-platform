@@ -17,8 +17,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Repository
 public class GenerationStore {
 
+    /** FIGURES: picture questions made from a book's own figures and captions, without AI (book autopilot). */
     public enum Mode {
-        NEW, VARIATION
+        NEW, VARIATION, FIGURES
     }
 
     public enum Status {
@@ -62,7 +63,7 @@ public class GenerationStore {
             String explanation, List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings,
             String status, UUID reviewedBy, Instant reviewedAt, String reviewNote, Instant createdAt, int version,
             String answerSource, UUID answerDecidedBy, Instant answerDecidedAt, String answerNote, Check check,
-            UUID sentQuestionId, String sentBank, Instant sentAt) {
+            UUID sentQuestionId, String sentBank, Instant sentAt, UUID figureId) {
 
         /**
          * Why this draft can't be sent to the question bank yet, or null when it can (AI extension Phase 9): it must be
@@ -98,7 +99,13 @@ public class GenerationStore {
     }
 
     public record NewQuestion(String question, List<String> options, String correct, String explanation,
-            List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings, String hash) {
+            List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings, String hash,
+            UUID figureId) {
+
+        public NewQuestion(String question, List<String> options, String correct, String explanation,
+                List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings, String hash) {
+            this(question, options, correct, explanation, keyPoints, difficulty, evidence, warnings, hash, null);
+        }
     }
 
     private final JdbcClient jdbc;
@@ -242,16 +249,18 @@ public class GenerationStore {
     public boolean add(UUID requestId, UUID curriculumId, NewQuestion q) {
         return jdbc.sql("""
                         INSERT INTO generated_question (id, request_id, curriculum_id, position, question, options, correct,
-                                                        explanation, key_points, difficulty, evidence, warnings, content_hash)
+                                                        explanation, key_points, difficulty, evidence, warnings, content_hash,
+                                                        figure_id)
                         VALUES (:id, :r, :c, (SELECT coalesce(max(position) + 1, 0) FROM generated_question WHERE request_id = :r),
                                 :q, CAST(:options AS jsonb), :correct, :explanation, CAST(:kp AS jsonb), :difficulty,
-                                CAST(:evidence AS jsonb), CAST(:warnings AS jsonb), :hash)
+                                CAST(:evidence AS jsonb), CAST(:warnings AS jsonb), :hash, :figure)
                         ON CONFLICT (curriculum_id, content_hash) DO NOTHING""")
                 .param("id", UUID.randomUUID()).param("r", requestId).param("c", curriculumId).param("q", q.question())
                 .param("options", json.writeValueAsString(q.options())).param("correct", q.correct())
                 .param("explanation", q.explanation()).param("kp", json.writeValueAsString(q.keyPoints()))
                 .param("difficulty", q.difficulty()).param("evidence", json.writeValueAsString(q.evidence()))
-                .param("warnings", json.writeValueAsString(q.warnings())).param("hash", q.hash()).update() == 1;
+                .param("warnings", json.writeValueAsString(q.warnings())).param("hash", q.hash())
+                .param("figure", q.figureId()).update() == 1;
     }
 
     /** Question starts already written for this topic, so the model is told not to repeat them. */
@@ -298,7 +307,8 @@ public class GenerationStore {
                 rs.getObject("reviewed_by", UUID.class), time(rs, "reviewed_at"), rs.getString("review_note"),
                 time(rs, "created_at"), rs.getInt("version"), rs.getString("answer_source"),
                 rs.getObject("answer_decided_by", UUID.class), time(rs, "answer_decided_at"), rs.getString("answer_note"),
-                check, rs.getObject("sent_question_id", UUID.class), rs.getString("sent_bank"), time(rs, "sent_at"));
+                check, rs.getObject("sent_question_id", UUID.class), rs.getString("sent_bank"), time(rs, "sent_at"),
+                rs.getObject("figure_id", UUID.class));
     }
 
     public List<Question> questions(UUID requestId) {

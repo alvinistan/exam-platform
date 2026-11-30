@@ -25,6 +25,7 @@ public class AiDraftService {
     public static final String TAG = "ai written";
     /** Questions made from an administrator's labels on a diagram (Phase 12). */
     public static final String IMAGE_TAG = "image labels";
+    public static final String FIGURE_TAG = "book figures";
 
     public record Draft(UUID generatedQuestionId, UUID requestId, UUID categoryId, Bank bank, UUID topicId, UUID sentBy,
                         String question, List<String> options, String correct, String explanation, List<String> keyPoints,
@@ -36,7 +37,8 @@ public class AiDraftService {
     }
 
     /** The labelled picture (letters only) to show with the question, as PNG or JPEG bytes (Phase 12). */
-    public record Image(byte[] bytes, String alt, UUID annotationId, int revision) {
+    /** From labels: {@code annotationId} and {@code revision}. From a book's figure: {@code figureId}. */
+    public record Image(byte[] bytes, String alt, UUID annotationId, Integer revision, UUID figureId) {
     }
 
     public record Received(UUID questionId, Bank bank, String status, boolean created) {
@@ -85,22 +87,31 @@ public class AiDraftService {
         List<String> keyPoints = d.keyPoints() == null ? List.of()
                 : d.keyPoints().stream().map(String::strip).filter(k -> !k.isEmpty())
                         .map(k -> k.length() > 300 ? k.substring(0, 300) : k).limit(10).toList();
-        if (d.image() != null && !"ADMIN".equals(d.answerSource())) {
-            throw Requests.invalid("image", "questions with a labelled picture take their answer from the labels (ADMIN)");
+        if (d.image() != null) {
+            Image im = d.image();
+            boolean labels = im.annotationId() != null && im.revision() != null && im.revision() >= 1 && im.figureId() == null;
+            boolean figure = im.figureId() != null && im.annotationId() == null && im.revision() == null;
+            if (!labels && !figure) {
+                throw Requests.invalid("image", "give either the labels (annotationId and revision) or the book figure (figureId)");
+            }
+            if (labels && !"ADMIN".equals(d.answerSource())) {
+                throw Requests.invalid("image", "questions with a labelled picture take their answer from the labels (ADMIN)");
+            }
         }
         // The same cleaning and limits as an administrator's upload; the picture shows letters only.
         String mediaKey = d.image() == null ? null : media.upload(d.sentBy(), d.image().bytes()).key();
         QuestionService.QuestionDetail q = questions.create(d.sentBy(), d.bank(), new QuestionService.Input(d.topicId(),
                 "SINGLE", richText.fromPlainText(d.question()), mediaKey, mediaKey == null ? null : d.image().alt(), options,
                 richText.fromPlainText(d.explanation()), List.of(), keyPoints, d.difficulty(), seconds, BigDecimal.ONE,
-                List.of(d.image() == null ? TAG : IMAGE_TAG)));
+                List.of(d.image() == null ? TAG : d.image().figureId() != null ? FIGURE_TAG : IMAGE_TAG)));
         provenance.insert(new AiProvenanceStore.Provenance(d.generatedQuestionId(), d.bank(), q.id(), d.requestId(),
                 d.categoryId(), d.topicName(), d.curriculum(), d.evidence(), d.writerModel(), d.writerPrompt(),
                 d.checkerModel(), d.checkerPrompt(), d.checkStatus(),
                 d.checkReasons() == null ? List.of() : d.checkReasons(), d.checkerAnswer(), d.checkerQuote(),
                 d.quoteFound(), d.answerSource(), d.answerNote(), d.sentBy(), null, null, null, null, false,
                 mediaKey == null ? null
-                        : new AiProvenanceStore.Image(mediaKey, d.image().annotationId(), d.image().revision())));
+                        : new AiProvenanceStore.Image(mediaKey, d.image().annotationId(), d.image().revision(),
+                                d.image().figureId())));
         audit.record(d.sentBy(), "AI_DRAFT_RECEIVED", "QUESTION", q.id(),
                 Map.of("bank", d.bank().name(), "generatedQuestionId", d.generatedQuestionId().toString()));
         return new Received(q.id(), d.bank(), q.status(), true);

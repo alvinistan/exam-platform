@@ -1,6 +1,7 @@
 package com.leenex.exam.knowledge.autopilot;
 
 import com.leenex.exam.knowledge.bank.CatalogClient;
+import com.leenex.exam.knowledge.documents.FigureFinder;
 import com.leenex.exam.knowledge.bank.SendService;
 import com.leenex.exam.knowledge.generation.GenerationService;
 import com.leenex.exam.knowledge.generation.GenerationStore;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,18 +39,24 @@ public class AutopilotJob implements JobHandler {
     static final Duration TICK = Duration.ofSeconds(5);
 
     private final AutopilotStore store;
+    private final FigureQuestions figureQuestions;
+    private final FigureFinder figures;
     private final GenerationService generation;
     private final CheckService checks;
     private final SendService send;
     private final JsonMapper json;
+    private final JdbcClient jdbc;
 
-    public AutopilotJob(AutopilotStore store, GenerationService generation, CheckService checks, SendService send,
-            JsonMapper json) {
+    public AutopilotJob(AutopilotStore store, FigureQuestions figureQuestions, FigureFinder figures,
+            GenerationService generation, CheckService checks, SendService send, JsonMapper json, JdbcClient jdbc) {
         this.store = store;
+        this.figureQuestions = figureQuestions;
+        this.figures = figures;
         this.generation = generation;
         this.checks = checks;
         this.send = send;
         this.json = json;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -57,11 +65,15 @@ public class AutopilotJob implements JobHandler {
     }
 
     @Override
-    public String run(JobContext context) {
+    public String run(JobContext context) throws java.io.IOException {
         UUID runId = UUID.fromString(json.readTree(context.payload()).path("runId").asString());
         AutopilotStore.Run run = store.run(runId).orElseThrow(() -> new PermanentJobFailure("The run no longer exists."));
         if (run.status() != AutopilotStore.Status.RUNNING) {
             return null;
+        }
+        if (run.figuresPerTopic() > 0 && !figuresFound(run.versionId())) {
+            figures.find(run.versionId(), context::cancelRequested); // once per book; a few minutes for a big one
+            throw new ContinueLater(Duration.ZERO);
         }
         List<AutopilotStore.Topic> topics = store.topics(runId);
         for (AutopilotStore.Topic t : topics) {
@@ -110,9 +122,13 @@ public class AutopilotJob implements JobHandler {
                 status == Job.Status.CANCELLED ? "Cancelled. Questions already sent stay in the banks." : error);
     }
 
+    /**
+     * Starts the topic's writing. Each started request is recorded at once, so a crash part way (and the job's retry)
+     * never starts the same writing twice; a topic already WRITING isn't started again.
+     */
     private void startWriting(AutopilotStore.Run run, AutopilotStore.Topic t) {
         AutopilotService.Settings s = new AutopilotService.Settings(run.perTopic(), run.mixSimple(), run.mixMedium(),
-                run.mixHard(), run.publicPercent());
+                run.mixHard(), run.publicPercent(), run.figuresPerTopic());
         List<UUID> requests = new ArrayList<>();
         try {
             for (Map.Entry<String, Integer> e : s.split().entrySet()) {
@@ -121,6 +137,7 @@ public class AutopilotJob implements JobHandler {
                         new GenerationStore.Target(run.examId(), run.examTitle(), t.topicId(), t.topicTitle(), "OTHER")),
                         run.createdBy());
                 requests.add(d.request().id());
+                store.writing(t.id(), requests);
             }
         } catch (ApiException e) {
             if (requests.isEmpty()) {
@@ -128,6 +145,21 @@ public class AutopilotJob implements JobHandler {
                 return;
             }
             log.info("Autopilot topic {}: only some difficulties started: {}", t.id(), e.getMessage());
+        }
+        if (run.figuresPerTopic() > 0) {
+            try {
+                UUID figures = figureQuestions.make(run, t, run.figuresPerTopic(), run.createdBy());
+                if (figures != null) {
+                    requests.add(figures);
+                }
+            } catch (RuntimeException e) {
+                // pictures are extra: the topic goes on without them
+                log.warn("Autopilot topic {}: picture questions skipped: {}", t.id(), e.toString());
+            }
+        }
+        if (requests.isEmpty()) {
+            store.stage(t.id(), AutopilotStore.Stage.FAILED, null, "Nothing could be started for this topic.");
+            return;
         }
         store.writing(t.id(), requests);
     }
@@ -229,6 +261,11 @@ public class AutopilotJob implements JobHandler {
             }
         }
         return sent;
+    }
+
+    private boolean figuresFound(UUID versionId) {
+        return Boolean.TRUE.equals(jdbc.sql("SELECT figures_found_at IS NOT NULL FROM material_version WHERE id = :v")
+                .param("v", versionId).query(Boolean.class).single());
     }
 
     private List<GenerationService.Detail> details(AutopilotStore.Topic t) {

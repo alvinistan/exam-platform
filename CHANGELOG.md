@@ -10,7 +10,12 @@
   - every question still waits for review, and the exam stays a draft until you publish it
 - Preview first: topics, number of questions, estimated cost, and anything that stops it.
 - Run page with progress per topic, totals, stop, and links to the review queue and the exam.
-- Knowledge migration V15. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment: `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
+- **Picture questions from the book's own figures** (0–5 per topic, default 2): a figure with its caption becomes
+  "Which description matches Figure 4.7?", with the picture shown, made without AI and checked by the second model.
+  Reviewers see the picture in the writing request; the bank question keeps it and the tag "book figures".
+- Fix found by the tests: a caption no longer runs into the next caption on the same page.
+- Knowledge migrations V15–V16, catalog migration V7. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment:
+  `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
 
 ## Whole-book test (Biology 2e) and the fixes it led to
 

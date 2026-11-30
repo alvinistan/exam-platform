@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Send, Trash2 } from 'lucide-react';
@@ -14,6 +14,7 @@ import {
   Skeleton,
   TextField,
 } from '@/components/ui';
+import { useBlobUrl } from '@/lib/useBlobUrl';
 import { ApiError } from '@/lib/api/problem';
 import { useLibrary } from '@/features/admin/catalog/api';
 import { fetchVersionFile } from '@/features/admin/library/api';
@@ -38,31 +39,6 @@ const clamp = (n: number) => Math.min(1, Math.max(0, Math.round(n * 1000) / 1000
 const message = (e: unknown) =>
   e instanceof ApiError ? (e.problem?.errors?.[0]?.message ?? e.problem?.detail ?? e.message) : 'That didn’t work. Try again.';
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-/** A picture fetched with the access token, shown from a temporary object URL. */
-function useBlobUrl(load: (() => Promise<Blob>) | null, key: string) {
-  const [url, setUrl] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!load) return;
-    let alive = true;
-    let made: string | undefined;
-    load()
-      .then((b) => {
-        made = URL.createObjectURL(b);
-        if (alive) setUrl(made);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
-    return () => {
-      alive = false;
-      if (made) URL.revokeObjectURL(made);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the key changes
-  }, [key]);
-  return { url, failed };
-}
 
 /**
  * Labelling a diagram (AI extension Phase 12): letters on its parts, a name for each, saved as revisions. An approved

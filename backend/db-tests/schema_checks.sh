@@ -52,6 +52,9 @@ ok   catalog "sent back with a note"            "UPDATE catalog.ai_provenance SE
 deny catalog "a labelled picture on an AI answer" "UPDATE catalog.ai_provenance SET image_media_key='a.png', image_annotation_id=gen_random_uuid(), image_revision=1 WHERE question_id='$Q1'"
 deny catalog "half a picture record"          "UPDATE catalog.ai_provenance SET image_media_key='a.png' WHERE answer_source='ADMIN'"
 ok   catalog "a labelled picture on a label question" "UPDATE catalog.ai_provenance SET image_media_key='a.png', image_annotation_id=gen_random_uuid(), image_revision=1 WHERE answer_source='ADMIN'"
+ok   catalog "a book figure on a checked AI answer" "UPDATE catalog.ai_provenance SET image_media_key='f.png', image_figure_id=gen_random_uuid() WHERE question_id='$Q1'"
+deny catalog "a figure and a label together"    "UPDATE catalog.ai_provenance SET image_figure_id=gen_random_uuid() WHERE answer_source='ADMIN'"
+deny catalog "a figure without its picture"     "UPDATE catalog.ai_provenance SET image_media_key=NULL WHERE question_id='$Q1'"
 ok   catalog "exams start closed to guests"     "DO \$\$ BEGIN IF (SELECT guest_access FROM catalog.exam WHERE id='$E1') THEN RAISE EXCEPTION 'open'; END IF; END \$\$"
 ok   catalog "an exam opened to guests"         "UPDATE catalog.exam SET guest_access=true WHERE id='$E1'"
 ok   catalog "the guest path reads the exam and free bank" "SET ROLE catalog_trial_reader; SELECT guest_access FROM catalog.exam; SELECT count(*) FROM bank_trial.question_option; RESET ROLE"
@@ -335,5 +338,17 @@ ok   knowledge "a topic of the run"             "INSERT INTO autopilot_topic (id
 deny knowledge "an unknown stage"               "INSERT INTO autopilot_topic (id,run_id,position,section_id,module_id,module_title,topic_id,topic_title,stage) VALUES (gen_random_uuid(),'$AP',1,gen_random_uuid(),gen_random_uuid(),'Cells',gen_random_uuid(),'Membranes','DREAMING')"
 ok   knowledge "a run ends with its time"       "UPDATE autopilot_run SET status='COMPLETED', finished_at=now() WHERE id='$AP'"
 ok   knowledge "removing a run removes its topics" "DELETE FROM autopilot_run WHERE id='$AP'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM autopilot_topic) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
+echo "== knowledge: book figures"
+F="INSERT INTO document_figure (id,version_id,page_no,label,caption,storage_key,content_type,width,height) VALUES"
+FG=7f000000-0000-0000-0000-000000000001
+ok   knowledge "a figure of a book page"         "${F} ('$FG','$KV1',1,'4.7','A plant cell has a wall and chloroplasts.','abcdefabcdefabcdefabcdefabcdef01.png','image/png',800,600)"
+deny knowledge "the same figure label twice"     "${F} (gen_random_uuid(),'$KV1',2,'4.7','Another caption for the label.','abcdefabcdefabcdefabcdefabcdef02.png','image/png',800,600)"
+deny knowledge "a figure key from a file name"   "${F} (gen_random_uuid(),'$KV1',2,'4.8','A caption that is long enough.','../figure.png','image/png',800,600)"
+deny knowledge "a figure that isn't a picture"   "${F} (gen_random_uuid(),'$KV1',2,'4.9','A caption that is long enough.','abcdefabcdefabcdefabcdefabcdef03.png','application/pdf',800,600)"
+deny knowledge "a caption too short"             "${F} (gen_random_uuid(),'$KV1',2,'5.1','Short','abcdefabcdefabcdefabcdefabcdef04.png','image/png',800,600)"
+deny knowledge "more than 5 pictures per topic"  "${R} gen_random_uuid(),m.id,v.id,m.curriculum_id,gen_random_uuid(),gen_random_uuid(),'Biology practice',gen_random_uuid(),5,40,40,20,20,gen_random_uuid() ${V}; UPDATE autopilot_run SET figures_per_topic=6"
+ok   knowledge "a writing request of figures"    "UPDATE generation_request SET mode='FIGURES' WHERE id='$GR2'"
+deny knowledge "an unknown writing mode"         "UPDATE generation_request SET mode='PICTURES' WHERE id='$GR2'"
 
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

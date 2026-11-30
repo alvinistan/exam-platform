@@ -65,7 +65,7 @@ public class InternalAiDraftController {
      * decoded; cleaned and stored like an administrator's upload.
      */
     public record ImageInput(@NotBlank @Size(max = 2_900_000) String base64, @NotBlank @Size(max = 300) String alt,
-                             @NotNull UUID annotationId, @Min(1) int revision) {
+                             UUID annotationId, @Min(1) Integer revision, UUID figureId) {
     }
 
     private final AiDraftService drafts;
@@ -84,7 +84,7 @@ public class InternalAiDraftController {
         } catch (IllegalArgumentException e) {
             throw com.leenex.exam.catalog.support.Requests.invalid("image.base64", "must be base64");
         }
-        return new AiDraftService.Image(bytes, in.alt().strip(), in.annotationId(), in.revision());
+        return new AiDraftService.Image(bytes, in.alt().strip(), in.annotationId(), in.revision(), in.figureId());
     }
 
     @PostMapping("/internal/ai-drafts")

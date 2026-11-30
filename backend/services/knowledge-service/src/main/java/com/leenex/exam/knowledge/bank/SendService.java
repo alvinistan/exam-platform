@@ -45,8 +45,15 @@ public class SendService {
         }
     }
 
-    /** A labelled picture sent with a question (Phase 12): letters only, base64 PNG or JPEG. */
-    public record Image(String base64, String alt, UUID annotationId, int revision) {
+    /**
+     * A picture sent with a question, base64 PNG or JPEG: a labelled diagram (Phase 12; {@code annotationId} and
+     * {@code revision}, letters only) or a book's figure (book autopilot; {@code figureId}).
+     */
+    public record Image(String base64, String alt, UUID annotationId, Integer revision, UUID figureId) {
+
+        public Image(String base64, String alt, UUID annotationId, int revision) {
+            this(base64, alt, annotationId, Integer.valueOf(revision), null);
+        }
     }
 
     public record Source(String title, int pageFrom, int pageTo) {
@@ -55,12 +62,41 @@ public class SendService {
     private record CurriculumInfo(String label, UUID categoryId) {
     }
 
+    /** The book figure of a picture question, as the question's picture; null for other questions. */
+    private Image figure(GenerationStore.Question q, GenerationStore.Request r) {
+        if (q.figureId() == null) {
+            return null;
+        }
+        record Figure(String key, String label, String book) {
+        }
+        Figure f = jdbc.sql("""
+                        SELECT f.storage_key, f.label, m.title FROM document_figure f
+                          JOIN material_version v ON v.id = f.version_id JOIN material m ON m.id = v.material_id
+                         WHERE f.id = :id""")
+                .param("id", q.figureId())
+                .query((rs, i) -> new Figure(rs.getString("storage_key"), rs.getString("label"), rs.getString("title")))
+                .optional().orElseThrow(() -> new ApiException(ProblemCode.CONFLICT, "The figure of this question is gone."));
+        try (java.io.InputStream in = storage.open(f.key())
+                .orElseThrow(() -> new ApiException(ProblemCode.CONFLICT, "The figure's picture is missing."))) {
+            // the description names the figure, never its caption: the caption is the answer
+            String alt = ("Figure " + f.label() + " from " + f.book());
+            return new Image(java.util.Base64.getEncoder().encodeToString(in.readAllBytes()),
+                    alt.length() > 300 ? alt.substring(0, 300) : alt, null, null, q.figureId());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     private final GenerationStore store;
     private final GenerationService generation;
     private final CatalogClient catalog;
     private final JdbcClient jdbc;
 
-    public SendService(GenerationStore store, GenerationService generation, CatalogClient catalog, JdbcClient jdbc) {
+    private final com.leenex.exam.knowledge.materials.DocumentStorage storage;
+
+    public SendService(GenerationStore store, GenerationService generation, CatalogClient catalog, JdbcClient jdbc,
+            com.leenex.exam.knowledge.materials.DocumentStorage storage) {
+        this.storage = storage;
         this.store = store;
         this.generation = generation;
         this.catalog = catalog;
@@ -110,7 +146,7 @@ public class SendService {
                     q.evidence().stream().map(e -> new Source(e.title(), e.pageFrom(), e.pageTo())).toList(),
                     r.modelName() == null ? "unknown" : r.modelName(), r.promptVersion() == null ? "unknown" : r.promptVersion(),
                     c.modelName(), c.promptVersion(), c.status(), c.reasons().stream().limit(10).toList(), c.checkerAnswer(),
-                    c.quote(), c.quoteFound(), q.answerSource(), q.answerNote());
+                    c.quote(), c.quoteFound(), q.answerSource(), q.answerNote(), figure(q, r));
             CatalogClient.Received got;
             try {
                 got = catalog.send(d);

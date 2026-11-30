@@ -36,8 +36,11 @@ public final class TestFiles {
 
     /**
      * A PDF with one page per entry of {@code pages} (each a list of lines; an empty list makes a page with no
-     * text at all, like a scan) and the given bookmarks.
+     * text at all, like a scan) and the given bookmarks. A line {@value #PICTURE} isn't written: it puts a 300×200
+     * picture on the page instead, as books have figures.
      */
+    public static final String PICTURE = "[picture]";
+
     public static byte[] pdf(List<List<String>> pages, List<Mark> bookmarks) throws IOException {
         try (PDDocument doc = new PDDocument()) {
             PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -53,10 +56,22 @@ public final class TestFiles {
                     c.setLeading(16);
                     c.newLineAtOffset(60, 740);
                     for (String line : lines) {
-                        c.showText(line);
-                        c.newLine();
+                        if (!line.equals(PICTURE)) {
+                            c.showText(line);
+                            c.newLine();
+                        }
                     }
                     c.endText();
+                    if (lines.contains(PICTURE)) {
+                        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(300, 200,
+                                java.awt.image.BufferedImage.TYPE_INT_RGB);
+                        java.awt.Graphics2D g = img.createGraphics();
+                        g.setColor(new java.awt.Color(40 + doc.getNumberOfPages() * 20, 140, 90));
+                        g.fillRect(0, 0, 300, 200);
+                        g.dispose();
+                        c.drawImage(org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc, img),
+                                60, 300, 300, 200);
+                    }
                 }
             }
             if (!bookmarks.isEmpty()) {

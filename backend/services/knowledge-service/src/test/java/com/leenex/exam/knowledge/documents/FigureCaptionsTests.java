@@ -1,0 +1,42 @@
+package com.leenex.exam.knowledge.documents;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.leenex.exam.knowledge.autopilot.FigureQuestionsForTests;
+import org.junit.jupiter.api.Test;
+
+/** Finding figure captions in page text (no database). */
+class FigureCaptionsTests {
+
+    @Test
+    void aCaptionStartsALineAndRunsToABlankLine() {
+        assertThat(FigureFinder.captions("""
+                Cells divide often.
+                FIGURE 4.7 (a) A plant cell and (b) an animal cell are shown. Both
+                have a nucleus.
+
+                The next paragraph.""")).singleElement().satisfies(c -> {
+            assertThat(c.label()).isEqualTo("4.7");
+            assertThat(c.text()).isEqualTo("(a) A plant cell and (b) an animal cell are shown. Both have a nucleus.");
+        });
+    }
+
+    @Test
+    void mentionsInsideASentenceAreNotCaptions() {
+        assertThat(FigureFinder.captions("As Figure 4.7 shows, cells divide.\nSee figure 2.1 for more.")).isEmpty();
+    }
+
+    @Test
+    void eachLabelCountsOnceAndShortTextIsIgnored() {
+        assertThat(FigureFinder.captions("Figure 1.1 A red blood cell carries oxygen.\nFigure 1.1 A red blood cell again."
+                + "\nFig. 1.2 Too short\nFigure 1.3: The heart pumps blood around the body."))
+                .extracting(FigureFinder.Caption::label).containsExactly("1.1", "1.3");
+    }
+
+    @Test
+    void theOptionIsTheCaptionsFirstSentenceWithoutItsLetter() {
+        assertThat(FigureQuestionsForTests.firstSentence("(a) A plant cell has a wall. It also has chloroplasts."))
+                .isEqualTo("A plant cell has a wall.");
+        assertThat(FigureQuestionsForTests.firstSentence("Tiny. Then more.")).isNull();
+    }
+}

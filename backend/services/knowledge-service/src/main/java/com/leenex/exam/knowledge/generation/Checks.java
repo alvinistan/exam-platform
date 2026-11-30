@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * that breaks one is dropped (and counted); a question that passes with a doubt keeps a warning for the reviewer.
  * The independent AI check of the answer comes later (Phase 8).
  */
-final class Checks {
+public final class Checks {
 
     record Outcome(GenerationStore.NewQuestion question, String droppedBecause) {
     }
@@ -154,7 +154,7 @@ final class Checks {
         return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
     }
 
-    static String hash(String question) {
+    public static String hash(String question) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(squash(question).getBytes(StandardCharsets.UTF_8)));

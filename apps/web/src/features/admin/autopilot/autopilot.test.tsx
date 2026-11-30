@@ -24,6 +24,7 @@ const run = {
   mixMedium: 40,
   mixHard: 20,
   publicPercent: 20,
+  figuresPerTopic: 2,
   status: 'RUNNING',
   error: null,
   createdAt: '2026-11-30T10:00:00Z',
@@ -95,6 +96,9 @@ describe('Book autopilot', () => {
     await userEvent.clear(within(dialog).getByLabelText('Medium %'));
     await userEvent.type(within(dialog).getByLabelText('Medium %'), '40');
 
+    await userEvent.clear(within(dialog).getByLabelText('Picture questions per topic'));
+    await userEvent.type(within(dialog).getByLabelText('Picture questions per topic'), '1');
+
     await userEvent.type(within(dialog).getByLabelText('New category name'), 'OpenStax Biology');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Preview' }));
     expect(await within(dialog).findByText('2 chapters, 3 topics, about 15 questions')).toBeInTheDocument();
@@ -109,7 +113,7 @@ describe('Book autopilot', () => {
         categoryId: null,
         newCategoryName: 'OpenStax Biology',
         examTitle: 'Biology 2e',
-        settings: { perTopic: 5, simple: 40, medium: 40, hard: 20, publicPercent: 20 },
+        settings: { perTopic: 5, simple: 40, medium: 40, hard: 20, publicPercent: 20, figures: 1 },
       },
     ]);
   });

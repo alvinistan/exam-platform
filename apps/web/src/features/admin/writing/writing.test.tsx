@@ -57,6 +57,7 @@ const question = (n: number, extra: Record<string, unknown> = {}) => ({
   version: 0,
   answerSource: 'WRITER',
   answerNote: null,
+  figureId: null,
   check: null,
   sendBlocker: 'Check the answer with a second model first.',
   sentQuestionId: null,
@@ -197,6 +198,25 @@ describe('AI question writing', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(sent).toEqual({ ifMatch: '"0"', body: { status: 'REJECTED', note: 'Too easy' } }));
     expect(await screen.findByText('Rejected: Too easy')).toBeInTheDocument();
+  });
+
+  it('shows the book figure with a picture question', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:figure');
+    URL.revokeObjectURL = vi.fn();
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () =>
+        jsonResponse({
+          request: request({ mode: 'FIGURES', count: 1, made: 1, modelName: null }),
+          questions: [
+            question(1, { question: 'Look at Figure 8.1 from the book. Which description matches it?', figureId: 'fig-1' }),
+          ],
+        }),
+      'GET /api/admin/ai/figures/fig-1/image': () => new Response('png', { status: 200, headers: { 'Content-Type': 'image/png' } }),
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    const q1 = await screen.findByLabelText('Question 1');
+    expect(await within(q1).findByRole('img', { name: 'Picture for question 1' })).toHaveAttribute('src', 'blob:figure');
   });
 
   it('checks answers with a second model after a cost check', async () => {

@@ -1698,6 +1698,44 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/figures:
+    get:
+      tags: [Admin book autopilot]
+      operationId: listMaterialFigures
+      summary: The figures found in a PDF book's current version (empty until an autopilot run with picture questions looked)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: One per page that had exactly one "Figure x.y" caption and a large enough picture.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, pageNo, label, caption, width, height]
+                  properties:
+                    id: { type: string, format: uuid }
+                    pageNo: { type: integer }
+                    label: { type: string, examples: ['4.7'] }
+                    caption: { type: string }
+                    width: { type: integer }
+                    height: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/figures/{figureId}/image:
+    get:
+      tags: [Admin book autopilot]
+      operationId: getFigureImage
+      summary: A book figure's picture
+      parameters:
+        - { name: figureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "PNG, at most 1400 pixels on the longer side.", content: { image/png: { schema: { type: string, format: binary } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/admin/ai/images/{materialId}/labels/{revision}/questions:
     get:
       tags: [Admin image labels]
@@ -1866,6 +1904,14 @@ components:
         medium: { type: integer, minimum: 0, maximum: 100 }
         hard: { type: integer, minimum: 0, maximum: 100 }
         publicPercent: { type: integer, minimum: 0, maximum: 100, description: Share of ready questions sent to the Free Public bank. }
+        figures:
+          type: integer
+          minimum: 0
+          maximum: 5
+          default: 0
+          description: >-
+            Picture questions per topic, made without AI from the book's own figures and captions (PDF books only), on
+            top of perTopic. Checked like the others.
     AutopilotPreview:
       type: object
       required: [material, chapters, topics, skipped, questions, writingCostUsd, free, plan, blockers, notes]
@@ -1896,7 +1942,7 @@ components:
       properties:
         run:
           type: object
-          required: [id, materialId, versionId, curriculumId, categoryId, examId, examTitle, subjectId, perTopic, mixSimple, mixMedium, mixHard, publicPercent, status, createdBy, createdAt]
+          required: [id, materialId, versionId, curriculumId, categoryId, examId, examTitle, subjectId, perTopic, mixSimple, mixMedium, mixHard, publicPercent, figuresPerTopic, status, createdBy, createdAt]
           properties:
             id: { type: string, format: uuid }
             materialId: { type: string, format: uuid }
@@ -1911,6 +1957,7 @@ components:
             mixMedium: { type: integer }
             mixHard: { type: integer }
             publicPercent: { type: integer }
+            figuresPerTopic: { type: integer, minimum: 0, maximum: 5 }
             status: { type: string, enum: [RUNNING, COMPLETED, FAILED, CANCELLED] }
             jobId: { type: [string, 'null'], format: uuid }
             error: { type: [string, 'null'] }
@@ -2755,7 +2802,7 @@ components:
         curriculumId: { type: string, format: uuid }
         nodeId: { type: string, format: uuid }
         nodeName: { type: [string, 'null'] }
-        mode: { type: string, enum: [NEW, VARIATION] }
+        mode: { type: string, enum: [NEW, VARIATION, FIGURES], description: "FIGURES: picture questions the book autopilot made from figures, without AI." }
         seed:
           oneOf:
             - { $ref: '#/components/schemas/GenerationSeed' }
@@ -2815,6 +2862,7 @@ components:
         sentQuestionId: { type: [string, 'null'], format: uuid, description: The question it became in catalog-service. }
         sentBank: { type: [string, 'null'], enum: [MAIN, TRIAL, null] }
         sentAt: { type: [string, 'null'], format: date-time }
+        figureId: { type: [string, 'null'], format: uuid, description: "The book figure shown with a picture question (GET /api/admin/ai/figures/{figureId}/image)." }
         check:
           description: The newest independent check; null when never checked.
           oneOf:

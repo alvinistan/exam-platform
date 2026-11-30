@@ -130,6 +130,9 @@ public class GenerationService {
     }
 
     private static void validate(Input in) {
+        if (in.mode() == GenerationStore.Mode.FIGURES) {
+            throw invalid("mode", "Questions from figures are made by the book autopilot.");
+        }
         if (in.mode() == GenerationStore.Mode.VARIATION) {
             GenerationStore.Seed s = in.seed();
             if (s == null || blank(s.question()) == null) {

@@ -68,10 +68,17 @@ class AutopilotTests extends KnowledgeTestSupport {
                         .file(new MockMultipartFile("file", "book.pdf", "application/octet-stream", TestFiles.pdf(List.of(
                                 List.of("This chapter is about how plants make food."),
                                 List.of("Photosynthesis takes place in the chloroplast of leaf cells.",
-                                        "Chlorophyll absorbs light energy for the light reactions."),
-                                List.of("1. Where does photosynthesis happen? a. roots b. leaves"),
+                                        "Chlorophyll absorbs light energy for the light reactions.", TestFiles.PICTURE,
+                                        "Figure 8.1 A leaf cell holds many green chloroplasts."),
+                                List.of("1. Where does photosynthesis happen? a. roots b. leaves", TestFiles.PICTURE,
+                                        "Figure 8.2 A root hair cell takes in water from the soil."),
                                 List.of("Respiration releases energy from glucose in every living cell.",
-                                        "Aerobic respiration takes place inside the mitochondria.")),
+                                        "Aerobic respiration takes place inside the mitochondria.", TestFiles.PICTURE,
+                                        "Figure 9.1 Mitochondria have a folded inner membrane."),
+                                List.of("Glycolysis happens in the cytoplasm before the mitochondria.", TestFiles.PICTURE,
+                                        "Figure 9.2 Glycolysis splits glucose into two pyruvate molecules."),
+                                List.of("Yeast can live without oxygen for a while.", TestFiles.PICTURE,
+                                        "Figure 9.3 Yeast cells ferment sugar into ethanol and carbon dioxide.")),
                                 List.of(new TestFiles.Mark(1, "Chapter 8 Photosynthesis", 1),
                                         new TestFiles.Mark(2, "Introduction", 1),
                                         new TestFiles.Mark(2, "8.1 The light reactions", 2),
@@ -154,6 +161,52 @@ class AutopilotTests extends KnowledgeTestSupport {
     }
 
     @Test
+    void picturesFromTheBooksFiguresBecomeCheckedPictureQuestions() throws Exception {
+        checker();
+        send("/api/admin/ai/autopilot/preview", "{\"materialId\": \"%s\", \"settings\": %s}"
+                .formatted(materialId, FIGURE_SETTINGS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notes[?(@ =~ /.*picture question.*/)]").isNotEmpty());
+        String run = JsonPath.read(send("/api/admin/ai/autopilot", """
+                {"materialId": "%s", "newCategoryName": "OpenStax Biology", "examTitle": "Biology 2e pictures",
+                 "settings": %s}""".formatted(materialId, FIGURE_SETTINGS))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString(), "$.run.id");
+        runJobs();
+
+        assertThat(jdbc.queryForList("SELECT label FROM document_figure ORDER BY label", String.class))
+                .as("one figure per captioned page").containsExactly("8.1", "8.2", "9.1", "9.2", "9.3");
+        mvc.perform(get("/api/admin/ai/autopilot/{id}", run).header("Authorization", admin))
+                .andExpect(jsonPath("$.run.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.totals.written").value(5))
+                .andExpect(jsonPath("$.topics[0].requestIds.length()").value(2));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM generation_request", Integer.class))
+                .as("each topic's writing started once").isEqualTo(4);
+        List<FakeCatalog.Request> pictures = FakeCatalog.drafts().stream()
+                .filter(d -> d.json().path("question").asString().startsWith("Look at Figure")).toList();
+        // Figure 8.2 is on the chapter's own review questions page, which isn't indexed: nothing could check it
+        assertThat(pictures).extracting(d -> d.json().path("question").asString()).containsExactlyInAnyOrder(
+                "Look at Figure 8.1 from the book. Which description matches it?",
+                "Look at Figure 9.1 from the book. Which description matches it?",
+                "Look at Figure 9.2 from the book. Which description matches it?");
+        assertThat(pictures).allSatisfy(d -> {
+            assertThat(d.json().path("image").path("figureId").asString()).isNotBlank();
+            assertThat(d.json().path("image").path("base64").asString()).isNotBlank();
+            assertThat(d.json().path("image").path("alt").asString()).startsWith("Figure ");
+            assertThat(d.json().path("options").size()).isEqualTo(4);
+        });
+        String figure = jdbc.queryForObject("SELECT id::text FROM document_figure WHERE label = '8.1'", String.class);
+        byte[] png = mvc.perform(get("/api/admin/ai/figures/{id}/image", figure).header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(png).startsWith(0x89, 'P', 'N', 'G');
+        mvc.perform(get("/api/admin/ai/materials/{id}/figures", materialId).header("Authorization", admin))
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[0].caption").value("A leaf cell holds many green chloroplasts."));
+        mvc.perform(get("/api/admin/ai/figures/{id}/image", figure)
+                        .header("Authorization", "Bearer " + TestTokens.student(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void itWontStartWithoutACheckerAndCreatesNothing() throws Exception {
         send("/api/admin/ai/autopilot", """
                 {"materialId": "%s", "newCategoryName": "OpenStax Biology", "examTitle": "Biology 2e practice",
@@ -180,6 +233,9 @@ class AutopilotTests extends KnowledgeTestSupport {
                 .andExpect(jsonPath("$.run.status").value("CANCELLED"));
         assertThat(FakeCatalog.drafts()).isEmpty();
     }
+
+    private static final String FIGURE_SETTINGS = """
+            {"perTopic": 1, "simple": 100, "medium": 0, "hard": 0, "publicPercent": 0, "figures": 2}""";
 
     private static final String SETTINGS = """
             {"perTopic": 5, "simple": 40, "medium": 40, "hard": 20, "publicPercent": 20}""";
@@ -221,13 +277,32 @@ class AutopilotTests extends KnowledgeTestSupport {
                 "usageMetadata", Map.of("promptTokenCount", 1500, "candidatesTokenCount", 600))));
     }
 
-    /** Agrees (B), quoting the first evidence sentence exactly. */
+    /**
+     * Agrees (B), quoting the first evidence sentence exactly. For a picture question it picks the option the evidence
+     * says, and quotes it.
+     */
     private static FakeAi.Reply checker(FakeAi.Request r) {
-        Matcher ev = EVIDENCE.matcher(userText(r));
+        String text = userText(r);
+        Matcher ev = EVIDENCE.matcher(text);
         String quote = ev.find() ? ev.group(2) : "";
+        String answer = "B";
+        if (text.contains("Look at Figure")) {
+            Matcher label = Pattern.compile("Look at Figure (\\S+) from").matcher(text);
+            label.find();
+            String evidence = text.substring(text.indexOf("Evidence:")).replaceAll("\\s+", " ");
+            int at = evidence.indexOf("Figure " + label.group(1) + " ");
+            evidence = at < 0 ? "" : evidence.substring(at, Math.min(evidence.length(), at + 120));
+            Matcher option = Pattern.compile("(?m)^([A-D])\\. (.+)$").matcher(text.substring(0, text.indexOf("Evidence:")));
+            while (option.find()) {
+                if (evidence.contains(option.group(2).strip())) {
+                    answer = option.group(1);
+                    quote = option.group(2).strip();
+                }
+            }
+        }
         return new FakeAi.Reply(200, JsonMapper.shared().writeValueAsString(Map.of(
                 "choices", List.of(Map.of("message", Map.of("content", JsonMapper.shared().writeValueAsString(Map.of(
-                        "answer", "B", "supported", true, "quote", quote, "confidence", "HIGH", "issues", List.of()))))),
+                        "answer", answer, "supported", true, "quote", quote, "confidence", "HIGH", "issues", List.of()))))),
                 "usage", Map.of("prompt_tokens", 700, "completion_tokens", 120))));
     }
 

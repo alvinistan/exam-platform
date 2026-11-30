@@ -35,7 +35,7 @@ public class AutopilotStore {
 
     public record Run(UUID id, UUID materialId, UUID versionId, UUID curriculumId, UUID categoryId, UUID examId,
             String examTitle, UUID subjectId, int perTopic, int mixSimple, int mixMedium, int mixHard, int publicPercent,
-            Status status, UUID jobId, String error, UUID createdBy, Instant createdAt, Instant finishedAt) {
+            int figuresPerTopic, Status status, UUID jobId, String error, UUID createdBy, Instant createdAt, Instant finishedAt) {
     }
 
     public record Topic(UUID id, UUID runId, int position, UUID sectionId, UUID nodeId, UUID moduleId, String moduleTitle,
@@ -57,12 +57,13 @@ public class AutopilotStore {
         jdbc.sql("""
                         INSERT INTO autopilot_run (id, material_id, version_id, curriculum_id, category_id, exam_id, exam_title,
                                                    subject_id, per_topic, mix_simple, mix_medium, mix_hard, public_percent,
-                                                   created_by)
-                        VALUES (:id, :m, :v, :c, :cat, :exam, :title, :subject, :per, :s, :med, :h, :pub, :by)""")
+                                                   figures_per_topic, created_by)
+                        VALUES (:id, :m, :v, :c, :cat, :exam, :title, :subject, :per, :s, :med, :h, :pub, :fig, :by)""")
                 .param("id", r.id()).param("m", r.materialId()).param("v", r.versionId()).param("c", r.curriculumId())
                 .param("cat", r.categoryId()).param("exam", r.examId()).param("title", r.examTitle())
                 .param("subject", r.subjectId()).param("per", r.perTopic()).param("s", r.mixSimple())
-                .param("med", r.mixMedium()).param("h", r.mixHard()).param("pub", r.publicPercent()).param("by", r.createdBy())
+                .param("med", r.mixMedium()).param("h", r.mixHard()).param("pub", r.publicPercent())
+                .param("fig", r.figuresPerTopic()).param("by", r.createdBy())
                 .update();
     }
 
@@ -138,7 +139,7 @@ public class AutopilotStore {
                 rs.getObject("version_id", UUID.class), rs.getObject("curriculum_id", UUID.class),
                 rs.getObject("category_id", UUID.class), rs.getObject("exam_id", UUID.class), rs.getString("exam_title"),
                 rs.getObject("subject_id", UUID.class), rs.getInt("per_topic"), rs.getInt("mix_simple"),
-                rs.getInt("mix_medium"), rs.getInt("mix_hard"), rs.getInt("public_percent"),
+                rs.getInt("mix_medium"), rs.getInt("mix_hard"), rs.getInt("public_percent"), rs.getInt("figures_per_topic"),
                 Status.valueOf(rs.getString("status")), rs.getObject("job_id", UUID.class), rs.getString("error"),
                 rs.getObject("created_by", UUID.class), instant(rs, "created_at"), instant(rs, "finished_at"));
     }

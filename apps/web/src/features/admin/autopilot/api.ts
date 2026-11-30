@@ -8,6 +8,8 @@ export interface AutopilotSettings {
   medium: number;
   hard: number;
   publicPercent: number;
+  /** Picture questions per topic from the book's own figures (0–5; 0 for none). */
+  figures: number;
 }
 
 export interface PlannedTopic {
@@ -45,6 +47,7 @@ export interface AutopilotRun {
   mixMedium: number;
   mixHard: number;
   publicPercent: number;
+  figuresPerTopic: number;
   status: RunStatus;
   error: string | null;
   createdAt: string;

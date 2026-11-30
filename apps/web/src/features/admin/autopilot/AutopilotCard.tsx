@@ -73,6 +73,7 @@ function StartDialog({ materialId, title, onClose }: { materialId: string; title
     medium: 40,
     hard: 20,
     publicPercent: 20,
+    figures: 2,
   });
   const [preview, setPreview] = useState<AutopilotPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -173,9 +174,13 @@ function StartDialog({ materialId, title, onClose }: { materialId: string; title
         {mixTotal !== 100 && (
           <p className="text-[13px] text-danger-ink">Simple, Medium and Hard add up to {mixTotal}%, not 100%.</p>
         )}
-        <div className="max-w-xs">{number('publicPercent', 'To the Free Public bank (%)', 0, 100)}</div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {number('publicPercent', 'To the Free Public bank (%)', 0, 100)}
+          {number('figures', 'Picture questions per topic', 0, 5)}
+        </div>
         <p className="text-[13px] text-muted">
-          The rest go to the Main bank. Questions the checker can’t confirm stay for you to decide.
+          The rest go to the Main bank. Questions the checker can’t confirm stay for you to decide. Picture questions
+          show one of the book’s own figures and are made from its caption, free and without AI.
         </p>
 
         {error && <Alert tone="error" title={error} />}

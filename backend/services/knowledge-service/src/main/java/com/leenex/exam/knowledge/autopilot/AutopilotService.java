@@ -39,9 +39,13 @@ public class AutopilotService {
 
     public static final String JOB_TYPE = "AUTOPILOT";
 
-    public record Settings(int perTopic, int simple, int medium, int hard, int publicPercent) {
+    /** {@code figures}: picture questions per topic from the book's own figures (0 for none). */
+    public record Settings(int perTopic, int simple, int medium, int hard, int publicPercent, int figures) {
 
         public Settings {
+            if (figures < 0 || figures > 5) {
+                throw GenerationService.invalid("figures", "must be 0 to 5");
+            }
             if (perTopic < 1 || perTopic > 30) {
                 throw GenerationService.invalid("perTopic", "must be 1 to 30");
             }
@@ -98,7 +102,7 @@ public class AutopilotService {
     }
 
     private record Book(UUID materialId, String title, UUID versionId, UUID curriculumId, String subject, UUID categoryId,
-            String approval, String status, int chunks) {
+            String approval, String status, int chunks, boolean pdf) {
     }
 
     private record Section(UUID id, UUID parentId, int level, String title) {
@@ -153,6 +157,13 @@ public class AutopilotService {
             notes.add("The cost shown is for writing, estimated from the first topic. Checking every answer adds about"
                     + " as much again. Budgets in AI settings stop paid calls at their limit.");
         }
+        if (settings.figures() > 0) {
+            notes.add(book.pdf()
+                    ? "Up to " + settings.figures() + " picture question(s) per topic are made from the book's own figures"
+                            + " and captions, free and without AI, where a topic's pages have figures. They come on top of"
+                            + " the questions above and are checked the same way."
+                    : "Picture questions need a PDF book; this file has none, so none will be made.");
+        }
         int chapters = (int) plan.stream().map(PlannedTopic::chapter).distinct().count();
         return new Preview(book.title(), chapters, usable, plan.size() - usable, usable * settings.perTopic(), cost, free,
                 plan, blockers, notes);
@@ -201,7 +212,7 @@ public class AutopilotService {
         tx.executeWithoutResult(t -> {
             store.insertRun(new AutopilotStore.Run(runId, book.materialId(), book.versionId(), book.curriculumId(),
                     categoryId, examId, title, subjectId, s.perTopic(), s.simple(), s.medium(), s.hard(), s.publicPercent(),
-                    AutopilotStore.Status.RUNNING, null, null, by, null, null));
+                    s.figures(), AutopilotStore.Status.RUNNING, null, null, by, null, null));
             store.insertTopics(runId, topics);
             // The book's curriculum joins the exam's category when it has none yet (the category workspace shows it).
             jdbc.sql("UPDATE curriculum SET category_id = :c WHERE id = :id AND category_id IS NULL")
@@ -259,7 +270,7 @@ public class AutopilotService {
         return jdbc.sql("""
                         SELECT m.id, m.title, v.id AS version_id, m.curriculum_id, c.subject, c.category_id,
                                m.approval_status, m.status,
-                               (SELECT count(*) FROM chunk k WHERE k.version_id = v.id) AS chunks
+                               (SELECT count(*) FROM chunk k WHERE k.version_id = v.id) AS chunks, v.file_type = 'PDF' AS pdf
                           FROM material m JOIN material_version v ON v.material_id = m.id AND v.version_no = m.current_version_no
                           JOIN curriculum c ON c.id = m.curriculum_id
                          WHERE m.id = :id""")
@@ -267,7 +278,7 @@ public class AutopilotService {
                 .query((rs, i) -> new Book(rs.getObject("id", UUID.class), rs.getString("title"),
                         rs.getObject("version_id", UUID.class), rs.getObject("curriculum_id", UUID.class),
                         rs.getString("subject"), rs.getObject("category_id", UUID.class), rs.getString("approval_status"),
-                        rs.getString("status"), rs.getInt("chunks")))
+                        rs.getString("status"), rs.getInt("chunks"), rs.getBoolean("pdf")))
                 .optional().orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Material not found."));
     }
 
