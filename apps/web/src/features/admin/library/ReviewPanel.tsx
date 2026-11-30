@@ -31,6 +31,12 @@ const message = (e: unknown) =>
 const pages = (s: DocumentSection) =>
   s.pageFrom === null ? '' : s.pageTo === null || s.pageTo === s.pageFrom ? `p. ${s.pageFrom}` : `pp. ${s.pageFrom}–${s.pageTo}`;
 
+/** Why reading left a section out (it can still be approved). */
+const SKIPPED = {
+  FRONT_BACK_MATTER: 'left out automatically: front or back of the book',
+  CHAPTER_EXTRAS: 'left out automatically: chapter extras (summary, key terms, the book’s own questions)',
+} as const;
+
 /**
  * Reading the current file, reviewing the chapters and topics found, and approving the material (AI extension
  * Phase 4). Only approved material is used to write questions.
@@ -330,6 +336,7 @@ function StructureCard({
                   {pages(x) && ` · ${pages(x)}`}
                   {x.origin === 'MANUAL' ? ' · added by hand' : ''}
                   {x.originalTitle && x.originalTitle !== x.title ? ` · found as “${x.originalTitle}”` : ''}
+                  {x.skipReason ? ` · ${SKIPPED[x.skipReason]}` : ''}
                 </p>
               </div>
               <SectionBadge status={x.reviewStatus} />

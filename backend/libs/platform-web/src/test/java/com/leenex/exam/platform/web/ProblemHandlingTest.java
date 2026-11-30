@@ -78,6 +78,15 @@ class ProblemHandlingTest {
     }
 
     @Test
+    void aServiceThatCantBeReachedIs503WithRetryAfterAndNoAddress() throws Exception {
+        mvc.perform(get("/unreachable"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "10"))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(content().string(not(org.hamcrest.Matchers.containsString("knowledge-service:8086"))));
+    }
+
+    @Test
     void wrongMethodHasCode() throws Exception {
         mvc.perform(post("/crash"))
                 .andExpect(status().isMethodNotAllowed())
@@ -122,6 +131,12 @@ class ProblemHandlingTest {
         @GetMapping("/crash")
         String crash() {
             throw new IllegalStateException("database password is hunter2");
+        }
+
+        @GetMapping("/unreachable")
+        String unreachable() {
+            throw new org.springframework.web.client.ResourceAccessException(
+                    "I/O error on GET request for \"http://knowledge-service:8086/api\": Connection refused");
         }
     }
 }

@@ -252,7 +252,7 @@ paths:
               required: [details, file]
               properties:
                 details: { $ref: '#/components/schemas/MaterialInput' }
-                file: { type: string, format: binary, description: 'Up to KNOWLEDGE_MAX_UPLOAD (200 MB by default).' }
+                file: { type: string, format: binary, description: 'Up to KNOWLEDGE_MAX_UPLOAD (500 MB by default).' }
             encoding:
               details: { contentType: application/json }
       responses:
@@ -2079,6 +2079,12 @@ components:
         reviewedBy: { type: [string, 'null'], format: uuid }
         reviewedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer, description: Send as If-Match when changing this section. }
+        skipReason:
+          type: [string, 'null']
+          enum: [FRONT_BACK_MATTER, CHAPTER_EXTRAS, null]
+          description: >-
+            Reading left this section out (REJECTED) because it isn't teaching text, so it isn't indexed or used as
+            evidence; an admin can still approve it. Cleared when an admin changes the section.
     ReviewCounts:
       type: object
       required: [proposed, approved, rejected, merged]

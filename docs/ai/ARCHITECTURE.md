@@ -95,7 +95,7 @@ stateDiagram-v2
   They are not in catalog's media store: that store serves question images to students, and textbooks must never
   be reachable from there.
 - Each file is named by a random key, never by its uploaded name.
-- Uploads are streamed to disk, so a 200 MB book doesn't use 200 MB of memory.
+- Uploads are streamed to disk, so a 400 MB book doesn't use 400 MB of memory (tested with a 1,475-page, 401 MB textbook).
 - A file is recognised by its content: PDF, DOCX, PPTX, PNG, JPEG or WebP. A renamed `.exe` is refused.
 - The same file (same SHA-256) can't be in the library twice. The database enforces this too.
 - **Back up this volume with the database.** The database rows point at these files.

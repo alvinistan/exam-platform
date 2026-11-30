@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * Splits a version's page text into search chunks. A chunk never crosses from one approved chapter or topic into
- * another, so each chunk's evidence names one section. Chunks are about {@link #TARGET} characters, cut at a paragraph,
+ * another, so each chunk's evidence names one section. Pages whose deepest section was left out (rejected, such as a
+ * chapter's own review questions inside an approved chapter) aren't indexed at all. Chunks are about {@link #TARGET} characters, cut at a paragraph,
  * sentence or word where possible, and overlap by {@link #OVERLAP} so a fact split across a cut is still found.
  */
 public final class Chunker {
@@ -20,8 +21,15 @@ public final class Chunker {
     public record Page(int pageNo, String text) {
     }
 
-    /** An approved section with its pages; {@code pageTo} null means just {@code pageFrom}. */
-    public record Section(UUID id, int level, int pageFrom, Integer pageTo) {
+    /**
+     * An approved or rejected section with its pages; {@code pageTo} null means just {@code pageFrom}. A rejected
+     * ({@code excluded}) section takes its pages out of the index when it is the deepest section covering them.
+     */
+    public record Section(UUID id, int level, int pageFrom, Integer pageTo, boolean excluded) {
+
+        public Section(UUID id, int level, int pageFrom, Integer pageTo) {
+            this(id, level, pageFrom, pageTo, false);
+        }
 
         boolean covers(int page) {
             return page >= pageFrom && page <= (pageTo == null ? pageFrom : pageTo);
@@ -39,12 +47,14 @@ public final class Chunker {
         List<Piece> out = new ArrayList<>();
         int i = 0;
         while (i < ordered.size()) {
-            UUID section = sectionOf(ordered.get(i).pageNo(), sections);
+            Section section = deepest(ordered.get(i).pageNo(), sections);
             int j = i;
-            while (j + 1 < ordered.size() && java.util.Objects.equals(sectionOf(ordered.get(j + 1).pageNo(), sections), section)) {
+            while (j + 1 < ordered.size() && deepest(ordered.get(j + 1).pageNo(), sections) == section) {
                 j++;
             }
-            splitSegment(ordered.subList(i, j + 1), section, out);
+            if (section == null || !section.excluded()) {
+                splitSegment(ordered.subList(i, j + 1), section == null ? null : section.id(), out);
+            }
             i = j + 1;
         }
         return out;
@@ -52,9 +62,15 @@ public final class Chunker {
 
     /** The deepest approved section covering the page (a subtopic before its topic before its chapter). */
     static UUID sectionOf(int page, List<Section> sections) {
+        Section s = deepest(page, sections);
+        return s == null || s.excluded() ? null : s.id();
+    }
+
+    /** The deepest section covering the page, approved or left out. */
+    private static Section deepest(int page, List<Section> sections) {
         return sections.stream().filter(s -> s.covers(page))
                 .max(Comparator.comparingInt(Section::level).thenComparingInt(Section::pageFrom))
-                .map(Section::id).orElse(null);
+                .orElse(null);
     }
 
     private static void splitSegment(List<Page> pages, UUID section, List<Piece> out) {

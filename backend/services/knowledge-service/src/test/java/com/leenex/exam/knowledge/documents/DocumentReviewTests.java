@@ -313,4 +313,38 @@ class DocumentReviewTests extends KnowledgeTestSupport {
                 .andExpect(jsonPath("$.version.pageCount").value(1))
                 .andExpect(jsonPath("$.version.warnings[0]").value(containsString("OCR is turned off")));
     }
+    @Test
+    void partsThatArentTeachingTextAreLeftOutWithAReasonAndCanStillBeApproved() throws Exception {
+        byte[] pdf = TestFiles.pdf(List.of(TEXT, TEXT, TEXT, TEXT, TEXT), List.of(
+                new TestFiles.Mark(1, "Preface", 1),
+                new TestFiles.Mark(2, "About this book", 1),
+                new TestFiles.Mark(1, "Chapter 1 Cell structure", 2),
+                new TestFiles.Mark(2, "1.1 Eukaryotic cells", 2),
+                new TestFiles.Mark(2, "Key Terms", 3),
+                new TestFiles.Mark(2, "Review Questions", 4),
+                new TestFiles.Mark(1, "Index", 5)));
+        String id = upload("Coursebook", "TEXTBOOK", "book.pdf", pdf);
+        readQueuedFiles();
+
+        structure(id).andExpect(jsonPath("$.counts.proposed").value(2))
+                .andExpect(jsonPath("$.counts.rejected").value(5));
+        assertThat(section(id, "Preface").get("skipReason")).isEqualTo("FRONT_BACK_MATTER");
+        assertThat(section(id, "About this book").get("skipReason")).isEqualTo("FRONT_BACK_MATTER");
+        assertThat(section(id, "Index").get("skipReason")).isEqualTo("FRONT_BACK_MATTER");
+        assertThat(section(id, "Key Terms").get("skipReason")).isEqualTo("CHAPTER_EXTRAS");
+        assertThat(section(id, "Review Questions").get("reviewStatus")).isEqualTo("REJECTED");
+        assertThat(section(id, "1.1 Eukaryotic cells").get("skipReason")).isNull();
+
+        mvc.perform(post("/api/admin/ai/materials/{id}/sections/approve-proposed", id).header("Authorization", admin))
+                .andExpect(jsonPath("$.counts.approved").value(2))
+                .andExpect(jsonPath("$.counts.rejected").value(5));
+
+        // an admin can still use one: approving it clears the reason
+        Map<String, Object> terms = section(id, "Key Terms");
+        edit(id, terms, """
+                {"title": "Key Terms", "level": 2, "parentId": "%s", "pageFrom": 3, "pageTo": 3, "reviewStatus": "APPROVED"}"""
+                .formatted(terms.get("parentId"))).andExpect(status().isOk());
+        assertThat(section(id, "Key Terms").get("reviewStatus")).isEqualTo("APPROVED");
+        assertThat(section(id, "Key Terms").get("skipReason")).isNull();
+    }
 }

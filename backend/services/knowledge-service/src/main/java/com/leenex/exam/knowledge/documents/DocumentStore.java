@@ -85,7 +85,7 @@ public class DocumentStore {
         }
         int pageCount = doc.pages().size();
         List<ExtractedDocument.Section> found = doc.sections();
-        record Placed(UUID id, int level) {
+        record Placed(UUID id, int level, SectionRoles.Skip skip) {
         }
         Deque<Placed> open = new ArrayDeque<>();
         for (int i = 0; i < found.size(); i++) {
@@ -97,15 +97,19 @@ public class DocumentStore {
             Integer from = s.pageFrom() == null ? null : Math.min(Math.max(s.pageFrom(), 1), Math.max(pageCount, 1));
             Integer to = from == null ? null : endPage(found, i, from, pageCount);
             UUID id = UUID.randomUUID();
+            // Left out with its parent (a preface's sub-parts), or by its own title (Review Questions, Index …).
+            SectionRoles.Skip skip = open.isEmpty() || open.peek().skip() == null ? SectionRoles.classify(s.title())
+                    : open.peek().skip();
             jdbc.sql("""
                             INSERT INTO document_section (id, version_id, parent_id, position, level, title, original_title,
-                                                          page_from, page_to, origin)
-                            VALUES (:id, :v, :parent, :pos, :level, :title, :title, :from, :to, :origin)""")
+                                                          page_from, page_to, origin, review_status, skip_reason)
+                            VALUES (:id, :v, :parent, :pos, :level, :title, :title, :from, :to, :origin, :status, :skip)""")
                     .param("id", id).param("v", versionId).param("parent", parent).param("pos", i)
                     .param("level", s.level()).param("title", s.title()).param("from", from).param("to", to)
-                    .param("origin", s.origin())
+                    .param("origin", s.origin()).param("status", skip == null ? "PROPOSED" : "REJECTED")
+                    .param("skip", skip == null ? null : skip.name())
                     .update();
-            open.push(new Placed(id, s.level()));
+            open.push(new Placed(id, s.level(), skip));
         }
         int textPages = (int) doc.pages().stream().filter(p -> !p.text().isEmpty()).count();
         jdbc.sql("""
@@ -174,7 +178,7 @@ public class DocumentStore {
         return jdbc.sql("""
                         UPDATE document_section
                            SET title = :title, level = :level, parent_id = :parent, page_from = :from, page_to = :to,
-                               review_status = :status, reviewed_by = :by, reviewed_at = now(),
+                               review_status = :status, reviewed_by = :by, reviewed_at = now(), skip_reason = NULL,
                                version = version + 1, updated_at = now()
                          WHERE id = :id AND version = :version""")
                 .param("id", id).param("version", version).param("title", c.title()).param("level", c.level())
@@ -267,7 +271,8 @@ public class DocumentStore {
                 rs.getString("original_title"), (Integer) rs.getObject("page_from"), (Integer) rs.getObject("page_to"),
                 DocumentSection.Origin.valueOf(rs.getString("origin")),
                 DocumentSection.Review.valueOf(rs.getString("review_status")), rs.getObject("merged_into", UUID.class),
-                rs.getObject("reviewed_by", UUID.class), instant(rs, "reviewed_at"), rs.getInt("version"));
+                rs.getObject("reviewed_by", UUID.class), instant(rs, "reviewed_at"), rs.getInt("version"),
+                rs.getString("skip_reason") == null ? null : SectionRoles.Skip.valueOf(rs.getString("skip_reason")));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

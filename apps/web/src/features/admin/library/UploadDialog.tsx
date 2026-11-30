@@ -203,7 +203,7 @@ export function UploadDialog({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="library-files" className="text-sm font-semibold">
-            Files (PDF, Word, PowerPoint, PNG, JPEG or WebP; up to 200 MB each)
+            Files (PDF, Word, PowerPoint, PNG, JPEG or WebP; up to 500 MB each)
           </label>
           <input
             id="library-files"

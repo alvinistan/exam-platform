@@ -28,7 +28,7 @@ The same board, level, subject and code can't be added twice. Capitals and space
 2. Choose the **curriculum** and the **type** (textbook, notes, past paper, mark scheme, image…).
 3. Fill in **Source** (where the file came from) and **Licence** (what allows you to use it). Both are required.
 4. Optionally add the author, publisher, edition, year and notes.
-5. Choose one or more files: PDF, Word (.docx), PowerPoint (.pptx), PNG, JPEG or WebP, up to 200 MB each.
+5. Choose one or more files: PDF, Word (.docx), PowerPoint (.pptx), PNG, JPEG or WebP, up to 500 MB each (a whole 1,500-page textbook is about 400 MB).
 6. Each file becomes its own material. Its title is taken from the file name; change it if needed.
 7. Click **Upload**.
 
@@ -38,7 +38,7 @@ What can go wrong:
 |---|---|
 | "This file type isn't accepted" | The file isn't really one of the types above (it is checked by its content, not its name) |
 | "This file is already in the library as …" | The same file was uploaded before. Open that material instead |
-| "The file is larger than 200 MB" | Split the book or compress the PDF |
+| "The file is larger than 500 MB" | Split the book or compress the PDF |
 | "An Image material must be a PNG, JPEG or WebP picture" | The type is Image but the file is a document |
 
 If some files fail, the others are still uploaded. Fix or remove the failed ones and click **Upload** again. Files
