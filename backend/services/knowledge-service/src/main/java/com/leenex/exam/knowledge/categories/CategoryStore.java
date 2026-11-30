@@ -32,6 +32,11 @@ public class CategoryStore {
         this.jdbc = jdbc;
     }
 
+    public int detach(UUID categoryId) {
+        jdbc.sql("DELETE FROM category_setting WHERE category_id = :c").param("c", categoryId).update();
+        return jdbc.sql("UPDATE curriculum SET category_id = NULL WHERE category_id = :c").param("c", categoryId).update();
+    }
+
     public Settings settings(UUID categoryId) {
         return jdbc.sql("SELECT * FROM category_setting WHERE category_id = :c").param("c", categoryId)
                 .query((rs, n) -> {

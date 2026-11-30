@@ -47,6 +47,15 @@ public class FileSystemMediaStorage implements MediaStorage {
         }
     }
 
+    @Override
+    public void delete(String key) {
+        try {
+            Files.deleteIfExists(resolve(key));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Couldn't delete media " + key, e);
+        }
+    }
+
     /** Keys are checked against a strict pattern, so a key can never point outside the media directory. */
     private Path resolve(String key) {
         if (!KEY.matcher(key).matches()) {

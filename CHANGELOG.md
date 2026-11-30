@@ -5,6 +5,11 @@
 - **The "Create sample exam (O/L Science)" button is gone**, with its endpoint
   (`POST /api/admin/catalog/sample-exams/ol-science`). Exams come from your own content or the book autopilot. Sample
   exams made earlier are ordinary exams: archive them, or delete their category (below).
+- **Delete a category with everything in it** (Admin → Categories → Delete): exams, the subjects only they use,
+  topics, questions in both banks, pictures and imports. Refused while an exam is published, has attempts, was used or
+  bought by a student, or is in a plan or offer (owner's decision: nothing a student did or paid for is lost). Shows
+  what would be deleted and kept first; the name must be typed. The AI library keeps the category's books, without a
+  category. Catalog migration V8; new endpoints in catalog, assessment, subscription and knowledge.
 - The browser tests now build their own test exam ("Science Revision (e2e)") from `e2e/fixtures/science-questions.csv`.
 
 ## Book autopilot

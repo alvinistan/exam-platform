@@ -85,6 +85,9 @@ services:
       DB_PASSWORD: ${CATALOG_DB_PASSWORD}
       CATALOG_MEDIA_DIR: /data/media
       CATALOG_MEDIA_SIGNING_KEY: ${CATALOG_MEDIA_SIGNING_KEY:-}
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8083
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
     volumes:
       - catalogmedia:/data/media
 

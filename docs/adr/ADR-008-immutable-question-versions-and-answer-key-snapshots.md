@@ -18,3 +18,10 @@ Some duplication of answer keys in assessment; edits to published questions crea
 ## Alternatives considered
 
 Mutable questions with audit only (rejected: past results could silently change).
+
+## Amendment (30 Nov 2026): deleting an unused category
+
+An admin may delete a whole category (catalog migration V8). Frozen versions in it are deleted too, but only inside
+that one transaction (`SET LOCAL catalog.purging = 'on'`) and only after assessment-service confirmed that no attempt
+uses any of its exams; frozen versions still can't be edited at all. So no attempt ever points at a deleted version.
+

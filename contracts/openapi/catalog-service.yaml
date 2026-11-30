@@ -149,6 +149,52 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/catalog/categories/{categoryId}/deletion:
+    get:
+      tags: [Admin exams]
+      operationId: previewCategoryDeletion
+      summary: What deleting a category would remove, and what stops it
+      description: >-
+        Asks assessment-, subscription- and knowledge-service with the caller's own sign-in. Blockers - a published
+        exam, an exam with attempts (students' or guests'), an exam a student used or bought, a plan or offer that
+        includes the exams or the category. Subjects another exam also uses are kept with their questions.
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+      responses:
+        '200': { description: Preview., content: { application/json: { schema: { $ref: '#/components/schemas/CategoryDeletionPreview' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: Another service couldn't be asked; nothing was changed., content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+  /api/admin/catalog/categories/{categoryId}/delete:
+    post:
+      tags: [Admin exams]
+      operationId: deleteCategory
+      summary: Delete a category with everything in it, for good
+      description: >-
+        Checks again, then knowledge-service lets go of the category (its curricula stay in the library without one),
+        then the category, its exams, the subjects only they use (modules, topics, questions in both banks, pictures)
+        and its imports are deleted in one transaction. Publishes ExamDeleted per exam and CategoryDeleted; audited as
+        CATEGORY_DELETED. Refused (CONFLICT, with blockers) while anything stops it.
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80, description: "The category's name, typed to confirm." }
+      responses:
+        '200': { description: Deleted., content: { application/json: { schema: { $ref: '#/components/schemas/CategoryDeleted' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: Another service couldn't be asked; nothing was changed., content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
   /api/admin/catalog/categories/{categoryId}/restore:
     post:
       tags: [Admin exams]
@@ -1101,6 +1147,49 @@ components:
       description: The record version from the ETag header (optimistic locking).
       schema: { type: string }
   schemas:
+    CategoryDeletionPreview:
+      type: object
+      required: [categoryId, name, exams, subjects, topics, questions, pictures, keptSubjects, library, blockers]
+      properties:
+        categoryId: { type: string, format: uuid }
+        name: { type: string }
+        exams:
+          type: array
+          items:
+            type: object
+            required: [id, title, status, attempts, students]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+              attempts: { type: integer }
+              students: { type: integer }
+        subjects: { type: integer }
+        topics: { type: integer }
+        questions: { type: integer, description: In both banks. }
+        pictures: { type: integer }
+        keptSubjects: { type: array, items: { type: string } }
+        library:
+          type: object
+          required: [curricula, books, papers, images, otherMaterials]
+          properties:
+            curricula: { type: integer }
+            books: { type: integer }
+            papers: { type: integer }
+            images: { type: integer }
+            otherMaterials: { type: integer }
+        blockers: { type: array, items: { type: string }, description: Empty when the category can be deleted. }
+    CategoryDeleted:
+      type: object
+      required: [name, exams, subjects, topics, questions, pictures, curriculaMoved]
+      properties:
+        name: { type: string }
+        exams: { type: integer }
+        subjects: { type: integer }
+        topics: { type: integer }
+        questions: { type: integer }
+        pictures: { type: integer }
+        curriculaMoved: { type: integer }
     Category:
       type: object
       required: [id, name, slug]

@@ -17,6 +17,7 @@ import {
   useAdminCategories,
   type AdminCategory,
 } from './api';
+import { DeleteCategoryDialog } from './DeleteCategoryDialog';
 
 const schema = z.object({
   name: z.string().trim().min(2, 'Use at least 2 characters.').max(80, 'Use 80 characters or fewer.'),
@@ -31,11 +32,15 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-/** Exam categories (FR-CAT-01). A category with published exams can't be archived. */
+/**
+ * Exam categories (FR-CAT-01). A category with published exams can't be archived; one nobody used can be deleted with
+ * everything in it.
+ */
 export function CategoriesPage() {
   const queryClient = useQueryClient();
   const categories = useAdminCategories();
   const [editing, setEditing] = useState<AdminCategory | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<AdminCategory | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = () => {
@@ -141,6 +146,17 @@ export function CategoriesPage() {
                       >
                         {c.status === 'ACTIVE' ? 'Archive' : 'Restore'}
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => {
+                          setNotice(null);
+                          setDeleting(c);
+                        }}
+                      >
+                        Delete
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -148,6 +164,21 @@ export function CategoriesPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {deleting && (
+        <DeleteCategoryDialog
+          category={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(d) => {
+            setDeleting(null);
+            setNotice(
+              `${d.name} is deleted: ${d.exams} exam${d.exams === 1 ? '' : 's'} and ${d.questions} question${d.questions === 1 ? '' : 's'}.`,
+            );
+            refresh();
+            void queryClient.invalidateQueries({ queryKey: catalogKeys.exams() });
+          }}
+        />
       )}
 
       {editing !== null && (
