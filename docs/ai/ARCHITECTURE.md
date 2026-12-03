@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 7. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 8. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -48,7 +48,7 @@ Each module is a Java package, not a separate service.
 | Knowledge graph (6) | `graph` | 5b | **Built**: chapters and topics from approved materials (no AI), AI-suggested concepts kept only when the text contains them and approved by an admin, prerequisites, syllabus outcomes, checked facts with citations; search can focus on a topic |
 | Past-paper extraction (7) | `papers` | 6 | **Built**: MCQs read by rules (optional AI for missed pages), answers from the mark scheme, topic suggested from textbooks, admin review, download as the **existing import template** |
 | Generation and variations (8) | `generation` | 7 | **Built**: MCQs for one approved knowledge-map item, written only from evidence in approved material, cost checked first; automatic rule checks; drafts kept in the Temporary AI Bank |
-| Independent validation (9) | `validation` | 8 | Planned |
+| Independent validation (9) | `validation` | 8 | **Built**: a second model, not the writer and from another provider unless allowed, answers each draft blind from the pages it cites; fixed rules give PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE; admins settle disagreements; every check kept |
 | Image annotations (13) | `images` | 12 | Planned |
 
 Work done in other services:
@@ -188,6 +188,33 @@ stateDiagram-v2
   and Phase 9 sends reviewed questions to the question bank.
 - **Failure:** no budget or a permanent provider error stops the job (failed if nothing was written, otherwise
   completed with "Stopped early"). Temporary errors are retried by the job queue. An admin can stop a running job.
+
+## 5f. Independent answer checks (Phase 8)
+
+- **Who checks:** the model chosen for **Checking questions** (task VALIDATION). It must not be the model that wrote
+  the questions, and must come from a different provider unless AI settings allow the same provider (the report
+  records that). The admin starts checking after a cost check; nothing runs by itself.
+- **Blind:** one call per question. The checker sees the question, its options and the live pages the question cites
+  (same approved, current teaching material). It is never shown the writer's answer or explanation, so agreeing is
+  real agreement. If the cited pages were re-indexed or removed, no call is made and the result is
+  INSUFFICIENT_EVIDENCE.
+- **Fixed prompt** (`check-mcq-v1`), question and pages quoted as data. The checker returns its answer, whether the
+  pages prove it, a quote, its confidence, and problems by code.
+- **Rules, not AI, decide** (`Verdict`):
+  1. serious problem (more than one correct option, no correct option, a factual error) → FAIL;
+  2. no answer → INSUFFICIENT_EVIDENCE;
+  3. a different answer → NEEDS_REVIEW;
+  4. same answer but the pages don't prove it → INSUFFICIENT_EVIDENCE;
+  5. same answer with remarks (quote not found word for word in the pages, low confidence, a minor problem, or a
+     warning from the writing checks) → PASS_WITH_WARNINGS;
+  6. otherwise PASS.
+
+  Agreement is worked out by comparing the letters; the database refuses a pass without agreement, and a clean pass
+  without the quote found.
+- **Disagreements:** an admin decides the answer (the writer's, the checker's or another option). The question then
+  records the answer as the admin's. Checking again keeps the history.
+- **Not proof:** a pass means two independent models agree on what the pages say. A person still reviews every
+  question before it reaches students (Phase 9).
 
 ## 6. Security rules for the whole AI layer
 

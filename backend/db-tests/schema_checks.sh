@@ -227,6 +227,21 @@ deny knowledge "the same question twice"         "INSERT INTO generated_question
 deny knowledge "three options"                   "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\"]','A','E.','SIMPLE','$EV','$QH2')"
 deny knowledge "two answers"                     "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\",\"d\"]','AB','E.','SIMPLE','$EV','$QH2')"
 deny knowledge "approved straight from AI"       "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash,status) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\",\"d\"]','A','E.','SIMPLE','$EV','$QH2','APPROVED')"
-ok   knowledge "deleting a request removes its drafts" "DELETE FROM generation_request WHERE id='$GR'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM generated_question) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
+echo "== knowledge: independent answer checks"
+GQ=77000000-0000-0000-0000-000000000002
+VR="INSERT INTO validation_report (id,question_id,request_id,model_name,provider,same_provider,prompt_version,status,proposed_answer,checker_answer,agrees,quote_found)"
+ok   knowledge "a draft to check"                "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES ('$GQ','$GR','$CUR',5,'Which gas?','[\"a\",\"b\",\"c\",\"d\"]','B','E.','SIMPLE','$EV','$QH2')"
+ok   knowledge "a clean pass"                    "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','PASS','B','B',true,true)"
+ok   knowledge "a disagreement for a person"     "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','NEEDS_REVIEW','B','A',false,false)"
+deny knowledge "a pass when the answers differ"  "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','PASS_WITH_WARNINGS','B','A',false,false)"
+deny knowledge "agreeing is never the AI's say"  "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','NEEDS_REVIEW','B','A',true,false)"
+deny knowledge "a clean pass without proof"      "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','PASS','B','B',true,false)"
+deny knowledge "an unknown status"               "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','APPROVED','B','B',true,true)"
+ok   knowledge "no answer is not enough evidence" "$VR VALUES (gen_random_uuid(),'$GQ','$GR','GPT','OPENAI',false,'check-mcq-v1','INSUFFICIENT_EVIDENCE','B',NULL,false,false)"
+deny knowledge "an admin answer without a time"  "UPDATE generated_question SET answer_source='ADMIN' WHERE id='$GQ'"
+ok   knowledge "an admin settles the answer"     "UPDATE generated_question SET answer_source='ADMIN', answer_decided_at=now(), correct='A' WHERE id='$GQ'"
+deny knowledge "an unknown checking status"      "UPDATE generation_request SET check_status='DONE' WHERE id='$GR'"
+ok   knowledge "deleting a request removes its drafts" "DELETE FROM generation_request WHERE id='$GR'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM generated_question) OR EXISTS (SELECT 1 FROM validation_report) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

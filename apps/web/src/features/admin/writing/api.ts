@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import type { BadgeTone } from '@/components/ui';
 
-/** contracts/openapi/knowledge-service.yaml → AI question writing (AI extension Phase 7). */
+/** contracts/openapi/knowledge-service.yaml → AI question writing (Phase 7) and answer checks (Phase 8). */
 export type Mode = 'NEW' | 'VARIATION';
 export type RequestStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 export type Difficulty = 'SIMPLE' | 'MEDIUM' | 'HARD' | 'MIXED';
@@ -49,6 +49,41 @@ export interface WritingRequest {
   createdAt: string;
   finishedAt: string | null;
   version: number;
+  check: CheckRun;
+}
+
+export interface CheckRun {
+  status: RequestStatus | null;
+  jobId: string | null;
+  modelName: string | null;
+  warnings: string[];
+  error: string | null;
+}
+
+export type CheckStatus = 'PASS' | 'PASS_WITH_WARNINGS' | 'NEEDS_REVIEW' | 'FAIL' | 'INSUFFICIENT_EVIDENCE';
+
+export interface Issue {
+  code: string;
+  note: string;
+}
+
+/** The newest independent check of a question. */
+export interface Check {
+  id: string;
+  status: CheckStatus;
+  modelName: string;
+  provider: string;
+  sameProvider: boolean;
+  proposedAnswer: string;
+  checkerAnswer: string | null;
+  agrees: boolean;
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH' | null;
+  supported: boolean | null;
+  quote: string | null;
+  quoteFound: boolean;
+  issues: Issue[];
+  reasons: string[];
+  createdAt: string;
 }
 
 export interface WrittenQuestion {
@@ -66,6 +101,9 @@ export interface WrittenQuestion {
   status: 'DRAFT' | 'REJECTED';
   reviewNote: string | null;
   version: number;
+  answerSource: 'WRITER' | 'ADMIN';
+  answerNote: string | null;
+  check: Check | null;
 }
 
 export interface Detail {
@@ -107,6 +145,14 @@ export const STATUS: Record<RequestStatus, { label: string; tone: BadgeTone }> =
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
 };
 
+export const CHECK: Record<CheckStatus, { label: string; tone: BadgeTone }> = {
+  PASS: { label: 'Checked: agrees', tone: 'free' },
+  PASS_WITH_WARNINGS: { label: 'Agrees, with remarks', tone: 'warning' },
+  NEEDS_REVIEW: { label: 'Answers differ', tone: 'danger' },
+  FAIL: { label: 'Failed the check', tone: 'danger' },
+  INSUFFICIENT_EVIDENCE: { label: 'Not enough evidence', tone: 'warning' },
+};
+
 export const writingKeys = {
   all: ['admin', 'writing'] as const,
   list: () => [...writingKeys.all, 'list'] as const,
@@ -126,7 +172,8 @@ export const useRequest = (id: string) =>
   useQuery({
     queryKey: writingKeys.detail(id),
     queryFn: ({ signal }) => apiFetch<Detail>(`/admin/ai/generation/${id}`, { signal }),
-    refetchInterval: (q) => (running(q.state.data?.request.status) ? 3000 : false),
+    refetchInterval: (q) =>
+      running(q.state.data?.request.status) || running(q.state.data?.request.check.status ?? undefined) ? 3000 : false,
   });
 
 export const previewRequest = (input: RequestInput) =>
@@ -138,6 +185,39 @@ export const reviewQuestion = (q: WrittenQuestion, status: 'DRAFT' | 'REJECTED',
   apiFetch<Detail>(`/admin/ai/generation/${q.requestId}/questions/${q.id}`, {
     method: 'PUT',
     json: { status, note },
+    headers: { 'If-Match': `"${q.version}"` },
+  });
+
+export type CheckScope = 'UNCHECKED' | 'ALL' | 'QUESTION';
+
+export interface CheckInput {
+  scope: CheckScope;
+  questionId?: string | null;
+}
+
+export interface CheckPreview {
+  model: string | null;
+  free: boolean;
+  questions: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  monthLeftUsd: number;
+  dayLeftUsd: number;
+  jobLimitUsd: number;
+  blockedReason: string | null;
+}
+
+export const previewCheck = (requestId: string, input: CheckInput) =>
+  apiFetch<CheckPreview>(`/admin/ai/generation/${requestId}/check/preview`, { method: 'POST', json: input });
+
+export const startCheck = (requestId: string, input: CheckInput) =>
+  apiFetch<Detail>(`/admin/ai/generation/${requestId}/check`, { method: 'POST', json: input });
+
+export const decideAnswer = (q: WrittenQuestion, correct: string, note: string | null) =>
+  apiFetch<Detail>(`/admin/ai/generation/${q.requestId}/questions/${q.id}/answer`, {
+    method: 'PUT',
+    json: { correct, note },
     headers: { 'If-Match': `"${q.version}"` },
   });
 

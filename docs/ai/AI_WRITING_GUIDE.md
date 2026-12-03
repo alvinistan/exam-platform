@@ -4,8 +4,8 @@ Open **Admin → AI question writing**. AI writes multiple-choice questions for 
 material linked to it on the knowledge map. Every question names the pages it was written from.
 
 > Students never see these questions. They wait as **drafts** in the Temporary AI Bank. The answer is only the
-> writer's proposal: a different AI model checks it (Phase 8) and a person reviews it (Phase 9) before it can go to the
-> question bank.
+> writer's proposal: a different AI model checks it (section 5) and a person reviews it (Phase 9) before it can go to
+> the question bank.
 
 ## 1. Before you start
 
@@ -57,7 +57,33 @@ the explanation, key points and the pages it came from (click a book title to op
 - **Reject** a bad question. Say why: the reasons help improve the writing.
 - **Restore** a rejected question if you change your mind.
 
-## 5. If it goes wrong
+## 5. Check the answers with a second model
+
+In **AI settings → Model for each task**, choose a model for **Checking questions**. It can't be the writing model,
+and it must come from a different provider (for example Gemini writes, OpenAI checks) unless you allow the same
+provider there.
+
+On a request's page, **Independent answer check → Check answers** shows the model, how many questions and the cost.
+Nothing is sent until you click **Start checking**. The checking model answers each question **without seeing the
+proposed answer**, using only the pages the question cites, and quotes the words that prove its answer.
+
+Fixed rules, not the AI, give each question a result:
+
+| Result | Meaning | What to do |
+|---|---|---|
+| **Checked: agrees** | Same answer, and its proof is word for word in the pages | Still read it before approving |
+| **Agrees, with remarks** | Same answer, with a remark (proof not found word for word, unsure, wording, weak options…) | Read the remarks |
+| **Answers differ** | The checker chose another option (shown with a dashed red border) | **Decide the answer** after reading the pages |
+| **Failed the check** | More than one correct option, no correct option, or something wrong | Usually **Reject** |
+| **Not enough evidence** | The pages don't prove the answer, or were removed | Reject, or check the book yourself |
+
+**Decide the answer** lets you keep the writer's answer, take the checker's, or choose another option, with a note.
+The question then shows "Answer decided by an admin". **Check again** checks one question again (for example after
+the material changed); **Check all again** checks every draft. Earlier checks are kept.
+
+Two AI models agreeing is not proof. A person still reviews every question before students see it.
+
+## 6. If it goes wrong
 
 | What you see | What to do |
 |---|---|
@@ -67,3 +93,6 @@ the explanation, key points and the pages it came from (click a book title to op
 | "No approved textbook, notes or syllabus is linked to this topic yet" | Approve the material, then **Index again**, and approve the topic on the knowledge map |
 | "Stopped early" | The budget ran out or the provider refused. The questions written are kept |
 | Few questions passed the checks | Choose a narrower topic with more pages, or ask for fewer questions |
+| "No model is chosen for checking questions" | AI settings → Model for each task → Checking questions |
+| "The checking model is the model that wrote these questions" | Choose a different checking model |
+| "Not checked (n): the checker's reply wasn't usable" | **Check again** on those questions; if it keeps happening, try another checking model |

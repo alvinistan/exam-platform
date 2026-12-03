@@ -36,6 +36,7 @@ const request = (extra: Record<string, unknown> = {}) => ({
   createdAt: '2026-11-29T08:00:00Z',
   finishedAt: '2026-11-29T08:01:00Z',
   version: 1,
+  check: { status: null, jobId: null, modelName: null, warnings: [], error: null },
   ...extra,
 });
 
@@ -54,6 +55,28 @@ const question = (n: number, extra: Record<string, unknown> = {}) => ({
   status: 'DRAFT',
   reviewNote: null,
   version: 0,
+  answerSource: 'WRITER',
+  answerNote: null,
+  check: null,
+  ...extra,
+});
+
+const check = (extra: Record<string, unknown> = {}) => ({
+  id: 'c1',
+  status: 'PASS',
+  modelName: 'GPT checker',
+  provider: 'OPENAI',
+  sameProvider: false,
+  proposedAnswer: 'B',
+  checkerAnswer: 'B',
+  agrees: true,
+  confidence: 'HIGH',
+  supported: true,
+  quote: 'Photosynthesis takes place in the chloroplast',
+  quoteFound: true,
+  issues: [],
+  reasons: [],
+  createdAt: '2026-11-29T09:00:00Z',
   ...extra,
 });
 
@@ -170,5 +193,101 @@ describe('AI question writing', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(sent).toEqual({ ifMatch: '"0"', body: { status: 'REJECTED', note: 'Too easy' } }));
     expect(await screen.findByText('Rejected: Too easy')).toBeInTheDocument();
+  });
+
+  it('checks answers with a second model after a cost check', async () => {
+    let sent: unknown = null;
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () => jsonResponse({ request: request(), questions: [question(1), question(2)] }),
+      'POST /api/admin/ai/generation/req-1/check/preview': () =>
+        jsonResponse({
+          model: 'GPT checker',
+          free: true,
+          questions: 2,
+          tokensIn: 1400,
+          tokensOut: 1000,
+          costUsd: 0,
+          monthLeftUsd: 0,
+          dayLeftUsd: 0,
+          jobLimitUsd: 0,
+          blockedReason: null,
+        }),
+      'POST /api/admin/ai/generation/req-1/check': ({ body }) => {
+        sent = body;
+        return jsonResponse(
+          {
+            request: request({
+              check: { status: 'QUEUED', jobId: 'job-2', modelName: 'GPT checker', warnings: [], error: null },
+            }),
+            questions: [question(1), question(2)],
+          },
+          202,
+        );
+      },
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    expect(await screen.findByText('Not checked yet.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check answers (2)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Check answers' });
+    expect(await within(dialog).findByText(/2 questions, about \$0\.00/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/GPT checker/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start checking' }));
+    await waitFor(() => expect(sent).toEqual({ scope: 'UNCHECKED' }));
+    expect(await screen.findByRole('button', { name: 'Stop checking' })).toBeInTheDocument();
+  });
+
+  it('shows where the two models disagree, and lets an admin decide the answer', async () => {
+    let sent: { body: unknown; ifMatch: string | null } | null = null;
+    const differs = check({
+      status: 'NEEDS_REVIEW',
+      checkerAnswer: 'A',
+      agrees: false,
+      confidence: 'MEDIUM',
+      quote: 'made up words',
+      quoteFound: false,
+      reasons: ['The checker chose A; the question says B.'],
+    });
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () =>
+        jsonResponse({
+          request: request({
+            check: { status: 'COMPLETED', jobId: 'job-2', modelName: 'GPT checker', warnings: [], error: null },
+          }),
+          questions: [question(1, { check: check() }), question(2, { check: differs })],
+        }),
+      'PUT /api/admin/ai/generation/req-1/questions/q2/answer': ({ body, init }) => {
+        sent = { body, ifMatch: new Headers(init?.headers).get('If-Match') };
+        return jsonResponse({
+          request: request(),
+          questions: [
+            question(1, { check: check() }),
+            question(2, { check: differs, correct: 'A', answerSource: 'ADMIN', answerNote: 'Page 12', version: 1 }),
+          ],
+        });
+      },
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    expect(await screen.findByText('1 agree · 1 disagree')).toBeInTheDocument();
+    const q1 = screen.getByLabelText('Question 1');
+    expect(within(q1).getByText('Checked: agrees')).toBeInTheDocument();
+    expect(within(q1).getByText('Found in the cited pages')).toBeInTheDocument();
+    expect(within(q1).queryByRole('button', { name: /Decide the answer/ })).not.toBeInTheDocument();
+
+    const q2 = screen.getByLabelText('Question 2');
+    expect(within(q2).getByText('Answers differ')).toBeInTheDocument();
+    expect(within(q2).getByText('(checker’s answer)').closest('li')).toHaveTextContent('nucleus');
+    expect(within(q2).getByText('The checker chose A; the question says B.')).toBeInTheDocument();
+    expect(within(q2).getByText('Not found word for word in the cited pages')).toBeInTheDocument();
+
+    await userEvent.click(within(q2).getByRole('button', { name: 'Decide the answer of question 2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Decide the answer' });
+    expect(within(dialog).getByRole('radio', { name: /chloroplast.*the writer’s answer/ })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('radio', { name: /nucleus.*the checker’s answer/ }));
+    await userEvent.type(within(dialog).getByLabelText('Note (optional)'), 'Page 12');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save the answer' }));
+    await waitFor(() => expect(sent).toEqual({ ifMatch: '"0"', body: { correct: 'A', note: 'Page 12' } }));
+    expect(await screen.findByText('Answer decided by an admin: Page 12')).toBeInTheDocument();
   });
 });

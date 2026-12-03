@@ -25,6 +25,8 @@ tags:
     description: Reading MCQs from past papers and mark schemes, review, and export as the question import template (Phase 6)
   - name: Admin question writing
     description: AI-written MCQ drafts from approved material, the cost check before writing, and rejecting drafts (Phase 7)
+  - name: Admin answer checks
+    description: A second, independent model answers each AI-written draft blind; fixed rules give the result; admins settle disagreements (Phase 8)
   - name: Admin knowledge graph
     description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
@@ -1351,6 +1353,106 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/check/preview:
+    post:
+      tags: [Admin answer checks]
+      operationId: previewAnswerCheck
+      summary: What checking would use and cost; nothing is called or charged
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInput' }
+      responses:
+        '200':
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckPreview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/check:
+    post:
+      tags: [Admin answer checks]
+      operationId: startAnswerCheck
+      summary: Check drafts with the checking (VALIDATION) model
+      description: >-
+        Queues an ANSWER_CHECK job, one AI call per question. The checker sees only the question, its options and the
+        live pages it cites; never the writer's answer or explanation. 409 when no checking model is chosen, when it is
+        the writing model or (unless AI settings allow it) from the same provider, while writing or checking is still
+        running, when there is nothing to check, or for a rejected question. With no budget the job fails with the
+        reason (check the preview first).
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInput' }
+      responses:
+        '202':
+          description: The request, with its checking run queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}/checks:
+    get:
+      tags: [Admin answer checks]
+      operationId: listAnswerChecks
+      summary: Every check of a question, newest first
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The checks.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CheckReport' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}/answer:
+    put:
+      tags: [Admin answer checks]
+      operationId: decideGeneratedAnswer
+      summary: The admin settles the answer of a draft (after a disagreement, for example)
+      description: The answer is then recorded as the admin's (`answerSource` ADMIN). 409 for a rejected question or a stale If-Match.
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correct]
+              properties:
+                correct: { type: string, pattern: '^[A-Ea-e]$' }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2044,6 +2146,7 @@ components:
         createdAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer }
+        check: { $ref: '#/components/schemas/CheckRun' }
     GeneratedQuestion:
       type: object
       required: [id, requestId, position, question, options, correct, explanation, keyPoints, difficulty, evidence, warnings, status, createdAt, version]
@@ -2065,9 +2168,91 @@ components:
         reviewNote: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         version: { type: integer }
+        answerSource: { type: string, enum: [WRITER, ADMIN], description: "WRITER: the writing model's proposal. ADMIN: settled by an admin." }
+        answerDecidedBy: { type: [string, 'null'], format: uuid }
+        answerDecidedAt: { type: [string, 'null'], format: date-time }
+        answerNote: { type: [string, 'null'] }
+        check:
+          description: The newest independent check; null when never checked.
+          oneOf:
+            - { $ref: '#/components/schemas/Check' }
+            - { type: 'null' }
     GenerationDetail:
       type: object
       required: [request, questions]
       properties:
         request: { $ref: '#/components/schemas/GenerationRequest' }
         questions: { type: array, items: { $ref: '#/components/schemas/GeneratedQuestion' } }
+    CheckRun:
+      type: object
+      description: The latest checking run of a request; status null when never checked.
+      required: [warnings]
+      properties:
+        status: { type: [string, 'null'], enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, null] }
+        jobId: { type: [string, 'null'], format: uuid }
+        modelName: { type: [string, 'null'] }
+        warnings: { type: array, items: { type: string } }
+        error: { type: [string, 'null'] }
+    CheckInput:
+      type: object
+      required: [scope]
+      properties:
+        scope: { type: string, enum: [UNCHECKED, ALL, QUESTION], description: "UNCHECKED: drafts never checked. ALL: every draft. QUESTION: one draft again." }
+        questionId: { type: [string, 'null'], format: uuid, description: Required for QUESTION. }
+    CheckPreview:
+      type: object
+      required: [free, questions, tokensIn, tokensOut, costUsd]
+      properties:
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        questions: { type: integer, description: "Questions to check; one AI call each." }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        costUsd: { type: number }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        jobLimitUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'] }
+    CheckIssue:
+      type: object
+      required: [code, note]
+      properties:
+        code: { type: string, enum: [MORE_THAN_ONE_CORRECT, NO_CORRECT_OPTION, FACTUAL_ERROR, NOT_IN_EVIDENCE, UNCLEAR_WORDING, GIVES_AWAY_ANSWER, WEAK_OPTIONS, WRONG_LEVEL, OTHER] }
+        note: { type: string }
+    CheckStatus:
+      type: string
+      enum: [PASS, PASS_WITH_WARNINGS, NEEDS_REVIEW, FAIL, INSUFFICIENT_EVIDENCE]
+      description: >-
+        Given by fixed rules, not the AI. FAIL: a serious problem (more than one correct option, no correct option, a
+        factual error). INSUFFICIENT_EVIDENCE: no answer from the checker, or the pages don't prove it. NEEDS_REVIEW: the
+        checker chose a different answer. PASS_WITH_WARNINGS: same answer with remarks. PASS: same answer, proof found
+        word for word in the cited pages.
+    Check:
+      type: object
+      required: [id, status, modelName, provider, sameProvider, proposedAnswer, agrees, quoteFound, issues, reasons, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/CheckStatus' }
+        modelName: { type: string }
+        provider: { type: string }
+        sameProvider: { type: boolean, description: "True only when AI settings allow the writer's provider." }
+        proposedAnswer: { type: string, pattern: '^[A-E]$', description: The answer on the question when it was checked. }
+        checkerAnswer: { type: [string, 'null'], pattern: '^[A-E]$' }
+        agrees: { type: boolean, description: "Worked out by comparing the two answers." }
+        confidence: { type: [string, 'null'], enum: [LOW, MEDIUM, HIGH, null] }
+        supported: { type: [boolean, 'null'] }
+        quote: { type: [string, 'null'] }
+        quoteFound: { type: boolean }
+        issues: { type: array, items: { $ref: '#/components/schemas/CheckIssue' } }
+        reasons: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+    CheckReport:
+      allOf:
+        - { $ref: '#/components/schemas/Check' }
+        - type: object
+          required: [questionId, promptVersion]
+          properties:
+            questionId: { type: string, format: uuid }
+            jobId: { type: [string, 'null'], format: uuid }
+            writerModel: { type: [string, 'null'] }
+            promptVersion: { type: string }

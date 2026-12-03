@@ -2,15 +2,13 @@ package com.leenex.exam.knowledge.generation;
 
 import com.leenex.exam.knowledge.ai.AiGateway;
 import com.leenex.exam.knowledge.ai.AiModel;
-import com.leenex.exam.knowledge.ai.AiProviders;
 import com.leenex.exam.knowledge.ai.AiStore;
 import com.leenex.exam.knowledge.ai.AiTask;
-import com.leenex.exam.knowledge.ai.UsageStore;
+import com.leenex.exam.knowledge.ai.CostCheck;
 import com.leenex.exam.knowledge.graph.Names;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,17 +42,15 @@ public class GenerationService {
     private final GenerationStore store;
     private final QuestionGeneration job;
     private final AiStore ai;
-    private final AiProviders providers;
-    private final UsageStore usage;
+    private final CostCheck costs;
     private final TransactionTemplate tx;
 
-    public GenerationService(GenerationStore store, QuestionGeneration job, AiStore ai, AiProviders providers,
-            UsageStore usage, TransactionTemplate tx) {
+    public GenerationService(GenerationStore store, QuestionGeneration job, AiStore ai, CostCheck costs,
+            TransactionTemplate tx) {
         this.store = store;
         this.job = job;
         this.ai = ai;
-        this.providers = providers;
-        this.usage = usage;
+        this.costs = costs;
         this.tx = tx;
     }
 
@@ -76,39 +72,15 @@ public class GenerationService {
                 in.instructions(), in.seed(), ev.blocks());
         int tokensIn = AiGateway.estimateTokens(sample) * calls;
         int tokensOut = QuestionGeneration.OUTPUT_TOKENS_PER_QUESTION * in.count();
-        BigDecimal month = ai.limit(AiStore.Scope.MONTH);
-        BigDecimal day = ai.limit(AiStore.Scope.DAY);
-        BigDecimal jobLimit = ai.limit(AiStore.Scope.JOB);
-        UsageStore.Summary s = usage.summary(Instant.now());
-        BigDecimal monthLeft = month.subtract(s.monthUsd()).max(BigDecimal.ZERO);
-        BigDecimal dayLeft = day.subtract(s.todayUsd()).max(BigDecimal.ZERO);
-        String blocked = null;
-        BigDecimal cost = BigDecimal.ZERO;
-        if (ev.blocks().isEmpty()) {
-            blocked = "No approved textbook, notes or syllabus is linked to this topic yet.";
-        }
-        if (model == null) {
-            blocked = "No model is chosen for writing questions in AI settings.";
-        } else {
-            if (!model.enabled()) {
-                blocked = "The writing model is turned off in AI settings.";
-            } else if (!providers.get(model.provider()).configured()) {
-                blocked = "The " + providers.get(model.provider()).displayName() + " key isn't set on the server.";
-            } else if (!model.free() && (model.inputPricePerMtok() == null || model.outputPricePerMtok() == null)) {
-                blocked = "The writing model has no price; enter it in AI settings.";
-            }
-            cost = AiGateway.cost(model, tokensIn, tokensOut);
-            if (blocked == null && !model.free()) {
-                if (cost.compareTo(monthLeft) > 0) {
-                    blocked = month.signum() == 0 ? "Paid AI calls are blocked: the monthly budget is $0."
-                            : "This would pass what is left of this month's budget.";
-                } else if (cost.compareTo(dayLeft) > 0) {
-                    blocked = "This would pass what is left of today's budget.";
-                } else if (cost.compareTo(jobLimit) > 0) {
-                    blocked = "This would pass the per-job budget. Ask for fewer questions or raise the limit.";
-                }
-            }
-        }
+        CostCheck.Estimate e = costs.estimate(model, "writing", "No model is chosen for writing questions in AI settings.",
+                "questions", tokensIn, tokensOut);
+        String blocked = e.modelProblem() != null ? e.modelProblem()
+                : ev.blocks().isEmpty() ? "No approved textbook, notes or syllabus is linked to this topic yet."
+                : e.budgetProblem();
+        BigDecimal cost = e.costUsd();
+        BigDecimal monthLeft = e.monthLeftUsd();
+        BigDecimal dayLeft = e.dayLeftUsd();
+        BigDecimal jobLimit = e.jobLimitUsd();
         return new Preview(model == null ? null : model.displayName(), model != null && model.free(), sources, calls, tokensIn,
                 tokensOut, cost, monthLeft, dayLeft, jobLimit, blocked);
     }
@@ -179,7 +151,7 @@ public class GenerationService {
         return s == null || s.isBlank() ? null : s.strip();
     }
 
-    static ApiException invalid(String field, String message) {
+    public static ApiException invalid(String field, String message) {
         return new ApiException(ProblemCode.VALIDATION_FAILED, "One or more fields are invalid.",
                 Map.of("errors", new ArrayList<>(List.of(Map.of("field", field, "message", message)))));
     }
