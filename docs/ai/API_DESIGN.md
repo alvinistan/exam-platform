@@ -68,13 +68,30 @@ All under `/api/admin/ai/materials/{id}`. Every change returns the whole structu
 | `POST /api/admin/ai/materials/{id}/embed` | Make missing embeddings (202). 409 without a model |
 | `POST /api/admin/ai/retrieval/embed-all` | Queue embeddings for every approved material missing some (202) |
 
+## Built (Phase 5b): knowledge graph
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/graph?curriculumId` | Every node and link of a curriculum, and how many wait for review |
+| `POST /api/admin/ai/graph/approve-proposed?curriculumId` | Approve all proposed nodes, and links whose ends are approved |
+| `POST /api/admin/ai/graph/nodes` | Add a node (approved). 409 if the name is taken |
+| `GET /api/admin/ai/graph/nodes/{id}` | Node, links, evidence (up to 20 pieces), outcomes, facts |
+| `PUT /api/admin/ai/graph/nodes/{id}` + `If-Match` `{name, description, status}` | Rename, approve, reject |
+| `POST /api/admin/ai/graph/nodes/{id}/merge` `{sourceIds}` | Merge nodes of the same kind into this one |
+| `POST /api/admin/ai/graph/edges` `{fromId, toId, relation}` | Add a link (rules and loop check) |
+| `PUT /api/admin/ai/graph/edges/{id}` `{status}`, `DELETE …/edges/{id}` | Approve, reject or remove a link |
+| `POST /api/admin/ai/graph/nodes/{id}/outcomes`, `DELETE …/outcomes/{id}` | Syllabus outcomes |
+| `POST /api/admin/ai/graph/nodes/{id}/facts` `{statement, chunkId}`, `DELETE …/facts/{id}` | Checked facts with a citation |
+| `POST /api/admin/ai/materials/{id}/concepts` | Ask the reading model for concepts (202). 409 without a reading model |
+| `POST /api/admin/ai/retrieval/search` + `nodeId` | Focus search on a node; hits get `graphRank` |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
 
 | Phase | Endpoints |
 |---|---|
-| 5b | `GET /api/admin/ai/graph/nodes/{id}`, `GET/PUT /api/admin/ai/retrieval/config` |
+| later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
 | 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
 | 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |
 | 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |

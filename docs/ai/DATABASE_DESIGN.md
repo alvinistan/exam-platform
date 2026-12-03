@@ -82,12 +82,19 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `material_version` (changed) | + `chunked_at`, `chunk_count` | |
 | `chunk` | `version_id`, `section_id`, `position`, `page_from`, `page_to`, `text`, `char_count`, `content_hash` (sha256), `tsv` (generated, GIN), `embedding vector(768)` (HNSW, cosine), `embedding_model_id`, `embedded_at` | One position per version; embedding ⇔ `embedded_at` |
 
+### V5 — built (Phase 5b): knowledge graph
+
+| Table | Columns | Rules |
+|---|---|---|
+| `knowledge_node` | `curriculum_id`, `kind` (CHAPTER / TOPIC / SUBTOPIC / CONCEPT), `name`, `match_key`, `description`, `status` (PROPOSED / APPROVED / REJECTED), `origin` (STRUCTURE / AI / MANUAL), `reviewed_by`, `reviewed_at`, `version` | One node per curriculum, kind and `match_key` (name without numbering, lower case) |
+| `knowledge_edge` | `from_id`, `to_id`, `relation` (CONTAINS / COVERS / PREREQUISITE / RELATED), `status`, `origin`, `created_by` | One per pair and relation; never to itself; no loops (checked in code) |
+| `node_source` | `node_id`, `chunk_id` | Deleted with the node or the piece |
+| `syllabus_outcome` | `node_id`, `code`, `text`, `position` | |
+| `approved_fact` | `node_id`, `statement`, `chunk_id` (set null when the piece is replaced), `material_id`, `page_from`, `page_to` | Always names its material and pages |
+| `material_version` (changed) | + `graph_linked_at` | |
+
 ### Planned
 
-**V5 — Phase 5b, knowledge graph:**
-
-- `syllabus_outcome`, `approved_fact`
-- `knowledge_node`, `knowledge_edge` (from, to, relation type, weight), `node_source` (node → chunk / page)
 
 **V6 — Phases 7–8, generation and validation:**
 

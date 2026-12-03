@@ -21,6 +21,8 @@ tags:
     description: Providers (key set or not, never the key), models and prices, the model for each task, budgets, usage (Phase 5)
   - name: Admin retrieval
     description: Search pieces of approved materials, embeddings, and a test search with evidence (Phase 5)
+  - name: Admin knowledge graph
+    description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
     description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
 security:
@@ -826,6 +828,272 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph:
+    get:
+      tags: [Admin knowledge graph]
+      operationId: getKnowledgeGraph
+      summary: Every node and link of a curriculum
+      parameters:
+        - { name: curriculumId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The graph.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeGraph' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/graph/approve-proposed:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: approveProposedGraph
+      summary: Approve every proposed node, and every proposed link whose two ends are approved
+      parameters:
+        - { name: curriculumId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: How many were approved.
+          content:
+            application/json:
+              schema: { type: object, required: [approved], properties: { approved: { type: integer } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/graph/nodes:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addGraphNode
+      summary: Add a chapter, topic, subtopic or concept (approved at once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphNodeInput' }
+      responses:
+        '201':
+          description: The new node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph/nodes/{nodeId}:
+    get:
+      tags: [Admin knowledge graph]
+      operationId: getGraphNode
+      summary: A node with its links, evidence, syllabus outcomes and checked facts
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin knowledge graph]
+      operationId: updateGraphNode
+      summary: Rename, describe, approve or reject a node
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphNodeUpdate' }
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph/nodes/{nodeId}/merge:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: mergeGraphNodes
+      summary: Merge nodes of the same kind into this one (links, evidence, outcomes and facts move here)
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceIds]
+              properties:
+                sourceIds: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The merged node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/nodes/{nodeId}/outcomes:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addSyllabusOutcome
+      summary: Add a syllabus outcome to a chapter or topic
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                code: { type: [string, 'null'], maxLength: 40 }
+                text: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/outcomes/{outcomeId}:
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteSyllabusOutcome
+      summary: Remove a syllabus outcome
+      parameters:
+        - { name: outcomeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/nodes/{nodeId}/facts:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addApprovedFact
+      summary: Add a checked fact, citing a piece of approved material of the same curriculum
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement, chunkId]
+              properties:
+                statement: { type: string, minLength: 3, maxLength: 1000 }
+                chunkId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/facts/{factId}:
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteApprovedFact
+      summary: Remove a checked fact
+      parameters:
+        - { name: factId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/edges:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addGraphEdge
+      summary: Link two nodes of the same curriculum
+      description: >-
+        CONTAINS goes from a chapter to a topic or from a topic to a subtopic; COVERS from a chapter or topic to a
+        concept. CONTAINS and PREREQUISITE links may not form a loop. RELATED is stored once for both directions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphEdgeInput' }
+      responses:
+        '201':
+          description: The node the link starts from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/edges/{edgeId}:
+    put:
+      tags: [Admin knowledge graph]
+      operationId: setGraphEdgeStatus
+      summary: Approve or reject a link
+      parameters:
+        - { name: edgeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { $ref: '#/components/schemas/GraphStatus' } } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteGraphEdge
+      summary: Remove a link
+      parameters:
+        - { name: edgeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/concepts:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: suggestConcepts
+      summary: Ask the reading model for the key concepts of an approved material
+      description: >-
+        Budget-checked like every AI call. A concept is kept only if its name appears word for word in the piece it
+        came from; everything is added as PROPOSED for review. 409 unless the material is approved and indexed and a
+        reading (EXTRACTION) model is chosen.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1169,6 +1437,7 @@ components:
         query: { type: string, minLength: 1, maxLength: 500 }
         curriculumId: { type: [string, 'null'], format: uuid }
         materialId: { type: [string, 'null'], format: uuid }
+        nodeId: { type: [string, 'null'], format: uuid, description: 'Focus on this knowledge-graph node and its approved neighbours.' }
         limit: { type: [integer, 'null'], minimum: 1, maximum: 20, default: 10 }
     SearchHit:
       type: object
@@ -1185,6 +1454,7 @@ components:
         text: { type: string }
         keywordRank: { type: [integer, 'null'] }
         meaningRank: { type: [integer, 'null'] }
+        graphRank: { type: [integer, 'null'], description: 'Rank among pieces of the focus node and its neighbours.' }
         similarity: { type: [number, 'null'], description: 'Cosine similarity, when found by meaning.' }
         score: { type: number, description: 'Reciprocal rank fusion score.' }
     SearchResult:
@@ -1207,3 +1477,125 @@ components:
         embeddedWithOtherModel: { type: integer }
         embeddingModel: { type: [string, 'null'] }
         canEmbed: { type: boolean }
+    GraphStatus:
+      type: string
+      enum: [PROPOSED, APPROVED, REJECTED]
+    GraphNodeKind:
+      type: string
+      enum: [CHAPTER, TOPIC, SUBTOPIC, CONCEPT]
+    GraphNodeInput:
+      type: object
+      required: [curriculumId, kind, name]
+      properties:
+        curriculumId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/GraphNodeKind' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+    GraphNodeUpdate:
+      type: object
+      required: [name, status]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+    GraphNode:
+      type: object
+      required: [id, curriculumId, kind, name, status, origin, sourceCount, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        curriculumId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/GraphNodeKind' }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+        origin: { type: string, enum: [STRUCTURE, AI, MANUAL] }
+        sourceCount: { type: integer, description: 'Pieces of approved, current material linked to it.' }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    GraphEdgeInput:
+      type: object
+      required: [fromId, toId, relation]
+      properties:
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        relation: { type: string, enum: [CONTAINS, COVERS, PREREQUISITE, RELATED] }
+    GraphEdge:
+      type: object
+      required: [id, fromId, toId, relation, status, origin, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        relation: { type: string, enum: [CONTAINS, COVERS, PREREQUISITE, RELATED] }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+        origin: { type: string, enum: [STRUCTURE, AI, MANUAL] }
+        createdAt: { type: string, format: date-time }
+    KnowledgeGraph:
+      type: object
+      required: [curriculumId, nodes, edges, proposed]
+      properties:
+        curriculumId: { type: string, format: uuid }
+        nodes: { type: array, items: { $ref: '#/components/schemas/GraphNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/GraphEdge' } }
+        proposed: { type: integer, description: 'Nodes and links waiting for review.' }
+    GraphNodeDetail:
+      type: object
+      required: [node, edges, sources, outcomes, facts]
+      properties:
+        node: { $ref: '#/components/schemas/GraphNode' }
+        edges:
+          type: array
+          items:
+            type: object
+            required: [edge, direction, otherId, otherName, otherKind]
+            properties:
+              edge: { $ref: '#/components/schemas/GraphEdge' }
+              direction: { type: string, enum: [IN, OUT] }
+              otherId: { type: string, format: uuid }
+              otherName: { type: string }
+              otherKind: { $ref: '#/components/schemas/GraphNodeKind' }
+        sources:
+          type: array
+          description: Up to 20 pieces of approved, current material where it is taught.
+          items:
+            type: object
+            required: [chunkId, materialId, materialTitle, pageFrom, pageTo, text]
+            properties:
+              chunkId: { type: string, format: uuid }
+              materialId: { type: string, format: uuid }
+              materialTitle: { type: string }
+              sectionTitle: { type: [string, 'null'] }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+              text: { type: string }
+        outcomes:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, text, position, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              nodeId: { type: string, format: uuid }
+              code: { type: [string, 'null'] }
+              text: { type: string }
+              position: { type: integer }
+              createdAt: { type: string, format: date-time }
+        facts:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, statement, materialId, materialTitle, pageFrom, pageTo, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              nodeId: { type: string, format: uuid }
+              statement: { type: string }
+              chunkId: { type: [string, 'null'], format: uuid, description: 'Null once the cited piece was re-indexed; material and pages remain.' }
+              materialId: { type: string, format: uuid }
+              materialTitle: { type: string }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+              createdBy: { type: [string, 'null'], format: uuid }
+              createdAt: { type: string, format: date-time }

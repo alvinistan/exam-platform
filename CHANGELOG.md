@@ -1,5 +1,21 @@
 # Changelog
 
+## AI extension Phase 5b — knowledge map
+
+- **Admin → Knowledge map** (new): the chapters, topics and concepts of each curriculum, how they connect, where each
+  is taught, syllabus outcomes and checked facts.
+- Approved materials add their approved chapters and topics automatically (no AI). The same chapter in two books
+  becomes one entry, with evidence from both.
+- **Suggest concepts** (optional, uses the reading model and the budget): a concept is kept only if the book contains
+  it word for word, and waits for approval. The book text is treated as data, never as instructions.
+- Links: contains, covers, must be learned before, related; loops are refused. Merge duplicates.
+- Checked facts must cite approved material of the same curriculum.
+- **Material search** can focus on a topic: its pieces, and those of its subtopics, concepts and prerequisites, rank
+  higher.
+- Migration V5 (`knowledge_node`, `knowledge_edge`, `node_source`, `syllabus_outcome`, `approved_fact`). Database tests,
+  contract, admin guide `docs/ai/KNOWLEDGE_MAP_GUIDE.md`.
+- Materials approved before this release: click **Index again** once to put them on the map.
+
 ## AI extension Phase 5 — AI settings, budgets and search over approved materials
 
 - **AI providers** (ADR-019): OpenAI, Google Gemini, and any service that speaks the OpenAI API (e.g. OpenRouter).

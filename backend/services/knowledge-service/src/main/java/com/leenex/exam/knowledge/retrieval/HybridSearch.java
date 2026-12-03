@@ -32,12 +32,17 @@ public class HybridSearch {
         HYBRID, KEYWORD_ONLY
     }
 
-    public record Query(String text, UUID curriculumId, UUID materialId, int limit) {
+    /** @param nodeId optional knowledge-graph node to focus on: its pieces, and its approved neighbours', rank higher */
+    public record Query(String text, UUID curriculumId, UUID materialId, UUID nodeId, int limit) {
+
+        public Query(String text, UUID curriculumId, UUID materialId, int limit) {
+            this(text, curriculumId, materialId, null, limit);
+        }
     }
 
     public record Hit(UUID chunkId, UUID materialId, String materialTitle, int versionNo, UUID sectionId,
             String sectionTitle, int pageFrom, int pageTo, String text, Integer keywordRank, Integer meaningRank,
-            Double similarity, double score) {
+            Integer graphRank, Double similarity, double score) {
     }
 
     public record Result(Mode mode, String notice, List<Hit> hits) {
@@ -86,7 +91,36 @@ public class HybridSearch {
                 notice = "Keyword search only: " + e.getMessage();
             }
         }
-        return new Result(notice == null ? Mode.HYBRID : Mode.KEYWORD_ONLY, notice, fuse(keyword, meaning, q.limit()));
+        List<Row> graph = q.nodeId() == null ? List.of() : graph(q);
+        return new Result(notice == null ? Mode.HYBRID : Mode.KEYWORD_ONLY, notice, fuse(keyword, meaning, graph, q.limit()));
+    }
+
+    /**
+     * Pieces linked to the focus node and to its approved neighbours: what it contains (all levels down), what it
+     * covers, its prerequisites and related nodes. The node's own pieces come first, then by keyword match.
+     */
+    private List<Row> graph(Query q) {
+        return jdbc.sql(COLUMNS + ", NULL::float8 AS distance" + FROM + """
+                          AND c.id IN (
+                              SELECT ns.chunk_id FROM node_source ns
+                               WHERE ns.node_id IN (
+                                   WITH RECURSIVE down(id) AS (
+                                       SELECT CAST(:node AS uuid)
+                                       UNION
+                                       SELECT e.to_id FROM knowledge_edge e JOIN down d ON e.from_id = d.id
+                                        WHERE e.relation = 'CONTAINS' AND e.status = 'APPROVED')
+                                   SELECT id FROM down
+                                   UNION
+                                   SELECT CASE WHEN e.from_id = :node THEN e.to_id ELSE e.from_id END
+                                     FROM knowledge_edge e
+                                    WHERE (e.from_id = :node OR e.to_id = :node) AND e.status = 'APPROVED'
+                                      AND e.relation IN ('COVERS', 'PREREQUISITE', 'RELATED')))
+                          AND EXISTS (SELECT 1 FROM knowledge_node n WHERE n.id = :node AND n.status = 'APPROVED')
+                        ORDER BY (c.id IN (SELECT chunk_id FROM node_source WHERE node_id = :node)) DESC,
+                                 ts_rank_cd(c.tsv, websearch_to_tsquery('english', :q)) DESC, c.position, c.id
+                        LIMIT :n""")
+                .param("q", q.text()).param("node", q.nodeId()).param("curriculum", q.curriculumId())
+                .param("material", q.materialId()).param("n", CANDIDATES).query(this::row).list();
     }
 
     private List<Row> keyword(Query q) {
@@ -119,26 +153,33 @@ public class HybridSearch {
                 d == null ? null : ((Number) d).doubleValue());
     }
 
-    static List<Hit> fuse(List<Row> keyword, List<Row> meaning, int limit) {
-        record Acc(Row row, Integer k, Integer m, Double distance, double score) {
+    static List<Hit> fuse(List<Row> keyword, List<Row> meaning, List<Row> graph, int limit) {
+        record Acc(Row row, Integer k, Integer m, Integer g, Double distance, double score) {
         }
         Map<UUID, Acc> by = new HashMap<>();
         for (int i = 0; i < keyword.size(); i++) {
             Row r = keyword.get(i);
-            by.put(r.chunkId(), new Acc(r, i + 1, null, null, 1.0 / (RRF_K + i + 1)));
+            by.put(r.chunkId(), new Acc(r, i + 1, null, null, null, 1.0 / (RRF_K + i + 1)));
         }
         for (int i = 0; i < meaning.size(); i++) {
             Row r = meaning.get(i);
             double add = 1.0 / (RRF_K + i + 1);
             int rank = i + 1;
-            by.merge(r.chunkId(), new Acc(r, null, rank, r.distance(), add),
-                    (a, b) -> new Acc(a.row(), a.k(), rank, r.distance(), a.score() + add));
+            by.merge(r.chunkId(), new Acc(r, null, rank, null, r.distance(), add),
+                    (a, b) -> new Acc(a.row(), a.k(), rank, null, r.distance(), a.score() + add));
+        }
+        for (int i = 0; i < graph.size(); i++) {
+            Row r = graph.get(i);
+            double add = 1.0 / (RRF_K + i + 1);
+            int rank = i + 1;
+            by.merge(r.chunkId(), new Acc(r, null, null, rank, null, add),
+                    (a, b) -> new Acc(a.row(), a.k(), a.m(), rank, a.distance(), a.score() + add));
         }
         List<Acc> all = new ArrayList<>(by.values());
         all.sort(Comparator.comparingDouble(Acc::score).reversed().thenComparing(a -> a.row().chunkId()));
         return all.stream().limit(limit).map(a -> new Hit(a.row().chunkId(), a.row().materialId(), a.row().materialTitle(),
                 a.row().versionNo(), a.row().sectionId(), a.row().sectionTitle(), a.row().pageFrom(), a.row().pageTo(),
-                a.row().text(), a.k(), a.m(), a.distance() == null ? null : 1 - a.distance(),
+                a.row().text(), a.k(), a.m(), a.g(), a.distance() == null ? null : 1 - a.distance(),
                 Math.round(a.score() * 1e6) / 1e6)).toList();
     }
 }

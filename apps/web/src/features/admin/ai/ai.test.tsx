@@ -217,6 +217,7 @@ describe('material search', () => {
               text: 'Photosynthesis uses light energy.',
               keywordRank: 1,
               meaningRank: null,
+              graphRank: null,
               similarity: null,
               score: 0.016,
             },
@@ -230,7 +231,7 @@ describe('material search', () => {
     await userEvent.type(screen.getByLabelText('Search for'), 'photosynthesis');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByRole('heading', { name: '1 piece found' })).toBeInTheDocument();
-    expect(sent).toEqual({ query: 'photosynthesis', curriculumId: null, limit: 10 });
+    expect(sent).toEqual({ query: 'photosynthesis', curriculumId: null, nodeId: null, limit: 10 });
     expect(screen.getByText('Keywords only')).toBeInTheDocument();
     expect(screen.getByText(/no embedding model is set up/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Biology Coursebook' })).toHaveAttribute('href', '/admin/library/mat-1');
