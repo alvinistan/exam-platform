@@ -1,5 +1,20 @@
 # Changelog
 
+## AI extension Phase 6 — past papers
+
+- **Admin → Past papers** (new): read the multiple-choice questions of a past paper, with the answers from its mark
+  scheme, check them, and download them as a **question import file** (Excel or CSV, the existing template).
+- Free rule-based reading: questions numbered in order, options A–E or (1)–(5) on separate lines or one line;
+  diagram questions flagged "needs a figure"; missing question numbers listed.
+- Optional AI reading only for pages the rules missed (reading model, budget-checked). Kept only when the words are
+  in the paper. **AI never decides correct answers**: they come from the mark scheme or the admin.
+- Topics suggested from the curriculum's approved textbooks (keyword search and the knowledge map, no AI).
+- Approval checks the import rules (text, 4–5 options, valid answer, topic), so approved questions import without
+  errors. A shared sample file is checked by both services' tests.
+- The question bank is unchanged until the admin imports the file; imported questions arrive as drafts.
+- Migration V6 (`paper_extraction`, `extracted_question`). Database tests, contract, admin guide
+  `docs/ai/PAST_PAPERS_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_6.md`.
+
 ## AI extension Phase 5b — knowledge map
 
 - **Admin → Knowledge map** (new): the chapters, topics and concepts of each curriculum, how they connect, where each

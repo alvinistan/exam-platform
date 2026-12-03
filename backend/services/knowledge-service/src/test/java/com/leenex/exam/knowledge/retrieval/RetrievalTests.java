@@ -43,11 +43,7 @@ class RetrievalTests extends KnowledgeTestSupport {
     @BeforeEach
     void clean() throws Exception {
         resetAi();
-        jdbc.update("DELETE FROM job");
-        jdbc.update("DELETE FROM material_version");
-        jdbc.update("DELETE FROM knowledge_node");
-        jdbc.update("DELETE FROM material");
-        jdbc.update("DELETE FROM curriculum");
+        cleanLibrary();
         String body = mvc.perform(post("/api/admin/ai/curricula").header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"board\": \"Cambridge International\", \"level\": \"IGCSE\", \"subject\": \"Biology\"}"))

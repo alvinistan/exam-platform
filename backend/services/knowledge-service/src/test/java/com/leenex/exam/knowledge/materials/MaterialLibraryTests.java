@@ -35,11 +35,8 @@ class MaterialLibraryTests extends KnowledgeTestSupport {
     private String curriculumId;
 
     @BeforeEach
-    void cleanLibrary() throws Exception {
-        jdbc.update("DELETE FROM material_version");
-        jdbc.update("DELETE FROM knowledge_node");
-        jdbc.update("DELETE FROM material");
-        jdbc.update("DELETE FROM curriculum");
+    void clean() throws Exception {
+        cleanLibrary();
         curriculumId = createCurriculum("Cambridge International", "AS & A Level", "Biology", "9700");
     }
 

@@ -93,10 +93,17 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `approved_fact` | `node_id`, `statement`, `chunk_id` (set null when the piece is replaced), `material_id`, `page_from`, `page_to` | Always names its material and pages |
 | `material_version` (changed) | + `graph_linked_at` | |
 
+### V6 — built (Phase 6): past papers
+
+| Table | Columns | Rules |
+|---|---|---|
+| `paper_extraction` | `paper_version_id`, `mark_scheme_version_id`, `method` (RULES / AI), `status` (QUEUED / RUNNING / COMPLETED / FAILED), `error`, `subject`, `module`, `source_label`, `job_id`, `warnings`, `created_by`, `finished_at`, `version` | |
+| `extracted_question` | `extraction_id`, `number`, `page_from`, `page_to`, `question`, `options` (jsonb, ≤ 5), `type` (SINGLE / MULTI), `correct` (letters "B" or "A,C"), `answer_source` (MARK_SCHEME / ADMIN), `found_by` (RULES / AI / ADMIN), `needs_figure`, `topic`, `suggested_node_id`, `difficulty`, `seconds` (10–600), `warnings`, `status` (PROPOSED / APPROVED / REJECTED), `reviewed_by`, `reviewed_at`, `version` | One per number per extraction; an answer always has a source, and AI is not one |
+
 ### Planned
 
 
-**V6 — Phases 7–8, generation and validation:**
+**V7 — Phases 7–8, generation and validation:**
 
 - `generation_request` (curriculum, topic, difficulty mix, count, variations, models, evidence settings)
 - `generated_question` (request, original or variation, variation number, structured draft, evidence chunk ids,
@@ -104,7 +111,7 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 - `validation_report` (question, validator model, prompt version, status PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW /
   FAIL / INSUFFICIENT_EVIDENCE, issues, disagreement)
 
-**V7 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V8 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
 ## 2. Changes in existing databases (planned)
 

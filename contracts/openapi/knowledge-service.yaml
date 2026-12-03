@@ -21,6 +21,8 @@ tags:
     description: Providers (key set or not, never the key), models and prices, the model for each task, budgets, usage (Phase 5)
   - name: Admin retrieval
     description: Search pieces of approved materials, embeddings, and a test search with evidence (Phase 5)
+  - name: Admin past papers
+    description: Reading MCQs from past papers and mark schemes, review, and export as the question import template (Phase 6)
   - name: Admin knowledge graph
     description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
@@ -1094,6 +1096,157 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers:
+    get:
+      tags: [Admin past papers]
+      operationId: listPaperExtractions
+      summary: Papers read so far, newest first (up to 200)
+      responses:
+        '200':
+          description: The extractions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PaperExtraction' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin past papers]
+      operationId: startPaperExtraction
+      summary: Read the questions of a past paper, with answers from its mark scheme
+      description: >-
+        The paper must be a PAST_PAPER or MODEL_PAPER and the mark scheme a MARK_SCHEME of the same curriculum, both
+        active and read. Method AI needs a reading (EXTRACTION) model; it only reads pages the rules missed, keeps only
+        what is in the page text, and never decides answers. Subject defaults to the curriculum's, module to "Topics",
+        source name to the paper's title.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaperExtractionInput' }
+      responses:
+        '202':
+          description: The queued extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}:
+    get:
+      tags: [Admin past papers]
+      operationId: getPaperExtraction
+      summary: An extraction and its questions, each with what still stops it from being approved
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/papers/{extractionId}/questions:
+    post:
+      tags: [Admin past papers]
+      operationId: addPaperQuestion
+      summary: Add a question the reading missed
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number, page, question]
+              properties:
+                number: { type: integer, minimum: 1, maximum: 999 }
+                page: { type: integer, minimum: 1 }
+                question: { $ref: '#/components/schemas/PaperQuestionInput' }
+      responses:
+        '201':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}/questions/{questionId}:
+    put:
+      tags: [Admin past papers]
+      operationId: updatePaperQuestion
+      summary: Fix, answer, approve or reject a question
+      description: >-
+        Approving needs everything the question import requires (text, 4 or 5 options, a valid answer, a topic);
+        otherwise 409 CONFLICT with `blockers`. An answer typed or changed here is marked as the admin's.
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaperQuestionInput' }
+      responses:
+        '200':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}/approve-ready:
+    post:
+      tags: [Admin past papers]
+      operationId: approveReadyPaperQuestions
+      summary: Approve every question to review that is ready for import
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: How many were approved.
+          content:
+            application/json:
+              schema: { type: object, required: [approved], properties: { approved: { type: integer } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/papers/{extractionId}/export:
+    get:
+      tags: [Admin past papers]
+      operationId: exportPaperQuestions
+      summary: The approved questions as a question import file
+      description: >-
+        Rows of the existing import template (subject, module, topic, type, question, option_a…e, correct,
+        explanation, key_points, definitions, difficulty, seconds, tags, marks). CSV is UTF-8 with a BOM. Import it in
+        the question bank; this service never writes the bank. 409 when no question is approved.
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: format, in: query, schema: { type: string, enum: [xlsx, csv], default: xlsx } }
+      responses:
+        '200':
+          description: The file, as an attachment.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1599,3 +1752,99 @@ components:
               pageTo: { type: integer }
               createdBy: { type: [string, 'null'], format: uuid }
               createdAt: { type: string, format: date-time }
+    PaperExtractionInput:
+      type: object
+      required: [paperMaterialId, method]
+      properties:
+        paperMaterialId: { type: string, format: uuid }
+        markSchemeMaterialId: { type: [string, 'null'], format: uuid }
+        method: { type: string, enum: [RULES, AI] }
+        subject: { type: [string, 'null'], maxLength: 200 }
+        module: { type: [string, 'null'], maxLength: 200 }
+        sourceLabel: { type: [string, 'null'], maxLength: 200 }
+    PaperExtraction:
+      type: object
+      required: [id, paperVersionId, paperMaterialId, paperTitle, paperVersionNo, curriculumId, method, status, subject, module, sourceLabel, warnings, counts, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        paperVersionId: { type: string, format: uuid }
+        paperMaterialId: { type: string, format: uuid }
+        paperTitle: { type: string }
+        paperVersionNo: { type: integer }
+        markSchemeVersionId: { type: [string, 'null'], format: uuid }
+        markSchemeMaterialId: { type: [string, 'null'], format: uuid }
+        markSchemeTitle: { type: [string, 'null'] }
+        curriculumId: { type: string, format: uuid }
+        method: { type: string, enum: [RULES, AI] }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, FAILED] }
+        error: { type: [string, 'null'] }
+        subject: { type: string }
+        module: { type: string }
+        sourceLabel: { type: string }
+        jobId: { type: [string, 'null'], format: uuid }
+        warnings: { type: array, items: { type: string } }
+        counts:
+          type: object
+          required: [total, approved, rejected, withAnswer, needsFigure]
+          properties:
+            total: { type: integer }
+            approved: { type: integer }
+            rejected: { type: integer }
+            withAnswer: { type: integer }
+            needsFigure: { type: integer }
+        createdBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    PaperQuestionInput:
+      type: object
+      required: [question, options, type, difficulty, seconds, status]
+      properties:
+        question: { type: string, maxLength: 5000 }
+        options: { type: array, maxItems: 5, items: { type: string, maxLength: 2000 } }
+        type: { type: string, enum: [SINGLE, MULTI] }
+        correct: { type: [string, 'null'], description: 'Letters A to E, comma-separated; null if not known.' }
+        needsFigure: { type: boolean, default: false }
+        topic: { type: [string, 'null'], maxLength: 200, description: 'Must match a topic of the exam when imported.' }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        seconds: { type: integer, minimum: 10, maximum: 600 }
+        status: { type: string, enum: [PROPOSED, APPROVED, REJECTED] }
+    PaperQuestion:
+      type: object
+      required: [id, extractionId, number, pageFrom, pageTo, question, options, type, foundBy, needsFigure, difficulty, seconds, warnings, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        extractionId: { type: string, format: uuid }
+        number: { type: integer }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+        question: { type: string }
+        options: { type: array, items: { type: string } }
+        type: { type: string, enum: [SINGLE, MULTI] }
+        correct: { type: [string, 'null'] }
+        answerSource: { type: [string, 'null'], enum: [MARK_SCHEME, ADMIN, null] }
+        foundBy: { type: string, enum: [RULES, AI, ADMIN] }
+        needsFigure: { type: boolean }
+        topic: { type: [string, 'null'] }
+        suggestedNodeId: { type: [string, 'null'], format: uuid }
+        suggestedNodeName: { type: [string, 'null'] }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        seconds: { type: integer }
+        warnings: { type: array, items: { type: string } }
+        status: { type: string, enum: [PROPOSED, APPROVED, REJECTED] }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    PaperExtractionDetail:
+      type: object
+      required: [extraction, questions]
+      properties:
+        extraction: { $ref: '#/components/schemas/PaperExtraction' }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [question, problems]
+            properties:
+              question: { $ref: '#/components/schemas/PaperQuestion' }
+              problems: { type: array, items: { type: string }, description: 'What stops it from being approved; empty when ready.' }

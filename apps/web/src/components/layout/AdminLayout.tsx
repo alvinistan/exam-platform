@@ -5,6 +5,7 @@ import {
   ChartColumn,
   CreditCard,
   FileQuestion,
+  FileSearch,
   FileText,
   FolderTree,
   Gift,
@@ -47,6 +48,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/ai/map" className={linkClass}>
             <Network aria-hidden="true" className="size-4" /> Knowledge map
+          </NavLink>
+          <NavLink to="/admin/ai/papers" className={linkClass}>
+            <FileSearch aria-hidden="true" className="size-4" /> Past papers
           </NavLink>
           <NavLink to="/admin/ai" end className={linkClass}>
             <Bot aria-hidden="true" className="size-4" /> AI settings

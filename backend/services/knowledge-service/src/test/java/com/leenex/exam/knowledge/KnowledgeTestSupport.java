@@ -77,6 +77,19 @@ public abstract class KnowledgeTestSupport {
     @Autowired
     protected JdbcTemplate jdbc;
 
+    /**
+     * Empties the material library and everything built on it, children before parents, so every test class starts
+     * clean whatever ran before it.
+     */
+    protected void cleanLibrary() {
+        jdbc.update("DELETE FROM paper_extraction");
+        jdbc.update("DELETE FROM knowledge_node");
+        jdbc.update("DELETE FROM job");
+        jdbc.update("DELETE FROM material_version");
+        jdbc.update("DELETE FROM material");
+        jdbc.update("DELETE FROM curriculum");
+    }
+
     /** Puts AI settings back to how a new server starts: no models, no task choices, $0 budgets, no usage, no chunks. */
     protected void resetAi() {
         FakeAi.reset();

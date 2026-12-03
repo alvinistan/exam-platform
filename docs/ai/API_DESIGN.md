@@ -85,6 +85,18 @@ All under `/api/admin/ai/materials/{id}`. Every change returns the whole structu
 | `POST /api/admin/ai/materials/{id}/concepts` | Ask the reading model for concepts (202). 409 without a reading model |
 | `POST /api/admin/ai/retrieval/search` + `nodeId` | Focus search on a node; hits get `graphRank` |
 
+## Built (Phase 6): past papers
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/papers` | Papers read, newest first |
+| `POST /api/admin/ai/papers` `{paperMaterialId, markSchemeMaterialId, method, subject, module, sourceLabel}` | Start reading (202). 400 for the wrong material types or an unread file; 409 for method AI without a reading model |
+| `GET /api/admin/ai/papers/{id}` | The extraction and its questions, each with its `problems` |
+| `PUT /api/admin/ai/papers/{id}/questions/{questionId}` + `If-Match` | Fix, answer, approve, reject. 409 with `blockers` when not ready |
+| `POST /api/admin/ai/papers/{id}/questions` `{number, page, question}` | Add a missed question |
+| `POST /api/admin/ai/papers/{id}/approve-ready` | Approve every ready question |
+| `GET /api/admin/ai/papers/{id}/export?format=xlsx\|csv` | Approved questions as the import template. 409 when none |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -92,7 +104,6 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 | Phase | Endpoints |
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
-| 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
 | 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |
 | 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |
 | 9 (internal) | `POST /internal/catalog/ai-drafts` (knowledge → catalog only, with a service token) |

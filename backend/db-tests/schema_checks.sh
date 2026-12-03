@@ -200,4 +200,16 @@ ok   knowledge "a fact citing material"           "INSERT INTO approved_fact (id
 deny knowledge "a fact without its material"      "INSERT INTO approved_fact (id,node_id,statement,page_from,page_to) VALUES (gen_random_uuid(),'$N1','Cells divide',1,1)"
 ok   knowledge "removing a piece keeps the fact"  "DELETE FROM chunk WHERE id='$CH'; DO \$\$ BEGIN IF (SELECT count(*) FROM approved_fact WHERE chunk_id IS NULL) <> 1 THEN RAISE EXCEPTION 'fact lost'; END IF; END \$\$"
 
+echo "== knowledge: past-paper extraction"
+PE=76000000-0000-0000-0000-000000000001
+ok   knowledge "start an extraction"             "INSERT INTO paper_extraction (id,paper_version_id,method,subject,module,source_label) VALUES ('$PE','$KV1','RULES','Science','Topics','O/L 2024 Paper I')"
+deny knowledge "an unknown method"               "INSERT INTO paper_extraction (id,paper_version_id,method,subject,module,source_label) VALUES (gen_random_uuid(),'$KV1','GUESS','S','T','L')"
+ok   knowledge "a question with its answer"      "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,options,correct,answer_source,found_by) VALUES (gen_random_uuid(),'$PE',1,1,1,'Which gas?','[\"a\",\"b\",\"c\",\"d\"]','B','MARK_SCHEME','RULES')"
+deny knowledge "the same number twice"           "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,found_by) VALUES (gen_random_uuid(),'$PE',1,1,1,'Again?','RULES')"
+deny knowledge "an answer without its source"    "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,correct,found_by) VALUES (gen_random_uuid(),'$PE',2,1,1,'Q?','A','AI')"
+deny knowledge "an answer from AI"               "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,correct,answer_source,found_by) VALUES (gen_random_uuid(),'$PE',2,1,1,'Q?','A','AI','AI')"
+deny knowledge "a badly written answer"          "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,correct,answer_source,found_by) VALUES (gen_random_uuid(),'$PE',2,1,1,'Q?','A and C','ADMIN','ADMIN')"
+deny knowledge "six options"                     "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,options,found_by) VALUES (gen_random_uuid(),'$PE',3,1,1,'Q?','[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]','RULES')"
+deny knowledge "ten minutes is too long"         "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,seconds,found_by) VALUES (gen_random_uuid(),'$PE',4,1,1,'Q?',601,'RULES')"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

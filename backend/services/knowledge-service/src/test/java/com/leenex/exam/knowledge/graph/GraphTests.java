@@ -44,11 +44,7 @@ class GraphTests extends KnowledgeTestSupport {
     @BeforeEach
     void clean() throws Exception {
         resetAi();
-        jdbc.update("DELETE FROM job");
-        jdbc.update("DELETE FROM material_version");
-        jdbc.update("DELETE FROM knowledge_node");
-        jdbc.update("DELETE FROM material");
-        jdbc.update("DELETE FROM curriculum");
+        cleanLibrary();
         curriculumId = curriculum("Biology");
     }
 
