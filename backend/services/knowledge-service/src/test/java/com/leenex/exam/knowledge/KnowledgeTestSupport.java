@@ -8,6 +8,8 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +33,7 @@ import org.testcontainers.utility.DockerImageName;
  * The scheduled worker is switched off so tests drive the queue step by step.
  */
 @SpringBootTest(properties = {
+    "knowledge.materials.max-file-size=1MB",
     "knowledge.jobs.enabled=false",
     "knowledge.jobs.retry-base=0s",
     "knowledge.jobs.max-backoff=0s"})
@@ -50,8 +53,12 @@ public abstract class KnowledgeTestSupport {
         POSTGRES.start();
     }
 
+    /** Uploaded files go to a fresh folder for each test run. */
+    static final Path MATERIALS_DIR = tempDir();
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        registry.add("knowledge.materials.dir", MATERIALS_DIR::toString);
         registry.add("platform.security.jwks-uri",
                 () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/.well-known/jwks.json");
     }
@@ -129,6 +136,14 @@ public abstract class KnowledgeTestSupport {
 
         interface Body {
             String run(JobContext context) throws Exception;
+        }
+    }
+
+    private static Path tempDir() {
+        try {
+            return Files.createTempDirectory("knowledge-materials-");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
         }
     }
 

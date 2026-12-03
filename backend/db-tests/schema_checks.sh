@@ -128,4 +128,20 @@ deny knowledge "max attempts capped at 10" "UPDATE job SET max_attempts=11 WHERE
 ok   knowledge "claim with a lease"        "UPDATE job SET status='RUNNING', locked_by='w1', locked_until=now()+interval '10 minutes', attempts=1 WHERE id='$J1'"
 ok   knowledge "finish"                    "UPDATE job SET status='SUCCEEDED', finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id='$J1'"
 
+echo "== knowledge: material library"
+C1=71000000-0000-0000-0000-000000000001
+M1=72000000-0000-0000-0000-000000000001
+SHA=$(printf 'a%.0s' $(seq 1 64))
+ok   knowledge "add a curriculum"            "INSERT INTO curriculum (id,board,level,subject,subject_code) VALUES ('$C1','Cambridge International','AS & A Level','Biology','9700')"
+deny knowledge "same curriculum, other case" "INSERT INTO curriculum (id,board,level,subject,subject_code) VALUES (gen_random_uuid(),' cambridge international','as & a level','BIOLOGY','9700')"
+ok   knowledge "add a material"              "INSERT INTO material (id,curriculum_id,title,material_type,source,licence) VALUES ('$M1','$C1','Coursebook','TEXTBOOK','Publisher','Licensed')"
+deny knowledge "material without a licence"  "INSERT INTO material (id,curriculum_id,title,material_type,source,licence) VALUES (gen_random_uuid(),'$C1','Notes','NOTES','Publisher','  ')"
+deny knowledge "unknown material type"       "INSERT INTO material (id,curriculum_id,title,material_type,source,licence) VALUES (gen_random_uuid(),'$C1','Notes','SCROLL','Publisher','Licensed')"
+deny knowledge "a new material is not already approved" "DO \$\$BEGIN IF (SELECT approval_status FROM material WHERE id='$M1') <> 'PENDING' THEN RAISE NOTICE 'ok'; ELSE RAISE EXCEPTION 'pending (expected)'; END IF; END\$\$"
+ok   knowledge "add file version 1"          "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',1,'0123456789abcdef0123456789abcdef.pdf','book.pdf','PDF',10,'$SHA')"
+deny knowledge "same file twice"             "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',2,'1123456789abcdef0123456789abcdef.pdf','copy.pdf','PDF',10,'$SHA')"
+deny knowledge "version number reused"       "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',1,'2123456789abcdef0123456789abcdef.pdf','b.pdf','PDF',10,'$(printf 'b%.0s' $(seq 1 64))')"
+deny knowledge "storage key from a file name" "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',3,'../../etc/passwd','x','PDF',10,'$(printf 'c%.0s' $(seq 1 64))')"
+deny knowledge "empty file"                  "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',4,'3123456789abcdef0123456789abcdef.pdf','e.pdf','PDF',0,'$(printf 'd%.0s' $(seq 1 64))')"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 2. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 3. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -41,7 +41,7 @@ Each module is a Java package, not a separate service.
 | Module (spec section) | Package | Phase | Status |
 |---|---|---|---|
 | Background jobs (17) | `jobs` | 2 | **Built**: queue, worker, retries, cancel, lease recovery, admin API |
-| Material library (4) | `materials` | 3 | Planned |
+| Material library (4) | `materials` | 3 | **Built**: curricula, uploads checked by content, versions, duplicates refused, archive, download, admin screens |
 | Document processing (5) | `documents` | 4 | Planned (PDFBox, POI; Tesseract OCR only for pages without a text layer) |
 | AI providers, budgets, usage (16) | `ai` | 5 | Planned (ADR-019) |
 | Hybrid RAG + knowledge graph (6) | `retrieval`, `graph` | 5 | Planned |
@@ -83,7 +83,20 @@ stateDiagram-v2
   progress, which also renews their 10-minute lease.
 - **Safe errors.** Admins see a short message (at most 2,000 characters), never a stack trace or a provider key.
 
-## 5. Security rules for the whole AI layer
+## 5. Where uploaded files live (Phase 3)
+
+- knowledge-service keeps its own files: the `knowledgematerials` Docker volume, mounted at `/data/materials`.
+  They are not in catalog's media store: that store serves question images to students, and textbooks must never
+  be reachable from there.
+- Each file is named by a random key, never by its uploaded name.
+- Uploads are streamed to disk, so a 200 MB book doesn't use 200 MB of memory.
+- A file is recognised by its content: PDF, DOCX, PPTX, PNG, JPEG or WebP. A renamed `.exe` is refused.
+- The same file (same SHA-256) can't be in the library twice. The database enforces this too.
+- **Back up this volume with the database.** The database rows point at these files.
+- Not done yet: a virus scan. Files are only ever downloaded by admins, as attachments, and never shown to students.
+  Adding ClamAV is listed for Phase 4, where documents are opened and read.
+
+## 6. Security rules for the whole AI layer
 
 - All endpoints are admin-only (`/api/admin/ai/**`). The endpoint-security test fails if a new endpoint is left
   unprotected.
@@ -96,7 +109,7 @@ stateDiagram-v2
 - Only approved materials can be used for official generation.
 - Answer keys and AI drafts never reach students or guests until they are approved and published.
 
-## 6. What's needed from outside
+## 7. What's needed from outside
 
 | Item | Needed for | Status |
 |---|---|---|

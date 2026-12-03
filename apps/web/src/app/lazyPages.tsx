@@ -3,6 +3,12 @@ import { lazy } from 'react';
 // Signed-in areas load on demand, so first-time visitors download less.
 export const AccountPage = lazy(() => import('@/features/account/AccountPage').then((m) => ({ default: m.AccountPage })));
 export const AdminLayout = lazy(() => import('@/components/layout/AdminLayout').then((m) => ({ default: m.AdminLayout })));
+export const LibraryPage = lazy(() =>
+  import('@/features/admin/library/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+);
+export const MaterialPage = lazy(() =>
+  import('@/features/admin/library/MaterialPage').then((m) => ({ default: m.MaterialPage })),
+);
 export const UsersPage = lazy(() => import('@/features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const AdminExamsPage = lazy(() => import('@/features/admin/catalog/ExamsPage').then((m) => ({ default: m.ExamsPage })));
 export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.NewExamPage })));
