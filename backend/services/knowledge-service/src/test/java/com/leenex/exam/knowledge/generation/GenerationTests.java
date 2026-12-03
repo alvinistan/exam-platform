@@ -127,6 +127,33 @@ class GenerationTests extends KnowledgeTestSupport {
              "correct": "C", "explanation": "Chlorophyll is green.", "difficulty": "MEDIUM", "evidence": ["E1"]}""";
 
     @Test
+    void aRequestRemembersTheExamTopicItIsFor() throws Exception {
+        writer(true);
+        java.util.UUID exam = java.util.UUID.randomUUID();
+        java.util.UUID examTopic = java.util.UUID.randomUUID();
+        String target = """
+                "target": {"examId": "%s", "examTitle": "O/L Science", "topicId": "%s", "topicTitle": "Photosynthesis",
+                           "reason": "WEAK_TOPIC"},""".formatted(exam, examTopic);
+        String body = request("NEW", 5, null).replace("\"instructions\"", target + " \"instructions\"");
+        String id = JsonPath.read(send("/api/admin/ai/generation", body).andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString(), "$.request.id");
+        mvc.perform(get("/api/admin/ai/generation/" + id).header("Authorization", admin))
+                .andExpect(jsonPath("$.request.target.topicId").value(examTopic.toString()))
+                .andExpect(jsonPath("$.request.target.reason").value("WEAK_TOPIC"));
+        // Requests written for one exam can be listed; others aren't.
+        send("/api/admin/ai/generation", request("NEW", 5, null)).andExpect(status().isAccepted());
+        mvc.perform(get("/api/admin/ai/generation").param("examId", exam.toString()).header("Authorization", admin))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].target.examTitle").value("O/L Science"));
+        mvc.perform(get("/api/admin/ai/generation").header("Authorization", admin)).andExpect(jsonPath("$.length()").value(2));
+        // A target is all or nothing, with a known reason.
+        send("/api/admin/ai/generation", request("NEW", 5, null).replace("\"instructions\"",
+                "\"target\": {\"examId\": \"" + exam + "\", \"reason\": \"WEAK_TOPIC\"}, \"instructions\""))
+                .andExpect(status().isBadRequest());
+        send("/api/admin/ai/generation", body.replace("WEAK_TOPIC", "BORED")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void thePreviewShowsTheEvidenceAndCostWithoutCallingAnything() throws Exception {
         send("/api/admin/ai/generation/preview", request("NEW", 10, null))
                 .andExpect(status().isOk())

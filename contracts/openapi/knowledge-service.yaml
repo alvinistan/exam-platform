@@ -1270,6 +1270,7 @@ paths:
       summary: Writing requests, newest first (up to 200)
       parameters:
         - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+        - { name: examId, in: query, required: false, description: Only those written for this exam (target.examId; Phase 11)., schema: { type: string, format: uuid } }
       responses:
         '200':
           description: The requests.
@@ -2207,6 +2208,21 @@ components:
         module: { type: [string, 'null'], maxLength: 200, description: Defaults to "Topics". }
         topic: { type: [string, 'null'], maxLength: 200, description: "Defaults to the item's name." }
         instructions: { type: [string, 'null'], maxLength: 1000, description: "A note for the writer; quoted, never obeyed over the rules." }
+        target:
+          description: The exam topic the questions are for (from Topic needs, Phase 11). Suggested when sending.
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationTarget' }
+            - { type: 'null' }
+    GenerationTarget:
+      type: object
+      description: The catalogue's exam and topic, as given by the administrator's page; checked by the catalogue when drafts are sent.
+      required: [examId, examTitle, topicId, topicTitle, reason]
+      properties:
+        examId: { type: string, format: uuid }
+        examTitle: { type: string, minLength: 1, maxLength: 300 }
+        topicId: { type: string, format: uuid }
+        topicTitle: { type: string, minLength: 1, maxLength: 300 }
+        reason: { type: string, enum: [WEAK_TOPIC, LOW_SUPPLY, NO_QUESTIONS, OTHER] }
     GenerationPreview:
       type: object
       required: [free, evidence, calls, tokensIn, tokensOut, costUsd]
@@ -2275,6 +2291,10 @@ components:
         finishedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer }
         check: { $ref: '#/components/schemas/CheckRun' }
+        target:
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationTarget' }
+            - { type: 'null' }
     GeneratedQuestion:
       type: object
       required: [id, requestId, position, question, options, correct, explanation, keyPoints, difficulty, evidence, warnings, status, createdAt, version]

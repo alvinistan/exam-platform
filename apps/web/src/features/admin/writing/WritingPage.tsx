@@ -30,6 +30,7 @@ import {
   type Mode,
   type Preview,
   type RequestInput,
+  type Target,
 } from './api';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -116,8 +117,29 @@ export function WritingPage() {
   );
 }
 
-/** Starts a writing request. Opened from an exam category, it offers only that category's curricula. */
-export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void; categoryId?: string | undefined }) {
+/** Filled in by Topic needs (Phase 11): the exam topic the questions are for, and what to write. */
+export interface RequestPreset {
+  target: Target;
+  difficulty: Difficulty;
+  count: number;
+  instructions: string;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Starts a writing request. Opened from an exam category, it offers only that category's curricula. With a preset
+ * (from Topic needs), the knowledge-map topic with the same name is chosen, and the request remembers the exam topic.
+ */
+export function NewRequestDialog({
+  onClose,
+  categoryId,
+  preset,
+}: {
+  onClose: () => void;
+  categoryId?: string | undefined;
+  preset?: RequestPreset | undefined;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const curricula = useCurricula(false, categoryId);
@@ -126,9 +148,9 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
   const graph = useGraph(chosenCurriculum);
   const [nodeId, setNodeId] = useState('');
   const [mode, setMode] = useState<Mode>('NEW');
-  const [count, setCount] = useState('10');
-  const [difficulty, setDifficulty] = useState<Difficulty>('MIXED');
-  const [instructions, setInstructions] = useState('');
+  const [count, setCount] = useState(String(preset?.count ?? 10));
+  const [difficulty, setDifficulty] = useState<Difficulty>(preset?.difficulty ?? 'MIXED');
+  const [instructions, setInstructions] = useState(preset?.instructions ?? '');
   const [seedQuestion, setSeedQuestion] = useState('');
   const [seedOptions, setSeedOptions] = useState(['', '', '', '']);
   const [seedCorrect, setSeedCorrect] = useState('A');
@@ -137,9 +159,14 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
   const topics = (graph.data?.nodes ?? [])
     .filter((n) => n.status === 'APPROVED')
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const wanted = preset ? norm(preset.target.topicTitle) : '';
+  const matched = wanted
+    ? (topics.find((t) => norm(t.name) === wanted) ?? topics.find((t) => norm(t.name).includes(wanted)))?.id
+    : undefined;
+  const chosenNode = nodeId || matched || '';
 
   const input = (): RequestInput => ({
-    nodeId,
+    nodeId: chosenNode,
     mode,
     seed:
       mode === 'VARIATION'
@@ -151,6 +178,7 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
     module: null,
     topic: null,
     instructions: instructions.trim() || null,
+    ...(preset ? { target: preset.target } : {}),
   });
   const changed = () => setPreview(undefined);
   const check = useMutation({
@@ -183,7 +211,7 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="secondary" disabled={!nodeId || !!countError} loading={check.isPending} onClick={() => check.mutate()}>
+          <Button variant="secondary" disabled={!chosenNode || !!countError} loading={check.isPending} onClick={() => check.mutate()}>
             <Calculator aria-hidden="true" className="size-4" /> Check the cost
           </Button>
           <Button disabled={!preview || !!preview.blockedReason} loading={start.isPending} onClick={() => start.mutate()}>
@@ -194,6 +222,16 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
     >
       <div className="flex flex-col gap-4">
         {error && <Alert tone="error" title={error} />}
+        {preset && (
+          <Alert tone="info" title={`For ${preset.target.examTitle} › ${preset.target.topicTitle}`}>
+            <p>
+              {matched
+                ? 'The knowledge-map topic with the same name is chosen. Change it if it isn’t the right one.'
+                : 'No knowledge-map topic has that name in this curriculum. Choose the one that matches.'}{' '}
+              The questions will be suggested for this exam topic when you send them to the question bank.
+            </p>
+          </Alert>
+        )}
         <SelectField
           label="Curriculum"
           value={chosenCurriculum}
@@ -211,7 +249,7 @@ export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void;
         </SelectField>
         <SelectField
           label="Topic"
-          value={nodeId}
+          value={chosenNode}
           onChange={(e) => {
             setNodeId(e.target.value);
             changed();

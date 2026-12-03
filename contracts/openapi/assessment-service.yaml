@@ -5,7 +5,7 @@ info:
   description: >-
     Attempts for Practice, Mock exam and Adaptive exam: a fixed question set chosen at start, answering with
     immediate or after-submit feedback, server-enforced timing, authoritative scoring, results and review. Guests (no sign-in)
-    take exams opened to them under /api/guest. Routed under /api/attempts, /api/guest and /api/admin/attempts.
+    take exams opened to them under /api/guest. Routed under /api/attempts, /api/guest, /api/admin/attempts and /api/admin/progress.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -21,11 +21,35 @@ tags:
     description: A student's own performance profile (ADR-016)
   - name: Admin attempts
     description: Read-only attempt views for administrators
+  - name: Admin insight
+    description: Counts across students for administrators (Phase 11)
   - name: Internal
     description: Service-to-service only
 security:
   - bearerAuth: []
 paths:
+  /api/admin/progress/exams/{examId}/topic-needs:
+    get:
+      tags: [Admin insight]
+      operationId: getTopicNeeds
+      summary: Which topics of a published exam need more questions (AI extension Phase 11)
+      description: >-
+        Counts across students only, never one student's data. Students' levels follow the same rules as their own
+        progress (last 200 answers per topic, students active in the last 180 days; guests never count). Needs follow
+        fixed rules: NO_QUESTIONS (no published questions), WEAK_TOPIC (at least 3 students judged and 30% or more of
+        them below 50% recently), LOW_SUPPLY (students at a level but fewer than 20 published questions of its
+        difficulty). Topics are ordered by students affected.
+      parameters:
+        - { name: examId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Report., content: { application/json: { schema: { $ref: '#/components/schemas/TopicNeedsReport' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404':
+          description: EXAM_UNAVAILABLE (not published).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
   # --- guests (Phase 10): no sign-in; the visit token goes in X-Guest-Token ------------------------------------------
   /api/guest/sessions:
     post:
@@ -440,6 +464,68 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    TopicNeedsReport:
+      type: object
+      required: [examId, examTitle, generatedAt, activeStudents, truncated, rules, topics]
+      properties:
+        examId: { type: string, format: uuid }
+        examTitle: { type: string }
+        generatedAt: { type: string, format: date-time }
+        activeStudents: { type: integer }
+        truncated: { type: boolean, description: "More answers than one report reads; the oldest were left out." }
+        rules:
+          type: object
+          required: [minStudents, weakSharePct, weakPct, minEvidence, targetPerDifficulty, activeDays]
+          properties:
+            minStudents: { type: integer }
+            weakSharePct: { type: integer }
+            weakPct: { type: integer }
+            minEvidence: { type: integer }
+            targetPerDifficulty: { type: integer }
+            activeDays: { type: integer }
+        topics: { type: array, items: { $ref: '#/components/schemas/TopicNeed' } }
+    TopicNeed:
+      type: object
+      required: [topicId, title, students, supply, needs, priority]
+      properties:
+        topicId: { type: string, format: uuid }
+        title: { type: string }
+        subjectId: { type: [string, 'null'], format: uuid }
+        subjectTitle: { type: [string, 'null'] }
+        students:
+          type: object
+          description: Students with answers on the topic; those without enough answers count at Medium.
+          required: [active, withEvidence, atEasy, atMedium, atHard, needsWork, strong, answered, correct]
+          properties:
+            active: { type: integer }
+            withEvidence: { type: integer }
+            atEasy: { type: integer }
+            atMedium: { type: integer }
+            atHard: { type: integer }
+            needsWork: { type: integer }
+            strong: { type: integer }
+            answered: { type: integer }
+            correct: { type: integer }
+        supply:
+          type: object
+          description: Published Main-bank questions by difficulty.
+          required: [simple, medium, hard]
+          properties:
+            simple: { type: integer }
+            medium: { type: integer }
+            hard: { type: integer }
+        needs:
+          type: array
+          items:
+            type: object
+            required: [kind, difficulty, count, studentsAffected, why]
+            properties:
+              kind: { type: string, enum: [NO_QUESTIONS, WEAK_TOPIC, LOW_SUPPLY] }
+              difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD, MIXED] }
+              count: { type: integer, description: "Questions suggested, up to 30." }
+              studentsAffected: { type: integer }
+              why: { type: string }
+        priority: { type: integer, description: Students affected by the largest need; -1 when none. }
     GuestVisit:
       type: object
       required: [expiresAt, open, attemptsLeft, maxAttempts, maxQuestions, maxMinutes]

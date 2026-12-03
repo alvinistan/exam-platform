@@ -96,6 +96,7 @@ test('admin pages', async ({ page }) => {
     ['admin-past-papers', '/admin/ai/papers'],
     ['admin-question-writing', '/admin/ai/writing'],
     ['review-ai-questions', '/review'],
+    ['topic-needs', '/admin/ai/needs'],
   ] as const) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();

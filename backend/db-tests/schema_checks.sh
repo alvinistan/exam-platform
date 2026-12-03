@@ -287,4 +287,11 @@ deny knowledge "an unknown draft status"         "UPDATE generated_question SET 
 ok   knowledge "sent to the Free Public bank"    "UPDATE generated_question SET status='SENT', sent_question_id=gen_random_uuid(), sent_bank='TRIAL', sent_by='$U1', sent_at=now() WHERE id='$GQ2'"
 deny knowledge "bank details without being sent" "UPDATE generated_question SET status='DRAFT' WHERE id='$GQ2'"
 
+echo "== knowledge: writing for exam topics"
+TGT="UPDATE generation_request SET target_exam_id=gen_random_uuid(), target_exam_title='O/L Science', target_topic_id=gen_random_uuid(), target_topic_title='Cells'"
+ok   knowledge "a request for an exam topic"      "$TGT, target_reason='WEAK_TOPIC' WHERE id='$GR2'"
+deny knowledge "an unknown reason"                "$TGT, target_reason='BORED' WHERE id='$GR2'"
+deny knowledge "half a target"                    "UPDATE generation_request SET target_topic_id=NULL WHERE id='$GR2'"
+ok   knowledge "no target at all"                 "UPDATE generation_request SET target_exam_id=NULL, target_exam_title=NULL, target_topic_id=NULL, target_topic_title=NULL, target_reason=NULL WHERE id='$GR2'"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]
