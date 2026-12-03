@@ -59,6 +59,9 @@ knowledge:
     # Provider API keys come only from the environment (.env on the server), never from the database (ADR-019).
     # A provider without a key is shown as "not configured" and is never called.
     timeout: ${KNOWLEDGE_AI_TIMEOUT:60s}
+    # Plain http is refused except for this machine and the host names listed here (comma-separated), meant for a
+    # self-hosted model on the server's own private Docker network, e.g. "ollama". Never list an internet host.
+    allow-http-hosts: ${KNOWLEDGE_AI_ALLOW_HTTP_HOSTS:}
     openai:
       api-key: ${OPENAI_API_KEY:}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}

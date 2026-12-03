@@ -125,4 +125,17 @@ class ProviderAdapterTests {
         assertThat(new AiProperties.Connection("k", "https://api.example.com/v1/", "X").base())
                 .isEqualTo("https://api.example.com/v1");
     }
+
+    @Test
+    void plainHttpOnlyForHostsTheServerListed() {
+        AiProperties props = new AiProperties(null, java.util.Arrays.asList(" Ollama ", "", null),
+                null, null, new AiProperties.Connection("k", "http://ollama:11434/v1/", "Ollama"));
+        assertThat(props.allowHttpHosts()).containsExactly("ollama");
+        assertThat(props.compatible().base()).isEqualTo("http://ollama:11434/v1");
+        // the list applies to the named hosts only, never to any other address
+        AiProperties other = new AiProperties(null, List.of("ollama"), new AiProperties.Connection("k", "http://api.example.com/v1",
+                "X"), null, null);
+        assertThatThrownBy(() -> other.openai().base()).isInstanceOf(IllegalStateException.class);
+        assertThat(new AiProperties(null, null, null, null, null).openai().base()).isEqualTo("https://api.openai.com/v1");
+    }
 }

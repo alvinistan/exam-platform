@@ -24,6 +24,10 @@ docker compose -f infra/compose/docker-compose.yml --env-file .env up -d knowled
 
 The **Providers** card then shows **Key set**.
 
+Provider addresses must use https. The one exception is a model you run yourself in a container on the same server
+(for example Ollama): set `AI_COMPATIBLE_BASE_URL=http://ollama:11434/v1` and `KNOWLEDGE_AI_ALLOW_HTTP_HOSTS=ollama`.
+Never list a host on the internet there: the key would travel unencrypted.
+
 ## 2. Add the models you want to use
 
 1. Click **Add a model** and choose the provider.

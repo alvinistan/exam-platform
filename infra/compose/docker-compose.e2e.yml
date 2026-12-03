@@ -1,7 +1,8 @@
 # End-to-end tests only (Phase 14), added on top of docker-compose.yml:
 #   docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.e2e.yml --env-file .env up -d --build
-# Adds a fake Google sign-in (e2e/fake-google) and points identity-service at it. Never use this file anywhere real:
-# anyone who can reach the fake can sign in as any email address, including the bootstrap admin.
+# Adds a fake Google sign-in (e2e/fake-google) and points identity-service at it, and a fake AI provider (e2e/fake-ai)
+# that knowledge-service's OpenAI and OpenAI-compatible providers call. Never use this file anywhere real: anyone who
+# can reach the fake sign-in can sign in as any email address, including the bootstrap admin.
 services:
   fake-google:
     image: node:26-alpine
@@ -22,6 +23,37 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+
+  # Speaks the OpenAI API: writes and checks questions from the evidence it is given, and makes embeddings. Free; it
+  # calls nothing outside. Not published on the host: only knowledge-service reaches it.
+  fake-ai:
+    image: node:26-alpine
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - ../../e2e/fake-ai:/app:ro
+    environment:
+      PORT: "8098"
+      API_KEY: e2e-fake-ai-key
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    user: node
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8098/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  knowledge-service:
+    depends_on:
+      fake-ai: { condition: service_healthy }
+    environment:
+      OPENAI_API_KEY: e2e-fake-ai-key
+      OPENAI_BASE_URL: http://fake-ai:8098/v1
+      AI_COMPATIBLE_API_KEY: e2e-fake-ai-key
+      AI_COMPATIBLE_BASE_URL: http://fake-ai:8098/v1
+      AI_COMPATIBLE_NAME: E2E checker (fake)
+      # The fake answers over plain http inside Docker's network; every other address still needs https.
+      KNOWLEDGE_AI_ALLOW_HTTP_HOSTS: fake-ai
 
   identity-service:
     depends_on:

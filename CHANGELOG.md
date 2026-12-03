@@ -1,5 +1,17 @@
 # Changelog
 
+## AI extension Phase 14 — full testing and one-go deployment
+
+- **AI journey on the whole stack:** a textbook becomes checked, reviewed questions that a visitor practises, with a
+  free fake AI provider (`e2e/fake-ai`) started only by the e2e compose file. Accessibility checks on 9 more screens.
+  Access checks for students, reviewers and guests.
+- **Found and fixed:** a self-hosted model on the server's own network could never be used (https only).
+  `KNOWLEDGE_AI_ALLOW_HTTP_HOSTS` allows plain http for the hosts listed there; empty by default.
+- **Deployment:** `infra/scripts/upgrade-ai.sh` upgrades a pre-AI server to everything in one go (checks, secrets made
+  on the server, backup, build, pgvector database, start, smoke check); `infra/scripts/smoke-check.sh` checks a site
+  from outside and runs in CI. Guide `docs/ai/DEPLOYMENT_AI.md`.
+- Test report and security checklist updated with the CI results.
+
 ## AI extension Phase 13 — monitoring and costs
 
 - **Admin → AI overview:** spending this month and today against the budgets, with warnings at 80% and 100%;
