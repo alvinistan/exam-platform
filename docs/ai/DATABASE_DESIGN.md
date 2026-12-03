@@ -153,6 +153,21 @@ Phase 11 adds no table in assessment: Topic needs is worked out on request from 
 
 Index `job_status_finished_idx` serves the job health table.
 
+### V14–V16 — built (whole-book test, book autopilot, book figures)
+
+| Table | Columns | Rules |
+|---|---|---|
+| `document_section` | adds `skip_reason` (FRONT_BACK_MATTER, CHAPTER_EXTRAS) | Set by reading on parts that aren't teaching text (left out, REJECTED); cleared when an admin changes the section |
+| `autopilot_run` | material, version, curriculum, catalogue ids (category, exam, subject), exam title, per topic, mix, public %, status, job, error | Mix adds up to 100; finished exactly when not RUNNING |
+| `autopilot_topic` | run, position, book section, knowledge node, catalogue module and topic, stage, writing request ids, counts, note | Deleted with its run; stage WAITING → WRITING → CHECKING → SENDING → DONE, or SKIPPED / FAILED |
+| `document_figure` (V16) | version, page, label ("4.7"), caption, storage key, PNG/JPEG, width, height | One per label per version; deleted with the version; random 32-hex storage key |
+| `material_version` (V16) | adds `figures_found_at` | Figures are looked for once per version |
+| `generation_request` / `generated_question` (V16) | mode `FIGURES`; `figure_id` (→ `document_figure`, set null if removed) | Picture questions made without AI |
+| `autopilot_run` (V16) | adds `figures_per_topic` | 0–5 |
+
+Catalog V7: `ai_provenance.image_figure_id`. A question's picture is either a label revision (answer decided by an
+admin) or a book figure (answer confirmed by the checker or decided), never both.
+
 ## 2. Changes in existing databases
 
 ### Built (Phase 9)

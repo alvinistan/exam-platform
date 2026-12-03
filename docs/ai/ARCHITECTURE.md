@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 14 (all phases built), plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 14 (all phases built), plus exam categories as workspaces and the book autopilot. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -340,6 +340,33 @@ Public bank that AI questions can be published to.
   deleted. Budgets only count the current month and day, so this never changes a budget.
 - **Not built:** alerts by email or chat (the warnings are on the page), and per-administrator spending.
 
+## 5m. Testing and deployment (Phase 14)
+
+- **Whole-stack tests:** `e2e/tests/05-ai-content.spec.ts` runs the AI layer from textbook to guest practice on the
+  Docker stack, with `e2e/fake-ai` (OpenAI API, free) as both providers. The fake writes fill-in-the-word questions
+  from the evidence and checks them from the evidence, so grounding, blind checking, sending and review run as with a
+  real provider.
+- **Plain http to self-hosted models:** provider addresses must use https, except this machine and the host names in
+  `KNOWLEDGE_AI_ALLOW_HTTP_HOSTS` (empty by default), for a model on the server's own Docker network.
+- **Deployment:** `infra/scripts/upgrade-ai.sh` and `docs/ai/DEPLOYMENT_AI.md` take a pre-AI server to everything in
+  one go; `infra/scripts/smoke-check.sh` checks a site from outside.
+- **Whole-book test** (`BOOK_TEST_BIOLOGY_2E.md`): uploads up to 500 MB; reading leaves out parts that aren't teaching
+  text (`SectionRoles`, knowledge V14) and their pages aren't indexed; a service that can't be reached gives 503.
+
+## 5n. Book autopilot
+
+- **One start, a whole exam** (`autopilot` package, knowledge V15, `/api/admin/ai/autopilot`): from an approved,
+  indexed book, the catalogue side (category if new, subject, draft exam, a module per approved chapter, a topic per
+  approved chapter part; "Introduction" isn't a topic) is created through catalog-service's normal admin endpoints
+  **with the admin's own token, during the request** (never stored), so the catalogue's own rules and audit apply.
+- Then the `AUTOPILOT` job moves each topic along: writing (one request per difficulty of the mix) → independent answer
+  checks → sending the ready drafts, a share to the Free Public bank and the rest to the Main bank. Three topics at a
+  time. The job waits by going back to the queue (`ContinueLater`), which doesn't use up attempts.
+- Unchanged rules: budgets, the writer/checker independence, duplicate refusal, and **a person reviews every
+  question**; the exam stays a draft.
+- Not built yet: picture questions from a book's figures.
+
+## 6. Security rules for the whole AI layer
 
 - All knowledge endpoints are admin-only (`/api/admin/ai/**`). Review endpoints (`/api/review/**`) allow ADMIN or
   REVIEWER; `/internal/**` needs a service token with the right scope. The endpoint-security test fails if a new endpoint is left

@@ -85,6 +85,7 @@ public abstract class KnowledgeTestSupport {
      * clean whatever ran before it.
      */
     protected void cleanLibrary() {
+        jdbc.update("DELETE FROM autopilot_run");
         jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM paper_extraction");
         jdbc.update("DELETE FROM knowledge_node");
@@ -141,6 +142,17 @@ public abstract class KnowledgeTestSupport {
         JobHandler badInputHandler() {
             return handler("TEST_BAD_INPUT", ctx -> {
                 throw new PermanentJobFailure("The file is not a PDF.");
+            });
+        }
+
+        /** Waits: comes back later 3 times (as the book autopilot does), then finishes. */
+        @Bean
+        JobHandler waitingHandler() {
+            return handler("TEST_WAITS", ctx -> {
+                if (RUNS.get(ctx.idempotencyKey()).get() <= 3) {
+                    throw new com.leenex.exam.knowledge.jobs.ContinueLater(java.time.Duration.ofMinutes(10));
+                }
+                return "{\"waited\": true}";
             });
         }
 

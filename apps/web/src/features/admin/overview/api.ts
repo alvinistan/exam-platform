@@ -96,4 +96,5 @@ export const JOB_LABEL: Record<string, string> = {
   PAPER_EXTRACTION: 'Reading past papers',
   GENERATION: 'AI question writing',
   ANSWER_CHECK: 'Answer checks',
+  AUTOPILOT: 'Book autopilot',
 };

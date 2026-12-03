@@ -5,7 +5,8 @@
 // It plays both roles the AI layer needs, by reading the fixed instructions knowledge-service sends:
 //   writer   ("You write multiple-choice …")  fill-in-the-word questions made from the evidence sentences,
 //            each citing the evidence it came from, so the platform's own grounding rules pass
-//   checker  ("You check multiple-choice …")  answers blind from the evidence: the option that completes a sentence
+//   checker  ("You check multiple-choice …")  answers blind from the evidence: for a picture question ("Look at
+//            Figure 8.1 …") the option that is that figure's caption; otherwise the option that completes a sentence
 //            found in the evidence, quoting that sentence exactly
 // /embeddings returns bag-of-words vectors (texts that share words are close); /models lists the fake models.
 //
@@ -91,6 +92,17 @@ function check(prompt) {
     .map((b) => b.text)
     .join('\n')
     .replace(/\s+/g, ' ');
+  // a picture question from a book figure: the option the evidence gives as that figure's caption
+  const figure = /^Look at Figure (\S+) from the book\./.exec(q)?.[1];
+  if (figure) {
+    const at = text.toLowerCase().indexOf(`figure ${figure} `); // books write "Figure" or "FIGURE"
+    const caption = at < 0 ? '' : text.slice(at, at + 400);
+    const o = options.find((x) => caption.includes(x.text.replace(/…$/, '').trim()));
+    if (o) {
+      const quote = o.text.replace(/…$/, '').trim();
+      return { answer: o.letter, supported: true, quote, confidence: 'HIGH', issues: [] };
+    }
+  }
   for (const o of options) {
     if (!stem) break;
     const sentence = `${stem} ${o.text}`;

@@ -207,6 +207,16 @@ answers only); `ai_provenance.image` in the review detail.
 
 Jobs are retried with the existing `POST /api/admin/ai/jobs/{id}/retry`.
 
+## Built: book autopilot
+
+| Service | Endpoint | What |
+|---|---|---|
+| knowledge | `POST /api/admin/ai/autopilot/preview` | The plan (chapters, topics, questions), estimated writing cost and blockers; creates and calls nothing |
+| knowledge | `POST /api/admin/ai/autopilot` | 202: creates the category (if new), subject, draft exam, modules and topics in the catalogue as the caller, then starts the run; 409 with `blockers` |
+| knowledge | `GET /api/admin/ai/autopilot?materialId=`, `GET /api/admin/ai/autopilot/{id}`, `POST /api/admin/ai/autopilot/{id}/cancel` | Runs, one run with each topic's stage, stop |
+| knowledge | `GET /api/admin/ai/materials/{id}/figures`, `GET /api/admin/ai/figures/{id}/image` | A book's figures found for picture questions, and one figure's PNG |
+| catalog | `POST /internal/ai-drafts` (changed) | `image.figureId` for a picture question from a book figure |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.

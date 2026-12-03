@@ -123,6 +123,14 @@ public class JobRunner implements DisposableBean {
             } else if (outcome == Job.Status.CANCELLED) {
                 gaveUp(handler, job.id(), job.payload(), outcome, "Cancelled.");
             }
+        } catch (ContinueLater e) {
+            if (context.cancelRequested()) {
+                if (store.finish(job.id(), workerId, Job.Status.CANCELLED, null, "Cancelled.")) {
+                    gaveUp(handler, job.id(), job.payload(), Job.Status.CANCELLED, "Cancelled.");
+                }
+            } else {
+                store.continueLater(job.id(), workerId, e.delay());
+            }
         } catch (JobContext.LostLease e) {
             log.warn("Job {} was taken over by another worker; stopped", job.id());
         } catch (PermanentJobFailure e) {

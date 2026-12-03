@@ -1,5 +1,24 @@
 # Changelog
 
+## Book autopilot
+
+- **Make an exam from a book with one start** (Material library → a book → Make an exam from this book):
+  - creates the category (or uses one), subject, draft exam, a module per chapter and a topic per chapter part
+  - writes questions for every topic at your mix of Simple, Medium and Hard
+  - checks every answer with the second model
+  - sends the ready ones to the Free Public bank (your share) and the Main bank
+  - every question still waits for review, and the exam stays a draft until you publish it
+- Preview first: topics, number of questions, estimated cost, and anything that stops it.
+- Run page with progress per topic, totals, stop, and links to the review queue and the exam.
+- **Picture questions from the book's own figures** (0–5 per topic, default 2): a figure with its caption becomes
+  "Which description matches Figure 4.7?", with the picture shown, made without AI and checked by the second model.
+  Reviewers see the picture in the writing request; the bank question keeps it and the tag "book figures".
+- Fixes found on the test book: a caption ends at the next caption, at its "(credit: …)" note or after three
+  sentences, instead of running on into the body text; a photo too big for the question bank's 2 MB limit is kept
+  as a JPEG (29 of the test book's 784 figures); a question the bank refuses no longer fails its whole topic.
+- Knowledge migrations V15–V16, catalog migration V7. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment:
+  `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
+
 ## Whole-book test (Biology 2e) and the fixes it led to
 
 - Tested a 1,475-page, 401 MB textbook through upload, reading, indexing, embeddings, search, writing and checking

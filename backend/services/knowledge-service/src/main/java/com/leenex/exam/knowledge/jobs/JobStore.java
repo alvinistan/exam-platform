@@ -65,6 +65,14 @@ public class JobStore {
                    locked_by = NULL, locked_until = NULL, updated_at = now()
              WHERE id = :id AND status = 'RUNNING' AND locked_by = :worker""";
 
+    /** A job waiting for other work runs again later; this run doesn't count as an attempt. */
+    static final String CONTINUE_LATER = """
+            UPDATE job
+               SET status = 'QUEUED', attempts = greatest(attempts - 1, 0), last_error = NULL,
+                   run_after = now() + make_interval(secs => :delaySeconds),
+                   locked_by = NULL, locked_until = NULL, updated_at = now()
+             WHERE id = :id AND status = 'RUNNING' AND locked_by = :worker""";
+
     /** A queued job ends at once; a running one is asked to stop and ends when its handler returns. */
     static final String CANCEL = """
             UPDATE job
@@ -195,6 +203,12 @@ public class JobStore {
         return jdbc.sql(RETRY_LATER)
                 .param("id", id).param("worker", workerId).param("error", error)
                 .param("delaySeconds", seconds(delay))
+                .update() == 1;
+    }
+
+    boolean continueLater(UUID id, String workerId, Duration delay) {
+        return jdbc.sql(CONTINUE_LATER)
+                .param("id", id).param("worker", workerId).param("delaySeconds", seconds(delay))
                 .update() == 1;
     }
 

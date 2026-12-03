@@ -9,6 +9,7 @@ import {
   STATUS,
   TARGET_REASON,
   cancelJob,
+  fetchFigure,
   pages,
   reviewQuestion,
   useBankStatus,
@@ -22,6 +23,7 @@ import {
 } from './api';
 import { CheckDialog, CheckResult, DecideDialog } from './CheckParts';
 import { SendDialog } from './SendParts';
+import { useBlobUrl } from '@/lib/useBlobUrl';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -78,7 +80,7 @@ export function WritingRequestPage() {
         <h1 className="text-2xl font-extrabold tracking-tight">{r.topic}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-muted">
           <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
-          {r.made} of {r.count} written · {r.mode === 'VARIATION' ? 'variations' : 'new questions'} · {r.difficulty.toLowerCase()}
+          {r.made} of {r.count} written · {r.mode === 'VARIATION' ? 'variations' : r.mode === 'FIGURES' ? 'picture questions from the book’s figures' : 'new questions'} · {r.difficulty.toLowerCase()}
           {r.modelName && ` · ${r.modelName}`}
         </p>
         {r.target && (
@@ -326,6 +328,7 @@ export function WritingRequestPage() {
                     )}
                   </div>
                   <p className="whitespace-pre-line">{q.question}</p>
+                  {q.figureId && <FigurePicture figureId={q.figureId} label={`Picture for question ${i + 1}`} />}
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {q.options.map((o, j) => {
                       const correct = q.correct === LETTERS[j];
@@ -515,4 +518,12 @@ function RejectDialog({
       />
     </Dialog>
   );
+}
+
+/** The book figure a picture question shows (students see it with the question once it's in the bank). */
+function FigurePicture({ figureId, label }: { figureId: string; label: string }) {
+  const picture = useBlobUrl(() => fetchFigure(figureId), figureId);
+  if (picture.failed) return <p className="text-[13px] text-danger-ink">The figure’s picture couldn’t be loaded.</p>;
+  if (!picture.url) return <Skeleton className="h-40 w-64" />;
+  return <img src={picture.url} alt={label} className="max-h-72 w-auto self-start rounded-lg border border-line bg-white" />;
 }

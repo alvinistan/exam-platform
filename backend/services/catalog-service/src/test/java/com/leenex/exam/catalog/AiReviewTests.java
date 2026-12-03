@@ -130,6 +130,30 @@ class AiReviewTests extends CatalogTestSupport {
     }
 
     @Test
+    void aBookFigureQuestionArrivesWithItsPictureAndACheckedAnswer() throws Exception {
+        Content content = createContent();
+        UUID figure = UUID.randomUUID();
+        Map<String, Object> d = draft(content.topicId(), UUID.randomUUID(), "PASS", "WRITER");
+        d.put("question", "Look at Figure 4.7 from the book. Which description matches it?");
+        d.put("image", Map.of("base64", pngBase64(), "alt", "Figure 4.7 from Biology 2e", "figureId", figure.toString()));
+        UUID id = send(d, 201);
+        MockHttpServletResponse q = expect(adminGet("/api/admin/catalog/questions/" + id), 200);
+        assertThat((List<String>) read(q, "$.tags")).containsExactly("book figures");
+        assertThat((String) read(q, "$.stemMediaUrl")).isNotBlank();
+        MockHttpServletResponse detail = expect(call(get(REVIEW + "/" + id), REVIEWER, null), 200);
+        assertThat((String) read(detail, "$.provenance.image.figureId")).isEqualTo(figure.toString());
+
+        // a figure question needs a checked answer like any other; a picture can't be both labels and a figure
+        Map<String, Object> unchecked = draft(content.topicId(), UUID.randomUUID(), "NEEDS_REVIEW", "WRITER");
+        unchecked.put("image", d.get("image"));
+        expect(call(post("/internal/ai-drafts"), KNOWLEDGE, unchecked), 400);
+        Map<String, Object> both = draft(content.topicId(), UUID.randomUUID(), null, "ADMIN");
+        both.put("image", Map.of("base64", pngBase64(), "alt", "x", "figureId", figure.toString(),
+                "annotationId", UUID.randomUUID().toString(), "revision", 1));
+        expect(call(post("/internal/ai-drafts"), KNOWLEDGE, both), 400);
+    }
+
+    @Test
     void onlyTheKnowledgeServiceSendsAndOnlyCheckedAnswersAreAccepted() throws Exception {
         Content content = createContent();
         Map<String, Object> d = draft(content.topicId(), UUID.randomUUID(), "PASS", "WRITER");

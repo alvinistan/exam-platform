@@ -43,10 +43,12 @@ class JobQueueTests extends KnowledgeTestSupport {
     }
 
     /** Claims everything queued and runs it on this thread, the way the worker does. */
-    private void runQueued() {
-        for (Job job : store.claim(runner.workerId(), 100)) {
+    private int runQueued() {
+        List<Job> claimed = store.claim(runner.workerId(), 100);
+        for (Job job : claimed) {
             runner.execute(job);
         }
+        return claimed.size();
     }
 
     private Job reload(Job job) {
@@ -88,6 +90,23 @@ class JobQueueTests extends KnowledgeTestSupport {
         assertThat(afterSecond.status()).isEqualTo(Job.Status.SUCCEEDED);
         assertThat(afterSecond.attempts()).isEqualTo(2);
         assertThat(RUNS.get(job.idempotencyKey())).hasValue(2);
+    }
+
+    @Test
+    void aJobThatWaitsComesBackLaterWithoutUsingAttempts() {
+        Job job = enqueue("TEST_WAITS", 2);
+        for (int i = 0; i < 3; i++) {
+            runQueued();
+            Job waiting = reload(job);
+            assertThat(waiting.status()).isEqualTo(Job.Status.QUEUED);
+            assertThat(waiting.attempts()).isZero();
+            assertThat(waiting.lastError()).isNull();
+            assertThat(runQueued()).as("not before its time").isZero();
+            jdbc.update("UPDATE job SET run_after = now() WHERE id = ?", job.id());
+        }
+        runQueued();
+        assertThat(reload(job).status()).isEqualTo(Job.Status.SUCCEEDED);
+        assertThat(RUNS.get(job.idempotencyKey())).hasValue(4);
     }
 
     @Test

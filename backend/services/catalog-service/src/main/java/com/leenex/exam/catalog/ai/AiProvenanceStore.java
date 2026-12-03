@@ -30,7 +30,8 @@ public class AiProvenanceStore {
     }
 
     /** The labelled picture a question was made from (Phase 12): stored media key and label revision. */
-    public record Image(String mediaKey, UUID annotationId, int revision) {
+    /** The picture shown: from labels ({@code annotationId}, {@code revision}) or a book figure ({@code figureId}). */
+    public record Image(String mediaKey, UUID annotationId, Integer revision, UUID figureId) {
     }
 
     private final JdbcClient jdbc;
@@ -60,7 +61,7 @@ public class AiProvenanceStore {
                 rs.getBoolean("needs_changes"),
                 rs.getString("image_media_key") == null ? null
                         : new Image(rs.getString("image_media_key"), rs.getObject("image_annotation_id", UUID.class),
-                                rs.getInt("image_revision")));
+                                (Integer) rs.getObject("image_revision"), rs.getObject("image_figure_id", UUID.class)));
     }
 
     public Optional<Provenance> ofQuestion(UUID questionId) {
@@ -78,10 +79,12 @@ public class AiProvenanceStore {
                         INSERT INTO catalog.ai_provenance (generated_question_id, bank, question_id, request_id, category_id,
                                topic_name, curriculum, evidence, writer_model, writer_prompt, checker_model, checker_prompt,
                                check_status, check_reasons, checker_answer, checker_quote, quote_found, answer_source,
-                               answer_note, sent_by, image_media_key, image_annotation_id, image_revision)
+                               answer_note, sent_by, image_media_key, image_annotation_id, image_revision,
+                               image_figure_id)
                         VALUES (:g, :bank, :q, :r, :c, :topic, :curriculum, CAST(:evidence AS jsonb), :writer, :writerPrompt,
                                 :checker, :checkerPrompt, :checkStatus, CAST(:reasons AS jsonb), :checkerAnswer, :quote,
-                                :quoteFound, :answerSource, :answerNote, :sentBy, :imageKey, :imageSet, :imageRevision)""")
+                                :quoteFound, :answerSource, :answerNote, :sentBy, :imageKey, :imageSet, :imageRevision,
+                                :imageFigure)""")
                 .param("g", p.generatedQuestionId()).param("bank", p.bank().name()).param("q", p.questionId())
                 .param("r", p.requestId()).param("c", p.categoryId()).param("topic", p.topicName())
                 .param("curriculum", p.curriculum()).param("evidence", json.writeValueAsString(p.evidence()))
@@ -93,7 +96,8 @@ public class AiProvenanceStore {
                 .param("answerNote", p.answerNote()).param("sentBy", p.sentBy())
                 .param("imageKey", p.image() == null ? null : p.image().mediaKey())
                 .param("imageSet", p.image() == null ? null : p.image().annotationId())
-                .param("imageRevision", p.image() == null ? null : p.image().revision()).update();
+                .param("imageRevision", p.image() == null ? null : p.image().revision())
+                .param("imageFigure", p.image() == null ? null : p.image().figureId()).update();
     }
 
     /** A person moved the question to Reviewed. */
