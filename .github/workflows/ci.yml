@@ -115,7 +115,9 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # A fresh database, so the Debian-based pgvector image is fine here (production uses
+        # infra/docker/postgres.Dockerfile, which keeps the Alpine base of the existing volume).
+        image: pgvector/pgvector:0.8.1-pg16
         env:
           POSTGRES_PASSWORD: ci-only-password
         ports:
@@ -188,7 +190,7 @@ jobs:
       - name: Create temporary test environment
         run: |
           for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
-                   LEARNING_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
+                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
                    ASSESSMENT_SERVICE_CLIENT_SECRET; do
             echo "$k=$(openssl rand -hex 24)" >> .env
           done
@@ -297,6 +299,14 @@ jobs:
             dockerfile: infra/docker/service.Dockerfile
             module: services/subscription-service
 
+          - image: knowledge-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/knowledge-service
+
+          - image: postgres
+            dockerfile: infra/docker/postgres.Dockerfile
+            module: ''
+
           - image: web
             dockerfile: apps/web/Dockerfile
             module: ''
@@ -372,7 +382,7 @@ jobs:
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/deploy'
         run: docker logout
 
-  # 8. Deploy to EC2 after all seven image jobs succeed
+  # 8. Deploy to EC2 after all image jobs succeed
   deploy:
     name: Deploy to EC2
     needs: images

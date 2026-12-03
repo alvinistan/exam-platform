@@ -1,0 +1,71 @@
+# knowledge-service. Every value can be overridden with an environment variable; secrets have no defaults.
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: knowledge-service
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/knowledge}
+    username: ${DB_USERNAME:knowledge_svc}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+platform:
+  security:
+    # identity-service's public signing keys; every access token is verified against them (ADR-004).
+    jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+
+knowledge:
+  jobs:
+    # Background work (OCR, embeddings, AI calls) shares the host with live exams, so it runs slowly on purpose.
+    enabled: ${KNOWLEDGE_JOBS_ENABLED:true}
+    # How many jobs this instance runs at the same time.
+    concurrency: ${KNOWLEDGE_JOBS_CONCURRENCY:2}
+    poll-interval: ${KNOWLEDGE_JOBS_POLL_INTERVAL:5s}
+    # A running job must report progress (or finish) within this time, or another worker may take it over.
+    lease: ${KNOWLEDGE_JOBS_LEASE:10m}
+    # Wait before retry n is base * 2^(n-1), capped at max-backoff.
+    retry-base: ${KNOWLEDGE_JOBS_RETRY_BASE:30s}
+    max-backoff: ${KNOWLEDGE_JOBS_MAX_BACKOFF:30m}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      # Same probes as the other services. The pgvector extension is checked by the first migration: without it
+      # the service doesn't start at all.
+  info:
+    build:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:true}
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name},%X{correlationId:-}] "

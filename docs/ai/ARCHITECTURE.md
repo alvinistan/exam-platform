@@ -1,0 +1,105 @@
+# AI extension — architecture
+
+- **Status:** Phase 2. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
+
+## 1. Decisions from the client (29 Nov 2026)
+
+| # | Question | Answer |
+|---|---|---|
+| D1 | AI providers | OpenAI, Gemini and others, **switchable later** → one provider layer, chosen in settings (ADR-019). No budget was given, so **paid calls stay blocked** (budget 0) until an admin sets one. |
+| D2 | Trial bank vs Free Public bank | Agreed: the trial bank becomes the Free Public bank (ADR-020) |
+| D3 | One new service | Agreed: `knowledge-service` (ADR-018) |
+| D4 | Question types | Agreed: MCQ (single and multi) first; other types later |
+| D5 | Textbooks | Admins upload the textbooks. Every upload must have a source and licence field. |
+
+## 2. Where everything runs
+
+```mermaid
+flowchart LR
+  subgraph exam path - unchanged, works without AI
+    W[web app] --> G[gateway]
+    G --> CA[catalog-service]
+    G --> A[assessment-service]
+    G --> S[subscription-service]
+    G --> I[identity-service]
+  end
+  G -- /api/admin/ai/** --> K[knowledge-service]
+  K -- drafts + provenance, internal API (Phase 7) --> CA
+  K --> KDB[(knowledge DB + pgvector)]
+  K -. HTTPS, budgeted (Phase 5) .-> P[AI providers: OpenAI, Gemini, others]
+  K --> M[(media store: documents and images)]
+```
+
+- The exam path doesn't call knowledge-service at all.
+- If knowledge-service is down, only the admin AI screens are affected.
+
+## 3. Modules inside knowledge-service
+
+Each module is a Java package, not a separate service.
+
+| Module (spec section) | Package | Phase | Status |
+|---|---|---|---|
+| Background jobs (17) | `jobs` | 2 | **Built**: queue, worker, retries, cancel, lease recovery, admin API |
+| Material library (4) | `materials` | 3 | Planned |
+| Document processing (5) | `documents` | 4 | Planned (PDFBox, POI; Tesseract OCR only for pages without a text layer) |
+| AI providers, budgets, usage (16) | `ai` | 5 | Planned (ADR-019) |
+| Hybrid RAG + knowledge graph (6) | `retrieval`, `graph` | 5 | Planned |
+| Past-paper extraction (7) | `papers` | 6 | Planned: output is rows in the **existing import template** |
+| Generation and variations (8) | `generation` | 7 | Planned |
+| Independent validation (9) | `validation` | 8 | Planned |
+| Image annotations (13) | `images` | 12 | Planned |
+
+Work done in other services:
+
+- **catalog-service:** the AI provenance for each draft version, the Temporary AI bank review screen, the REVIEWER
+  role, and publishing to the Main or Free Public bank (Phase 9).
+- **assessment-service:** guest sessions and guest attempts (Phase 10).
+- **Adaptive levels:** the existing per-topic levels, connected to generation requests (Phase 11).
+
+## 4. The job queue (built in Phase 2)
+
+Every long task (processing a book, embedding chunks, generating 360 variations, validating them) is a **job**.
+
+```mermaid
+stateDiagram-v2
+  [*] --> QUEUED: enqueue (type + idempotency key)
+  QUEUED --> RUNNING: worker claims (SKIP LOCKED, lease)
+  RUNNING --> SUCCEEDED: handler returns
+  RUNNING --> QUEUED: error, attempts left (wait base x 2^n)
+  RUNNING --> FAILED: permanent error, no handler, or attempts used up
+  RUNNING --> CANCELLED: cancel requested, handler stops
+  QUEUED --> CANCELLED: admin cancels
+  RUNNING --> QUEUED: worker died, lease expired
+  FAILED --> QUEUED: admin retries (same row)
+  CANCELLED --> QUEUED: admin retries (same row)
+```
+
+- **No duplicate work.** `(type, idempotency_key)` is unique. Asking again returns the same job, and a retry re-runs
+  the same row.
+- **No double running.** Claiming uses `FOR UPDATE SKIP LOCKED`. A worker can only save results while it holds the
+  lease, so a worker that was too slow can't overwrite a newer run.
+- **Gentle on the server.** At most `KNOWLEDGE_JOBS_CONCURRENCY` jobs run at once (default 2). Handlers report
+  progress, which also renews their 10-minute lease.
+- **Safe errors.** Admins see a short message (at most 2,000 characters), never a stack trace or a provider key.
+
+## 5. Security rules for the whole AI layer
+
+- All endpoints are admin-only (`/api/admin/ai/**`). The endpoint-security test fails if a new endpoint is left
+  unprotected.
+- AI provider keys live only in environment variables (ADR-019).
+- **Uploaded documents are untrusted data.**
+  - Their text goes to models only inside a fixed prompt, as quoted evidence.
+  - Output must match a strict schema.
+  - Instructions found inside a document are ignored.
+  - Every question still needs human approval.
+- Only approved materials can be used for official generation.
+- Answer keys and AI drafts never reach students or guests until they are approved and published.
+
+## 6. What's needed from outside
+
+| Item | Needed for | Status |
+|---|---|---|
+| OpenAI, Gemini or other provider keys | Phase 5 onwards | Not yet provided |
+| Monthly AI budget | Paid calls | Not set, so paid calls are blocked |
+| Server memory for one more container | Deploying Phase 2 | Check `free -m` on EC2 before deploying |
