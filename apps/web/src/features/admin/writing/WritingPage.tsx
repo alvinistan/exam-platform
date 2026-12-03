@@ -116,10 +116,11 @@ export function WritingPage() {
   );
 }
 
-function NewRequestDialog({ onClose }: { onClose: () => void }) {
+/** Starts a writing request. Opened from an exam category, it offers only that category's curricula. */
+export function NewRequestDialog({ onClose, categoryId }: { onClose: () => void; categoryId?: string | undefined }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const curricula = useCurricula();
+  const curricula = useCurricula(false, categoryId);
   const [curriculumId, setCurriculumId] = useState('');
   const chosenCurriculum = curriculumId || curricula.data?.[0]?.id || '';
   const graph = useGraph(chosenCurriculum);

@@ -153,7 +153,7 @@ class GenerationTests extends KnowledgeTestSupport {
                 .andExpect(jsonPath("$.request.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.request.made").value(2))
                 .andExpect(jsonPath("$.request.modelName").value("Gemini free"))
-                .andExpect(jsonPath("$.request.promptVersion").value("generate-mcq-v1"))
+                .andExpect(jsonPath("$.request.promptVersion").value("generate-mcq-v2"))
                 .andExpect(jsonPath("$.request.topic").value("Photosynthesis"))
                 .andExpect(jsonPath("$.request.warnings[0]").value("Only 2 of 3 questions passed the checks."))
                 .andExpect(jsonPath("$.request.warnings", hasItem(containsString("uses “all/none of the above”"))))

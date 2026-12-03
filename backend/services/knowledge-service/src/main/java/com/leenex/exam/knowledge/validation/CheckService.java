@@ -5,6 +5,7 @@ import com.leenex.exam.knowledge.ai.AiModel;
 import com.leenex.exam.knowledge.ai.AiStore;
 import com.leenex.exam.knowledge.ai.AiTask;
 import com.leenex.exam.knowledge.ai.CostCheck;
+import com.leenex.exam.knowledge.categories.CategoryStore;
 import com.leenex.exam.knowledge.generation.GenerationService;
 import com.leenex.exam.knowledge.generation.GenerationStore;
 import com.leenex.exam.platform.web.ApiException;
@@ -35,10 +36,12 @@ public class CheckService {
     private final AnswerCheck job;
     private final AiStore ai;
     private final CostCheck costs;
+    private final CategoryStore categories;
     private final TransactionTemplate tx;
 
     public CheckService(GenerationStore generation, GenerationService generationService, CheckStore checks, AnswerCheck job,
-            AiStore ai, CostCheck costs, TransactionTemplate tx) {
+            AiStore ai, CostCheck costs, CategoryStore categories, TransactionTemplate tx) {
+        this.categories = categories;
         this.generation = generation;
         this.generationService = generationService;
         this.checks = checks;
@@ -90,17 +93,19 @@ public class CheckService {
         GenerationStore.Request r = request(requestId);
         List<GenerationStore.Question> questions = chosen(requestId, scope, questionId);
         GenerationStore.NodeInfo node = generation.node(r.nodeId()).orElseThrow();
-        AiModel model = ai.task(AiTask.VALIDATION).model();
+        AiStore.Choice choice = ai.choice(AiTask.VALIDATION, node.categoryId());
+        AiModel model = choice.model();
         String system = CheckPrompts.system(node.subject(), node.level());
+        String note = categories.note(node.categoryId(), true).orElse(null);
         int tokensIn = 0;
         for (GenerationStore.Question q : questions) {
             tokensIn += AiGateway.estimateTokens(system) + AiGateway.estimateTokens(
-                    CheckPrompts.request(q.question(), q.options(), job.evidence(q)));
+                    CheckPrompts.request(q.question(), q.options(), job.evidence(q), note));
         }
         int tokensOut = AnswerCheck.OUTPUT_TOKENS * questions.size();
         CostCheck.Estimate e = costs.estimate(model, "checking", "No model is chosen for checking questions in AI settings.",
                 "questions", tokensIn, tokensOut);
-        String blocked = job.independence(model, r.modelId());
+        String blocked = job.independence(choice, r.modelId());
         if (blocked == null) {
             blocked = e.modelProblem();
         }
@@ -117,8 +122,10 @@ public class CheckService {
     public GenerationService.Detail start(UUID requestId, Scope scope, UUID questionId, UUID by) {
         GenerationStore.Request r = request(requestId);
         List<GenerationStore.Question> questions = chosen(requestId, scope, questionId);
-        AiModel model = ai.task(AiTask.VALIDATION).model();
-        String refused = job.independence(model, r.modelId());
+        GenerationStore.NodeInfo node = generation.node(r.nodeId()).orElseThrow();
+        AiStore.Choice choice = ai.choice(AiTask.VALIDATION, node.categoryId());
+        AiModel model = choice.model();
+        String refused = job.independence(choice, r.modelId());
         if (refused == null) {
             refused = busy(r, questions);
         }

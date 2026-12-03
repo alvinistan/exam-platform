@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 8. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 8, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -49,7 +49,8 @@ Each module is a Java package, not a separate service.
 | Past-paper extraction (7) | `papers` | 6 | **Built**: MCQs read by rules (optional AI for missed pages), answers from the mark scheme, topic suggested from textbooks, admin review, download as the **existing import template** |
 | Generation and variations (8) | `generation` | 7 | **Built**: MCQs for one approved knowledge-map item, written only from evidence in approved material, cost checked first; automatic rule checks; drafts kept in the Temporary AI Bank |
 | Independent validation (9) | `validation` | 8 | **Built**: a second model, not the writer and from another provider unless allowed, answers each draft blind from the pages it cites; fixed rules give PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE; admins settle disagreements; every check kept |
-| Image annotations (13) | `images` | 12 | Planned |
+| Exam categories as workspaces | `categories` | — | **Built**: each catalogue exam category (Cambridge, Edexcel, local, school …) groups its curricula, books, papers, images and AI writing; its own writing and checking models (else site-wide), notes for the AI, guidance for admins |
+| Image annotations (13) | `images` | 12 | Planned (image files can already be uploaded and previewed per category) |
 
 Work done in other services:
 
@@ -177,7 +178,8 @@ stateDiagram-v2
 - **Cost check first:** the preview names the model, the evidence, the most calls the job can make (5 questions per
   call, plus 2 retries), the tokens and a cost estimate against the month, day and job budgets. Nothing is called.
   The gateway checks the budget again before every call.
-- **Fixed prompt** (`generate-mcq-v1`): the evidence, seed and admin note are quoted as data, and their closing tags
+- **Fixed prompt** (`generate-mcq-v2`; v2 adds the category note): the evidence, seed, category note and admin note
+  are quoted as data, and their closing tags
   are neutralised, so text in a textbook can't give the model new orders. The note can't change the rules.
 - **Rule checks** (no AI) drop a question with: no text, not 4 filled options, two options the same, an invalid answer
   letter, no explanation, "all/none of the above", a need for a picture, no cited evidence, or a copy of the seed.
@@ -198,7 +200,7 @@ stateDiagram-v2
   (same approved, current teaching material). It is never shown the writer's answer or explanation, so agreeing is
   real agreement. If the cited pages were re-indexed or removed, no call is made and the result is
   INSUFFICIENT_EVIDENCE.
-- **Fixed prompt** (`check-mcq-v1`), question and pages quoted as data. The checker returns its answer, whether the
+- **Fixed prompt** (`check-mcq-v2`; v2 adds the category note), question, pages and category note quoted as data. The checker returns its answer, whether the
   pages prove it, a quote, its confidence, and problems by code.
 - **Rules, not AI, decide** (`Verdict`):
   1. serious problem (more than one correct option, no correct option, a factual error) → FAIL;
@@ -215,6 +217,26 @@ stateDiagram-v2
   records the answer as the admin's. Checking again keeps the history.
 - **Not proof:** a pass means two independent models agree on what the pages say. A person still reviews every
   question before it reaches students (Phase 9).
+
+## 5g. Exam categories as workspaces
+
+- **One list of categories.** The categories are the catalogue's exam categories (the ones students browse), created
+  in Admin → Categories. Nothing about a category is hard-coded; Cambridge, Edexcel, Local Examinations and School
+  Examinations are just data. knowledge-service keeps the category **id** only: `curriculum.category_id` and
+  `category_setting.category_id`. It never copies the category or writes the catalogue.
+- **What belongs to a category:** its curricula, and so every material filed under them (books, notes, syllabuses,
+  past papers, mark schemes, images), the past papers read from them, and the AI writing requests and drafts for
+  their topics. Lists take a `categoryId` filter. Moving a curriculum moves all of that with it.
+- **AI models per category:** a category may choose its own writing and checking models. `AiStore.choice(task,
+  category)` returns the category's model, else the site-wide one; the gateway, the writing and checking jobs and
+  their cost checks all use it. The independence rule is unchanged: the checker can't be the writer's model, nor its
+  provider unless allowed (the permission goes with whoever chose the checking model). Budgets stay site-wide.
+  Reading past papers, concepts and embeddings keep the site-wide models.
+- **Notes for the AI:** the category's writer and checker notes are quoted into the prompts inside `<guidance>` as
+  preferences, after the fixed rules, with their closing tags neutralised. Guidance for admins is shown on the
+  workspace only and never sent to AI.
+- **Web:** Admin → Categories → Open shows the workspace: Overview, Curricula, Books and notes, Past papers, Image
+  library, AI writing, AI and instructions.
 
 ## 6. Security rules for the whole AI layer
 

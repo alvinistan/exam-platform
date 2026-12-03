@@ -4,7 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { z } from 'zod';
-import { Alert, Badge, Button, Dialog, TextField } from '@/components/ui';
+import { Alert, Badge, Button, Dialog, SelectField, TextField } from '@/components/ui';
+import { useAdminCategories } from '@/features/admin/catalog/api';
 import { ApiError } from '@/lib/api/problem';
 import { createCurriculum, setCurriculumArchived, updateCurriculum, type Curriculum, type CurriculumInput } from './api';
 
@@ -13,16 +14,20 @@ const schema = z.object({
   level: z.string().trim().min(1, 'Enter the level, e.g. “AS & A Level”.').max(120),
   subject: z.string().trim().min(2, 'Use at least 2 characters.').max(120),
   subjectCode: z.string().trim().max(40, 'Use 40 characters or fewer.'),
+  categoryId: z.string(),
 });
 type Values = z.infer<typeof schema>;
 
 /** Curricula are configured, not built in: an exam board, a level and a subject (with its code, if it has one). */
 export function CurriculaDialog({
   curricula,
+  categoryId,
   onChanged,
   onClose,
 }: {
   curricula: Curriculum[];
+  /** New curricula go in this exam category (when opened from a category). */
+  categoryId?: string | undefined;
   onChanged: () => void;
   onClose: () => void;
 }) {
@@ -82,6 +87,7 @@ export function CurriculaDialog({
           <CurriculumForm
             key={editing === 'new' ? 'new' : editing.id}
             curriculum={editing === 'new' ? undefined : editing}
+            categoryId={categoryId}
             onCancel={() => setEditing(null)}
             onSaved={(c) => {
               setEditing(null);
@@ -102,13 +108,16 @@ export function CurriculaDialog({
 
 function CurriculumForm({
   curriculum,
+  categoryId,
   onCancel,
   onSaved,
 }: {
   curriculum: Curriculum | undefined;
+  categoryId: string | undefined;
   onCancel: () => void;
   onSaved: (c: Curriculum) => void;
 }) {
+  const categories = useAdminCategories();
   const { register, handleSubmit, formState } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -116,11 +125,12 @@ function CurriculumForm({
       level: curriculum?.level ?? '',
       subject: curriculum?.subject ?? '',
       subjectCode: curriculum?.subjectCode ?? '',
+      categoryId: curriculum ? (curriculum.categoryId ?? '') : (categoryId ?? ''),
     },
   });
   const save = useMutation({
     mutationFn: (v: Values) => {
-      const input: CurriculumInput = { ...v, subjectCode: v.subjectCode.trim() || null };
+      const input: CurriculumInput = { ...v, subjectCode: v.subjectCode.trim() || null, categoryId: v.categoryId || null };
       return curriculum ? updateCurriculum(curriculum.id, curriculum.version, input) : createCurriculum(input);
     },
     onSuccess: onSaved,
@@ -139,6 +149,15 @@ function CurriculumForm({
         <TextField label="Level" placeholder="AS & A Level" maxLength={120} error={formState.errors.level?.message} {...register('level')} />
         <TextField label="Subject" placeholder="Biology" maxLength={120} error={formState.errors.subject?.message} {...register('subject')} />
         <TextField label="Subject code (optional)" placeholder="9700" maxLength={40} error={formState.errors.subjectCode?.message} {...register('subjectCode')} />
+        <SelectField label="Exam category" {...register('categoryId')}>
+          <option value="">No category</option>
+          {categories.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {c.status === 'ARCHIVED' ? ' (archived)' : ''}
+            </option>
+          ))}
+        </SelectField>
       </div>
       {save.error instanceof ApiError && <Alert tone="error" title={save.error.message} />}
       <div className="flex justify-end gap-2">

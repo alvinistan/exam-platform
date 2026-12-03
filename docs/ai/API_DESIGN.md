@@ -121,6 +121,17 @@ Stop a running request with the existing `POST /api/admin/ai/jobs/{jobId}/cancel
 Each question in `GET /api/admin/ai/generation/{id}` carries its newest `check`, `answerSource` and `answerNote`; the
 request carries its latest checking run in `check`. Stop a running check with `POST /api/admin/ai/jobs/{jobId}/cancel`.
 
+## Built: exam categories as workspaces
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/categories/{categoryId}` | The category's settings (version 0 before the first save), the models writing and checking will use (`fromCategory`), and counts |
+| `PUT /api/admin/ai/categories/{categoryId}/settings` + `If-Match` `{generationModelId, validationModelId, allowSameProvider, writerInstructions, checkerInstructions, guidance}` | Save. 400 when a model is unknown, off, not a text model, the same for both, or the same provider without permission |
+| `GET /api/admin/ai/curricula?categoryId=` · `GET /api/admin/ai/materials?categoryId=&type=A,B` · `GET /api/admin/ai/papers?categoryId=` · `GET /api/admin/ai/generation?categoryId=` | Lists of one category (materials accept several types) |
+| `POST/PUT /api/admin/ai/curricula` + `categoryId` | File a curriculum under a category (PUT replaces all fields, so send the category) |
+
+The category itself (name, address, order, archive) is still managed in catalog-service (`/api/admin/catalog/categories`).
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.

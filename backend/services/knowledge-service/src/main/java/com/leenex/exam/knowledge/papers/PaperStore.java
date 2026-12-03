@@ -103,8 +103,13 @@ public class PaperStore {
                 rs.getObject("created_by", UUID.class), time(rs, "created_at"), time(rs, "finished_at"), rs.getInt("version"));
     }
 
-    public List<Extraction> list() {
-        return jdbc.sql(EXTRACTION + " ORDER BY e.created_at DESC LIMIT 200").query(this::mapExtraction).list();
+    /** Newest first; only those of one category when {@code categoryId} is given. */
+    public List<Extraction> list(UUID categoryId) {
+        return jdbc.sql(EXTRACTION + """
+                         WHERE CAST(:category AS uuid) IS NULL
+                            OR pm.curriculum_id IN (SELECT id FROM curriculum WHERE category_id = :category)
+                         ORDER BY e.created_at DESC LIMIT 200""")
+                .param("category", categoryId).query(this::mapExtraction).list();
     }
 
     public Optional<Extraction> extraction(UUID id) {

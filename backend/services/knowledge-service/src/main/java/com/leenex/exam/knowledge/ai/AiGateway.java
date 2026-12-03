@@ -50,7 +50,7 @@ public class AiGateway {
 
     /** One vector per text, from the embedding model. */
     public List<float[]> embed(List<String> texts, UUID jobId) throws AiUnavailable, AiCallException {
-        AiModel m = modelFor(AiTask.EMBEDDING);
+        AiModel m = modelFor(AiTask.EMBEDDING, null);
         int tokensIn = texts.stream().mapToInt(AiGateway::estimateTokens).sum();
         Call call = reserve(AiTask.EMBEDDING, m, tokensIn, 0, jobId);
         long start = System.nanoTime();
@@ -70,15 +70,24 @@ public class AiGateway {
         }
     }
 
-    /** One text completion for a task other than embedding. */
+    /** One text completion for a task other than embedding, with the site-wide model. */
     public AiProvider.Completion complete(AiTask task, AiProvider.CompletionRequest request, UUID jobId)
+            throws AiUnavailable, AiCallException {
+        return complete(task, null, request, jobId);
+    }
+
+    /**
+     * One text completion for a task other than embedding. Writing and checking use the exam category's model when
+     * it chose one ({@code categoryId} may be null).
+     */
+    public AiProvider.Completion complete(AiTask task, UUID categoryId, AiProvider.CompletionRequest request, UUID jobId)
             throws AiUnavailable, AiCallException {
         if (task == AiTask.EMBEDDING) {
             throw new IllegalArgumentException("Use embed() for embeddings");
         }
-        AiModel m = modelFor(task);
+        AiModel m = modelFor(task, categoryId);
         if (task == AiTask.VALIDATION) {
-            checkIndependent(m);
+            checkIndependent(m, categoryId);
         }
         int tokensIn = estimateTokens(request.system()) + estimateTokens(request.user());
         Call call = reserve(task, m, tokensIn, request.maxOutputTokens(), jobId);
@@ -100,8 +109,8 @@ public class AiGateway {
         }
     }
 
-    private AiModel modelFor(AiTask task) throws AiUnavailable {
-        AiModel m = store.task(task).model();
+    private AiModel modelFor(AiTask task, UUID categoryId) throws AiUnavailable {
+        AiModel m = store.choice(task, categoryId).model();
         String what = task.name().toLowerCase();
         if (m == null) {
             throw new AiUnavailable(AiUnavailable.Reason.NOT_CONFIGURED,
@@ -122,9 +131,13 @@ public class AiGateway {
         return m;
     }
 
-    private void checkIndependent(AiModel validator) throws AiUnavailable {
-        AiStore.TaskSetting v = store.task(AiTask.VALIDATION);
-        AiModel generator = store.task(AiTask.GENERATION).model();
+    private void checkIndependent(AiModel validator, UUID categoryId) throws AiUnavailable {
+        AiStore.Choice v = store.choice(AiTask.VALIDATION, categoryId);
+        AiModel generator = store.choice(AiTask.GENERATION, categoryId).model();
+        if (generator != null && generator.id().equals(validator.id())) {
+            throw new AiUnavailable(AiUnavailable.Reason.NOT_CONFIGURED,
+                    "Validation must not use the model that writes the questions.");
+        }
         if (generator != null && !v.allowSameProvider() && generator.provider() == validator.provider()) {
             throw new AiUnavailable(AiUnavailable.Reason.NOT_CONFIGURED,
                     "Validation must use a different provider from generation. Change one, or allow the same provider.");

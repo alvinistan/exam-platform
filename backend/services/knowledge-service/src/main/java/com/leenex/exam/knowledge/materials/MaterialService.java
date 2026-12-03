@@ -35,7 +35,7 @@ public class MaterialService {
     private static final List<String> ACCEPTED = List.of("PDF", "DOCX", "PPTX", "PNG", "JPEG", "WebP");
 
     /** What an admin fills in for a curriculum. Code is optional. */
-    public record CurriculumFields(String board, String level, String subject, String subjectCode) {
+    public record CurriculumFields(String board, String level, String subject, String subjectCode, UUID categoryId) {
     }
 
     private final MaterialStore store;
@@ -57,8 +57,8 @@ public class MaterialService {
 
     // ---- curricula ----
 
-    public List<Curriculum> curricula(boolean includeArchived) {
-        return store.curricula(includeArchived);
+    public List<Curriculum> curricula(boolean includeArchived, UUID categoryId) {
+        return store.curricula(includeArchived, categoryId);
     }
 
     public Curriculum createCurriculum(UUID by, CurriculumFields f) {
@@ -68,7 +68,7 @@ public class MaterialService {
             if (store.curriculumExists(c.board(), c.level(), c.subject(), c.subjectCode(), null)) {
                 throw duplicateCurriculum();
             }
-            store.insertCurriculum(id, c.board(), c.level(), c.subject(), c.subjectCode(), by);
+            store.insertCurriculum(id, c.board(), c.level(), c.subject(), c.subjectCode(), c.categoryId(), by);
         });
         return store.curriculum(id).orElseThrow();
     }
@@ -80,7 +80,7 @@ public class MaterialService {
             if (store.curriculumExists(c.board(), c.level(), c.subject(), c.subjectCode(), id)) {
                 throw duplicateCurriculum();
             }
-            if (!store.updateCurriculum(id, version, c.board(), c.level(), c.subject(), c.subjectCode())) {
+            if (!store.updateCurriculum(id, version, c.board(), c.level(), c.subject(), c.subjectCode(), c.categoryId())) {
                 throw stale();
             }
         });
@@ -281,7 +281,8 @@ public class MaterialService {
     }
 
     private static CurriculumFields clean(CurriculumFields f) {
-        return new CurriculumFields(f.board().strip(), f.level().strip(), f.subject().strip(), blankToNull(f.subjectCode()));
+        return new CurriculumFields(f.board().strip(), f.level().strip(), f.subject().strip(), blankToNull(f.subjectCode()),
+                f.categoryId());
     }
 
     private static MaterialStore.MaterialFields clean(MaterialStore.MaterialFields f) {

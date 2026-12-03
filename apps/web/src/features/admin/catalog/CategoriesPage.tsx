@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FolderPlus } from 'lucide-react';
 import { z } from 'zod';
-import { Alert, Badge, Button, Dialog, EmptyState, ErrorState, Skeleton, TextAreaField, TextField } from '@/components/ui';
+import { Alert, Badge, Button, Dialog, EmptyState, ErrorState, Skeleton, TextAreaField, TextField, buttonClasses } from '@/components/ui';
 import { examKeys } from '@/features/exams/api';
 import { ApiError } from '@/lib/api/problem';
 import {
@@ -56,7 +57,10 @@ export function CategoriesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Categories</h1>
-          <p className="text-muted">Group exams so students can browse them, for example “Nursing” or “IT certifications”.</p>
+          <p className="text-muted">
+            Group exams so students can browse them, for example “Cambridge” or “Local Examinations”. Open a category to work on
+            its curricula, books, past papers, images and AI settings.
+          </p>
         </div>
         <Button onClick={() => setEditing('new')}>
           <FolderPlus aria-hidden="true" className="size-4" /> New category
@@ -101,7 +105,9 @@ export function CategoriesPage() {
               {categories.data.map((c) => (
                 <tr key={c.id} className="border-b border-border last:border-b-0">
                   <td className="px-4 py-3">
-                    <p className="font-semibold">{c.name}</p>
+                    <Link to={`/admin/categories/${c.id}`} className="font-semibold">
+                      {c.name}
+                    </Link>
                     <p className="text-[13px] text-muted">/exams?category={c.slug}</p>
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{c.displayOrder}</td>
@@ -113,6 +119,13 @@ export function CategoriesPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      <Link
+                        to={`/admin/categories/${c.id}`}
+                        aria-label={`Open ${c.name}`}
+                        className={buttonClasses('primary', 'sm')}
+                      >
+                        Open
+                      </Link>
                       <Button size="sm" variant="secondary" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
                         Edit
                       </Button>

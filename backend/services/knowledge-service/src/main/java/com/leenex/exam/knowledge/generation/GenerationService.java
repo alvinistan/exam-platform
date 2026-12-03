@@ -5,6 +5,7 @@ import com.leenex.exam.knowledge.ai.AiModel;
 import com.leenex.exam.knowledge.ai.AiStore;
 import com.leenex.exam.knowledge.ai.AiTask;
 import com.leenex.exam.knowledge.ai.CostCheck;
+import com.leenex.exam.knowledge.categories.CategoryStore;
 import com.leenex.exam.knowledge.graph.Names;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
@@ -43,14 +44,16 @@ public class GenerationService {
     private final QuestionGeneration job;
     private final AiStore ai;
     private final CostCheck costs;
+    private final CategoryStore categories;
     private final TransactionTemplate tx;
 
     public GenerationService(GenerationStore store, QuestionGeneration job, AiStore ai, CostCheck costs,
-            TransactionTemplate tx) {
+            CategoryStore categories, TransactionTemplate tx) {
         this.store = store;
         this.job = job;
         this.ai = ai;
         this.costs = costs;
+        this.categories = categories;
         this.tx = tx;
     }
 
@@ -65,11 +68,11 @@ public class GenerationService {
         validate(in);
         QuestionGeneration.Evidence ev = job.evidence(in.nodeId());
         List<Source> sources = ev.pieces().values().stream().map(p -> new Source(p.title(), p.pageFrom(), p.pageTo())).toList();
-        AiModel model = ai.task(AiTask.GENERATION).model();
+        AiModel model = ai.choice(AiTask.GENERATION, node.categoryId()).model();
         int calls = (in.count() + QuestionGeneration.PER_CALL - 1) / QuestionGeneration.PER_CALL;
         String sample = Prompts.system(node.subject(), node.level()) + Prompts.request(topic(in, node), store.outcomes(node.id()),
                 store.facts(node.id()), in.difficulty(), Math.min(in.count(), QuestionGeneration.PER_CALL), List.of(),
-                in.instructions(), in.seed(), ev.blocks());
+                categories.note(node.categoryId(), false).orElse(null), in.instructions(), in.seed(), ev.blocks());
         int tokensIn = AiGateway.estimateTokens(sample) * calls;
         int tokensOut = QuestionGeneration.OUTPUT_TOKENS_PER_QUESTION * in.count();
         CostCheck.Estimate e = costs.estimate(model, "writing", "No model is chosen for writing questions in AI settings.",
@@ -88,7 +91,7 @@ public class GenerationService {
     public Detail start(Input in, UUID by) {
         GenerationStore.NodeInfo node = node(in);
         validate(in);
-        if (ai.task(AiTask.GENERATION).model() == null) {
+        if (ai.choice(AiTask.GENERATION, node.categoryId()).model() == null) {
             throw new ApiException(ProblemCode.CONFLICT, "No model is chosen for writing questions in AI settings.");
         }
         GenerationStore.Seed seed = in.mode() == GenerationStore.Mode.VARIATION ? in.seed() : null;

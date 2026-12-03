@@ -6,7 +6,8 @@ import java.util.UUID;
 
 /**
  * One subject of one exam board and level, e.g. "Cambridge International / AS &amp; A Level / Biology (9700)".
- * Materials are filed under it. {@code materialCount} counts active materials.
+ * Materials are filed under it. {@code materialCount} counts active materials. {@code categoryId} is the catalogue's exam
+ * category it belongs to (e.g. Cambridge), or null.
  */
 public record Curriculum(
         UUID id,
@@ -14,6 +15,7 @@ public record Curriculum(
         String level,
         String subject,
         String subjectCode,
+        UUID categoryId,
         Status status,
         long materialCount,
         int version,

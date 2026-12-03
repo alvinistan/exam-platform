@@ -76,7 +76,8 @@ public class AdminMaterialController {
 
     @GetMapping
     public MaterialPage list(@RequestParam(required = false) UUID curriculumId,
-            @RequestParam(required = false) Material.Type type,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) List<Material.Type> type,
             @RequestParam(required = false) Material.Status status,
             @RequestParam(required = false) Material.Approval approval,
             @RequestParam(required = false) String q,
@@ -89,7 +90,7 @@ public class AdminMaterialController {
         }
         String search = q == null || q.isBlank() ? null : q;
         MaterialService.MaterialPage result = materials.materials(
-                new MaterialStore.MaterialFilter(curriculumId, type, status, approval, search), page, size);
+                new MaterialStore.MaterialFilter(curriculumId, categoryId, type, status, approval, search), page, size);
         return new MaterialPage(result.items(),
                 new PageMeta(page, size, result.total(), (int) ((result.total() + size - 1) / size)));
     }

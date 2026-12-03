@@ -12,6 +12,8 @@ export interface Curriculum {
   subject: string;
   subjectCode: string | null;
   subjectLabel: string;
+  /** The catalogue's exam category it belongs to, e.g. Cambridge. */
+  categoryId: string | null;
   status: 'ACTIVE' | 'ARCHIVED';
   materialCount: number;
   version: number;
@@ -165,11 +167,15 @@ export interface CurriculumInput {
   level: string;
   subject: string;
   subjectCode: string | null;
+  categoryId: string | null;
 }
 
 export interface MaterialFilters {
   curriculumId?: string | undefined;
+  categoryId?: string | undefined;
   type?: MaterialType | undefined;
+  /** Several types at once (used instead of {@link type}). */
+  types?: readonly MaterialType[] | undefined;
   status?: 'ACTIVE' | 'ARCHIVED' | undefined;
   q?: string | undefined;
   page: number;
@@ -181,7 +187,8 @@ export const ACCEPT = '.pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp';
 
 export const libraryKeys = {
   all: ['admin', 'library'] as const,
-  curricula: (includeArchived: boolean) => [...libraryKeys.all, 'curricula', includeArchived] as const,
+  curricula: (includeArchived: boolean, categoryId?: string) =>
+    [...libraryKeys.all, 'curricula', includeArchived, categoryId ?? 'all'] as const,
   materials: (f: MaterialFilters) => [...libraryKeys.all, 'materials', f] as const,
   material: (id: string) => [...libraryKeys.all, 'material', id] as const,
   structure: (id: string, versionNo?: number) => [...libraryKeys.all, 'structure', id, versionNo ?? 'current'] as const,
@@ -190,10 +197,11 @@ export const libraryKeys = {
 
 const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
-export function useCurricula(includeArchived = false) {
+export function useCurricula(includeArchived = false, categoryId?: string) {
   return useQuery({
-    queryKey: libraryKeys.curricula(includeArchived),
-    queryFn: ({ signal }) => apiFetch<Curriculum[]>('/admin/ai/curricula', { signal, query: { includeArchived } }),
+    queryKey: libraryKeys.curricula(includeArchived, categoryId),
+    queryFn: ({ signal }) =>
+      apiFetch<Curriculum[]>('/admin/ai/curricula', { signal, query: { includeArchived, categoryId } }),
   });
 }
 
@@ -203,7 +211,15 @@ export function useMaterials(f: MaterialFilters) {
     queryFn: ({ signal }) =>
       apiFetch<{ items: Material[]; page: PageMeta }>('/admin/ai/materials', {
         signal,
-        query: { curriculumId: f.curriculumId, type: f.type, status: f.status, q: f.q, page: f.page, size: f.size },
+        query: {
+          curriculumId: f.curriculumId,
+          categoryId: f.categoryId,
+          type: f.types ?? f.type,
+          status: f.status,
+          q: f.q,
+          page: f.page,
+          size: f.size,
+        },
       }),
     placeholderData: keepPreviousData,
   });
@@ -306,7 +322,19 @@ export const setMaterialArchived = (id: string, archived: boolean) =>
  * hand the browser a temporary object URL to save.
  */
 export async function downloadVersion(materialId: string, v: MaterialVersion): Promise<void> {
-  const url = `/api/admin/ai/materials/${materialId}/versions/${v.versionNo}/file`;
+  const objectUrl = URL.createObjectURL(await fetchVersionFile(materialId, v.versionNo));
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = v.originalFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+}
+
+/** A version's file, fetched with the access token (for downloads and image previews). */
+export async function fetchVersionFile(materialId: string, versionNo: number): Promise<Blob> {
+  const url = `/api/admin/ai/materials/${materialId}/versions/${versionNo}/file`;
   const get = (token: string | null) =>
     fetch(url, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {} });
   let response = await get(getAccessToken());
@@ -317,14 +345,7 @@ export async function downloadVersion(materialId: string, v: MaterialVersion): P
       ? new ApiError(response.status, body.code, body.detail ?? body.title, body)
       : new ApiError(response.status, 'UNKNOWN', 'The file couldn’t be downloaded.');
   }
-  const objectUrl = URL.createObjectURL(await response.blob());
-  const a = document.createElement('a');
-  a.href = objectUrl;
-  a.download = v.originalFilename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+  return response.blob();
 }
 
 export function curriculumName(c: Pick<Curriculum, 'board' | 'level' | 'subjectLabel'> | undefined): string {

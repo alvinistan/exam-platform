@@ -65,8 +65,8 @@ public class AdminPaperController {
     }
 
     @GetMapping
-    public List<PaperStore.Extraction> list() {
-        return store.list();
+    public List<PaperStore.Extraction> list(@RequestParam(required = false) UUID categoryId) {
+        return store.list(categoryId);
     }
 
     /** Starts reading a paper (and its mark scheme). 202 with the extraction; the questions appear when the job ends. */

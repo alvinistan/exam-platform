@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -64,8 +65,8 @@ public class AdminGenerationController {
     }
 
     @GetMapping
-    public List<GenerationStore.Request> list() {
-        return store.list();
+    public List<GenerationStore.Request> list(@RequestParam(required = false) UUID categoryId) {
+        return store.list(categoryId);
     }
 
     /** What a request would use and cost. Nothing is called or charged. */

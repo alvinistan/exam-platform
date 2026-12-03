@@ -27,6 +27,8 @@ tags:
     description: AI-written MCQ drafts from approved material, the cost check before writing, and rejecting drafts (Phase 7)
   - name: Admin answer checks
     description: A second, independent model answers each AI-written draft blind; fixed rules give the result; admins settle disagreements (Phase 8)
+  - name: Admin exam categories
+    description: An exam category (from the catalogue) as a workspace; its own writing and checking models, notes for the AI, guidance for admins, and counts
   - name: Admin knowledge graph
     description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
@@ -120,6 +122,7 @@ paths:
       summary: Curricula, sorted by board, level and subject
       parameters:
         - { name: includeArchived, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
       responses:
         '200':
           description: All curricula.
@@ -204,7 +207,14 @@ paths:
       summary: Materials, most recently changed first
       parameters:
         - { name: curriculumId, in: query, required: false, schema: { type: string, format: uuid } }
-        - { name: type, in: query, required: false, schema: { $ref: '#/components/schemas/MaterialType' } }
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+        - name: type
+          in: query
+          required: false
+          description: One or more types, comma-separated or repeated.
+          style: form
+          explode: false
+          schema: { type: array, items: { $ref: '#/components/schemas/MaterialType' } }
         - { name: status, in: query, required: false, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
         - { name: approval, in: query, required: false, schema: { $ref: '#/components/schemas/Approval' } }
         - { name: q, in: query, required: false, description: 'Words in the title, author or publisher.', schema: { type: string, maxLength: 100 } }
@@ -1105,6 +1115,8 @@ paths:
       tags: [Admin past papers]
       operationId: listPaperExtractions
       summary: Papers read so far, newest first (up to 200)
+      parameters:
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
       responses:
         '200':
           description: The extractions.
@@ -1256,6 +1268,8 @@ paths:
       tags: [Admin question writing]
       operationId: listGenerationRequests
       summary: Writing requests, newest first (up to 200)
+      parameters:
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
       responses:
         '200':
           description: The requests.
@@ -1453,6 +1467,51 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/categories/{categoryId}:
+    get:
+      tags: [Admin exam categories]
+      operationId: getCategoryWorkspace
+      summary: A category's settings, the models writing and checking will use, and what is filed under it
+      description: >-
+        The id is the catalogue's exam category id; this service keeps only settings keyed by it. A category with no
+        saved settings returns defaults (version 0).
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryOverview' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/categories/{categoryId}/settings:
+    put:
+      tags: [Admin exam categories]
+      operationId: saveCategorySettings
+      summary: Replace a category's AI models, notes and guidance
+      description: >-
+        A model left null uses the site-wide choice. Models must be enabled text models; the checker can't be the
+        writer, nor (unless allowSameProvider) from the writer's provider, counting site defaults. Notes are quoted
+        into the prompts as preferences; the fixed rules always apply. If-Match is "0" before the first save.
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategorySettingsInput' }
+      responses:
+        '200':
+          description: The overview after saving.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryOverview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1528,6 +1587,10 @@ components:
         level: { type: string, minLength: 1, maxLength: 120, examples: [AS & A Level] }
         subject: { type: string, minLength: 2, maxLength: 120, examples: [Biology] }
         subjectCode: { type: [string, 'null'], maxLength: 40, examples: ['9700'] }
+        categoryId:
+          type: [string, 'null']
+          format: uuid
+          description: "The catalogue's exam category (e.g. Cambridge). Omitting it on PUT removes the curriculum from its category."
     Curriculum:
       allOf:
         - $ref: '#/components/schemas/CurriculumInput'
@@ -2256,3 +2319,56 @@ components:
             jobId: { type: [string, 'null'], format: uuid }
             writerModel: { type: [string, 'null'] }
             promptVersion: { type: string }
+    CategorySettingsInput:
+      type: object
+      properties:
+        generationModelId: { type: [string, 'null'], format: uuid, description: Null uses the site-wide writing model. }
+        validationModelId: { type: [string, 'null'], format: uuid, description: Null uses the site-wide checking model. }
+        allowSameProvider: { type: [boolean, 'null'], description: Only with a validationModelId. }
+        writerInstructions: { type: [string, 'null'], maxLength: 2000 }
+        checkerInstructions: { type: [string, 'null'], maxLength: 2000 }
+        guidance: { type: [string, 'null'], maxLength: 20000, description: For admins; never sent to AI. }
+    CategorySettings:
+      type: object
+      required: [categoryId, allowSameProvider, version]
+      properties:
+        categoryId: { type: string, format: uuid }
+        generationModelId: { type: [string, 'null'], format: uuid }
+        validationModelId: { type: [string, 'null'], format: uuid }
+        allowSameProvider: { type: boolean }
+        writerInstructions: { type: [string, 'null'] }
+        checkerInstructions: { type: [string, 'null'] }
+        guidance: { type: [string, 'null'] }
+        version: { type: integer, description: 0 until first saved. }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    EffectiveModel:
+      type: object
+      required: [fromCategory]
+      properties:
+        model:
+          oneOf:
+            - { $ref: '#/components/schemas/AiModel' }
+            - { type: 'null' }
+        fromCategory: { type: boolean, description: "True when the category chose it; false for the site-wide choice." }
+    CategoryOverview:
+      type: object
+      required: [settings, generation, validation, counts]
+      properties:
+        settings: { $ref: '#/components/schemas/CategorySettings' }
+        generation: { $ref: '#/components/schemas/EffectiveModel' }
+        validation: { $ref: '#/components/schemas/EffectiveModel' }
+        counts:
+          type: object
+          description: Active curricula and materials only.
+          required: [curricula, books, papers, images, otherMaterials, approvedMaterials, paperReadings, writingRequests, drafts]
+          properties:
+            curricula: { type: integer }
+            books: { type: integer, description: "Textbooks, notes and syllabuses." }
+            papers: { type: integer, description: "Past papers, model papers and mark schemes." }
+            images: { type: integer }
+            otherMaterials: { type: integer }
+            approvedMaterials: { type: integer }
+            paperReadings: { type: integer }
+            writingRequests: { type: integer }
+            drafts: { type: integer }
