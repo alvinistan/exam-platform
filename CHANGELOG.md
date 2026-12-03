@@ -1,5 +1,25 @@
 # Changelog
 
+## AI extension Phase 4 — reading documents and approving materials
+
+- **Every upload is read in the background** (a `DOCUMENT_PROCESSING` job per version):
+  - PDF text page by page, with the bookmarks as chapters and topics (PDFBox);
+  - Word Heading 1–3 styles, PowerPoint slide titles (POI);
+  - scanned pages and images read by **Tesseract OCR**, only where there is no text layer;
+  - headings such as "Chapter 3" or "2.1 Enzymes" found in the text when there are no bookmarks or styles.
+- Password-protected, damaged or too-long files fail at once with a plain reason. Page counts, OCR counts and
+  warnings are shown.
+- **Review screen** on each material: approve, reject, rename, re-level, move, merge or add chapters and topics; read
+  any page's text; read the file again.
+- **Material approval:** only when the current file is read and nothing is left to review. The screen lists what
+  still blocks it. Rejecting needs a reason. A new version, re-reading or a structure change removes the approval.
+- **Optional ClamAV virus scan** of uploads, off by default (`KNOWLEDGE_VIRUS_SCAN_ENABLED`).
+- Jobs that give up or are cancelled now tell their handler, so a cancelled reading shows as failed, not stuck.
+- Database migration V3 (`document_page`, `document_section`, approval columns), with database tests.
+- API under `/api/admin/ai/materials/{id}` (`structure`, `sections`, `reprocess`, `approve`, `reject`) in
+  `contracts/openapi/knowledge-service.yaml`. Deployment notes: `docs/ai/DEPLOYMENT_PHASE_4.md`.
+- Not done yet: approved chapters and topics are not turned into catalog topics (needs client confirmation).
+
 ## AI extension Phase 3 — material library
 
 - **Admin → Material library** (new): curricula (exam board, level, subject, code), and the textbooks, notes, past

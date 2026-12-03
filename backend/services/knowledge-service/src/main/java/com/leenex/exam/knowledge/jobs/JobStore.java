@@ -43,7 +43,8 @@ public class JobStore {
                    finished_at = CASE WHEN cancel_requested OR attempts >= max_attempts THEN now() END,
                    last_error = 'The worker stopped before the job finished.',
                    locked_by = NULL, locked_until = NULL, run_after = now(), updated_at = now()
-             WHERE status = 'RUNNING' AND locked_until < now()""";
+             WHERE status = 'RUNNING' AND locked_until < now()
+            RETURNING id, type, payload, status, last_error""";
 
     static final String PROGRESS = """
             UPDATE job
@@ -144,8 +145,15 @@ public class JobStore {
                 .query(Long.class).single();
     }
 
-    int recoverExpiredLeases() {
-        return jdbc.sql(RECOVER_EXPIRED).update();
+    /** A job put back in the queue or ended by lease recovery. */
+    record Recovered(UUID id, String type, String payload, Job.Status status, String error) {
+    }
+
+    List<Recovered> recoverExpiredLeases() {
+        return jdbc.sql(RECOVER_EXPIRED)
+                .query((rs, n) -> new Recovered(rs.getObject("id", UUID.class), rs.getString("type"),
+                        rs.getString("payload"), Job.Status.valueOf(rs.getString("status")), rs.getString("last_error")))
+                .list();
     }
 
     List<Job> claim(String workerId, int limit) {

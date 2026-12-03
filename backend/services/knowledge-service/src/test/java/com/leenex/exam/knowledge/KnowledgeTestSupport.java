@@ -34,6 +34,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 @SpringBootTest(properties = {
     "knowledge.materials.max-file-size=1MB",
+    "knowledge.documents.ocr.enabled=false",
     "knowledge.jobs.enabled=false",
     "knowledge.jobs.retry-base=0s",
     "knowledge.jobs.max-backoff=0s"})

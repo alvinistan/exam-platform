@@ -1,5 +1,6 @@
 package com.leenex.exam.knowledge.materials;
 
+import com.leenex.exam.knowledge.documents.DocumentProcessing;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
 import java.io.IOException;
@@ -23,6 +24,8 @@ import org.springframework.web.multipart.MultipartFile;
  *   <li>The same file (same SHA-256) can't be uploaded twice anywhere in the library.</li>
  *   <li>A new file is a new version; old versions are kept. A new version resets approval to PENDING.</li>
  *   <li>Archived curricula and materials can't take new materials or versions.</li>
+ *   <li>Every new file version is queued to be read (document processing, Phase 4).</li>
+ *   <li>When virus scanning is on, a file is kept only after the scanner says it is clean.</li>
  * </ul>
  */
 @Service
@@ -39,13 +42,17 @@ public class MaterialService {
     private final DocumentStorage storage;
     private final MaterialProperties properties;
     private final TransactionTemplate tx;
+    private final DocumentProcessing processing;
+    private final VirusScanner scanner;
 
     public MaterialService(MaterialStore store, DocumentStorage storage, MaterialProperties properties,
-            TransactionTemplate tx) {
+            TransactionTemplate tx, DocumentProcessing processing, VirusScanner scanner) {
         this.store = store;
         this.storage = storage;
         this.properties = properties;
         this.tx = tx;
+        this.processing = processing;
+        this.scanner = scanner;
     }
 
     // ---- curricula ----
@@ -113,7 +120,9 @@ public class MaterialService {
             try {
                 tx.executeWithoutResult(s -> {
                     store.insertMaterial(id, f, by);
-                    store.insertVersion(id, 1, key, filename(file), type, staged.size(), staged.sha256(), by);
+                    UUID versionId = store.insertVersion(id, 1, key, filename(file), type, staged.size(),
+                            staged.sha256(), by);
+                    processing.enqueue(versionId, by);
                 });
             } catch (DuplicateKeyException e) {
                 storage.remove(key);
@@ -141,7 +150,9 @@ public class MaterialService {
             try {
                 tx.executeWithoutResult(s -> {
                     int next = store.lockNextVersionNo(id);
-                    store.insertVersion(id, next, key, filename(file), type, staged.size(), staged.sha256(), by);
+                    UUID versionId = store.insertVersion(id, next, key, filename(file), type, staged.size(),
+                            staged.sha256(), by);
+                    processing.enqueue(versionId, by);
                 });
             } catch (DuplicateKeyException e) {
                 storage.remove(key);
@@ -200,13 +211,23 @@ public class MaterialService {
         if (file.getSize() > max) {
             throw tooLarge();
         }
+        DocumentStorage.Staged staged;
         try (InputStream in = file.getInputStream()) {
-            return storage.stage(in, max);
+            staged = storage.stage(in, max);
         } catch (DocumentStorage.TooLarge e) {
             throw tooLarge();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        VirusScanner.Result scan = scanner.scan(staged.file());
+        if (!(scan instanceof VirusScanner.Result.Clean)) {
+            staged.close();
+            throw scan instanceof VirusScanner.Result.Infected infected
+                    ? invalid("file", "The virus scanner found " + infected.name() + " in this file. It wasn't kept.")
+                    : new ApiException(ProblemCode.CONFLICT,
+                            "The virus scanner isn't answering, so uploads are paused. Try again later.");
+        }
+        return staged;
     }
 
     private FileType detect(DocumentStorage.Staged staged, Material.Type materialType) {

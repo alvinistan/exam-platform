@@ -160,7 +160,7 @@ class JobQueueTests extends KnowledgeTestSupport {
         store.claim(WORKER, 10);
         jdbc.update("UPDATE job SET locked_until = now() - interval '1 minute' WHERE id = ?", job.id());
 
-        assertThat(store.recoverExpiredLeases()).isEqualTo(1);
+        assertThat(store.recoverExpiredLeases()).hasSize(1);
         Job recovered = reload(job);
         assertThat(recovered.status()).isEqualTo(Job.Status.QUEUED);
         assertThat(recovered.lastError()).isEqualTo("The worker stopped before the job finished.");

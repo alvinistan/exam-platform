@@ -120,7 +120,13 @@ describe('material library', () => {
         sent.push({ ...details, file: (form.get('file') as File).name });
         return details.title === 'Copy of paper'
           ? jsonResponse(
-              { type: 'about:blank', title: 'Conflict', status: 409, code: 'CONFLICT', detail: 'This file is already in the library as “2024 Paper 1”.' },
+              {
+                type: 'about:blank',
+                title: 'Conflict',
+                status: 409,
+                code: 'CONFLICT',
+                detail: 'This file is already in the library as “2024 Paper 1”.',
+              },
               409,
             )
           : jsonResponse(material({ title: details.title }), 201);
@@ -166,6 +172,15 @@ describe('material library', () => {
       ...signedIn(admin),
       'GET /api/admin/ai/curricula': () => jsonResponse([biology]),
       'GET /api/admin/ai/materials/mat-1': () => jsonResponse(current),
+      'GET /api/admin/ai/materials/mat-1/structure': () =>
+        jsonResponse({
+          materialId: 'mat-1',
+          approvalStatus: 'PENDING',
+          version: current.current,
+          sections: [],
+          counts: { proposed: 0, approved: 0, rejected: 0, merged: 0 },
+          approvalBlockers: ['The file hasn’t been read yet.'],
+        }),
       'POST /api/admin/ai/materials/mat-1/versions': () => {
         uploaded = true;
         current = material({ currentVersionNo: 2, current: version(2), versions: [version(2), version(1)] });
@@ -175,7 +190,7 @@ describe('material library', () => {
     renderRoute('/admin/library/mat-1');
     expect(await screen.findByRole('heading', { name: 'Biology Coursebook', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('Licensed for the school')).toBeInTheDocument();
-    expect(screen.getByText(/Not used for questions yet/)).toBeInTheDocument();
+    expect(await screen.findByText('Only approved material is used to write questions.')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'File versions, newest first' })).toHaveTextContent('coursebook-v1.pdf');
 
     await userEvent.upload(screen.getByLabelText('Choose a new version'), pdf('coursebook-v2.pdf'));

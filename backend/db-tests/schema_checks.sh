@@ -144,4 +144,19 @@ deny knowledge "version number reused"       "INSERT INTO material_version (id,m
 deny knowledge "storage key from a file name" "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',3,'../../etc/passwd','x','PDF',10,'$(printf 'c%.0s' $(seq 1 64))')"
 deny knowledge "empty file"                  "INSERT INTO material_version (id,material_id,version_no,storage_key,original_filename,file_type,size_bytes,sha256) VALUES (gen_random_uuid(),'$M1',4,'3123456789abcdef0123456789abcdef.pdf','e.pdf','PDF',0,'$(printf 'd%.0s' $(seq 1 64))')"
 
+echo "== knowledge: document reading and review"
+KV1=$(psql -d knowledge -tAq -c "SELECT id FROM material_version LIMIT 1")
+SEC1=73000000-0000-0000-0000-000000000001
+ok   knowledge "store a page of text"         "INSERT INTO document_page (version_id,page_no,text,char_count) VALUES ('$KV1',1,'Cells are the units of life',27)"
+deny knowledge "page number 0"                "INSERT INTO document_page (version_id,page_no,text,char_count) VALUES ('$KV1',0,'x',1)"
+ok   knowledge "add a proposed chapter"       "INSERT INTO document_section (id,version_id,position,level,title,origin,page_from,page_to) VALUES ('$SEC1','$KV1',0,1,'Cell structure','OUTLINE',1,3)"
+deny knowledge "level 4"                      "INSERT INTO document_section (id,version_id,position,level,title,origin) VALUES (gen_random_uuid(),'$KV1',1,4,'Too deep','HEADING')"
+deny knowledge "pages backwards"              "INSERT INTO document_section (id,version_id,position,level,title,origin,page_from,page_to) VALUES (gen_random_uuid(),'$KV1',1,2,'Backwards','HEADING',5,2)"
+deny knowledge "merged without a target"      "UPDATE document_section SET review_status='MERGED' WHERE id='$SEC1'"
+deny knowledge "merged into itself"           "UPDATE document_section SET review_status='MERGED', merged_into='$SEC1' WHERE id='$SEC1'"
+deny knowledge "approved without a time"      "UPDATE material SET approval_status='APPROVED' WHERE id='$M1'"
+ok   knowledge "approved with a time"         "UPDATE material SET approval_status='APPROVED', approved_at=now() WHERE id='$M1'"
+deny knowledge "rejected without a reason"    "UPDATE material SET approval_status='REJECTED', approved_at=NULL WHERE id='$M1'"
+deny knowledge "warnings must be a list"      "UPDATE material_version SET warnings='{}'::jsonb WHERE id='$KV1'"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

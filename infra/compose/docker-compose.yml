@@ -127,7 +127,12 @@ services:
   # AI content layer (ADR-018). Nothing depends on it: when it is down or busy, exams carry on as normal.
   knowledge-service:
     <<: *service
-    build: { <<: *service-build, args: { MODULE: services/knowledge-service } }
+    # Tesseract reads scanned pages (OCR); fontconfig and DejaVu let PDF pages be drawn as images for it.
+    build:
+      <<: *service-build
+      args:
+        MODULE: services/knowledge-service
+        EXTRA_APK: tesseract-ocr tesseract-ocr-data-eng fontconfig ttf-dejavu
     environment:
       <<: *service-env
       SERVER_PORT: "8086"
@@ -137,6 +142,10 @@ services:
       KNOWLEDGE_JOBS_CONCURRENCY: ${KNOWLEDGE_JOBS_CONCURRENCY:-2}
       KNOWLEDGE_MATERIALS_DIR: /data/materials
       KNOWLEDGE_MAX_UPLOAD: ${KNOWLEDGE_MAX_UPLOAD:-200MB}
+      KNOWLEDGE_OCR_ENABLED: ${KNOWLEDGE_OCR_ENABLED:-true}
+      KNOWLEDGE_VIRUS_SCAN_ENABLED: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:-false}
+      KNOWLEDGE_OCR_DPI: ${KNOWLEDGE_OCR_DPI:-300}
+      KNOWLEDGE_OCR_MAX_PAGES: ${KNOWLEDGE_OCR_MAX_PAGES:-500}
     volumes:
       # Uploaded textbooks, papers and images. Back this up with the database.
       - knowledgematerials:/data/materials
