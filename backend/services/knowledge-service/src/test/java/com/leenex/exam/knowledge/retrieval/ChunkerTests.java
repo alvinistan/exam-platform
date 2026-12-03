@@ -46,6 +46,24 @@ class ChunkerTests {
     }
 
     @Test
+    void pagesOfALeftOutSectionInsideAnApprovedChapterAreNotIndexed() {
+        UUID chapter = UUID.randomUUID();
+        UUID topic = UUID.randomUUID();
+        UUID reviewQuestions = UUID.randomUUID();
+        List<Chunker.Piece> p = Chunker.split(List.of(
+                new Chunker.Page(1, "Photosynthesis takes place in the chloroplasts of leaf cells."),
+                new Chunker.Page(2, "Light energy is absorbed by chlorophyll in the thylakoids."),
+                new Chunker.Page(3, "1. Where does photosynthesis take place? a. roots b. chloroplasts")), List.of(
+                new Chunker.Section(chapter, 1, 1, 3),
+                new Chunker.Section(topic, 2, 1, 2),
+                new Chunker.Section(reviewQuestions, 2, 3, 3, true)));
+        assertThat(p).hasSize(1);
+        assertThat(p.getFirst().sectionId()).isEqualTo(topic);
+        assertThat(p.getFirst().pageTo()).isEqualTo(2);
+        assertThat(p).noneMatch(x -> x.text().contains("a. roots"));
+    }
+
+    @Test
     void chunksStayInsideTheDeepestApprovedSectionAndKeepTheirPages() {
         UUID chapter = UUID.randomUUID();
         UUID topic = UUID.randomUUID();

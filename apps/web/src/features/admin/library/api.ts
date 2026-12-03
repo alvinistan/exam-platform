@@ -119,6 +119,8 @@ export interface DocumentSection {
   reviewedBy: string | null;
   reviewedAt: string | null;
   version: number;
+  /** Reading left it out because it isn't teaching text; cleared when an admin changes it. */
+  skipReason?: 'FRONT_BACK_MATTER' | 'CHAPTER_EXTRAS' | null;
 }
 
 export interface Structure {

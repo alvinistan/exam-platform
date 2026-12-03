@@ -79,13 +79,14 @@ public class ChunkStore {
                 .param("v", versionId).query((rs, n) -> new Chunker.Page(rs.getInt("page_no"), rs.getString("text"))).list();
     }
 
-    public List<Chunker.Section> approvedSections(UUID versionId) {
+    /** Approved sections, and rejected ones (their pages are left out where they are the deepest section). */
+    public List<Chunker.Section> indexSections(UUID versionId) {
         return jdbc.sql("""
-                        SELECT id, level, page_from, page_to FROM document_section
-                         WHERE version_id = :v AND review_status = 'APPROVED' AND page_from IS NOT NULL""")
+                        SELECT id, level, page_from, page_to, review_status = 'REJECTED' AS excluded FROM document_section
+                         WHERE version_id = :v AND review_status IN ('APPROVED', 'REJECTED') AND page_from IS NOT NULL""")
                 .param("v", versionId)
                 .query((rs, n) -> new Chunker.Section(rs.getObject("id", UUID.class), rs.getInt("level"),
-                        rs.getInt("page_from"), (Integer) rs.getObject("page_to")))
+                        rs.getInt("page_from"), (Integer) rs.getObject("page_to"), rs.getBoolean("excluded")))
                 .list();
     }
 

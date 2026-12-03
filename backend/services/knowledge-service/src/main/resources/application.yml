@@ -22,8 +22,8 @@ spring:
     multipart:
       # Uploads are written to disk as they arrive, never held in memory. The service checks the real limit
       # (knowledge.materials.max-file-size) itself; this framework limit is just above it.
-      max-file-size: ${KNOWLEDGE_MAX_REQUEST:210MB}
-      max-request-size: ${KNOWLEDGE_MAX_REQUEST:210MB}
+      max-file-size: ${KNOWLEDGE_MAX_REQUEST:510MB}
+      max-request-size: ${KNOWLEDGE_MAX_REQUEST:510MB}
       file-size-threshold: 0
   jpa:
     open-in-view: false
@@ -89,7 +89,7 @@ knowledge:
     timeout: 120s
   materials:
     dir: ${KNOWLEDGE_MATERIALS_DIR:./data/materials}
-    max-file-size: ${KNOWLEDGE_MAX_UPLOAD:200MB}
+    max-file-size: ${KNOWLEDGE_MAX_UPLOAD:500MB}
   jobs:
     # Background work (OCR, embeddings, AI calls) shares the host with live exams, so it runs slowly on purpose.
     enabled: ${KNOWLEDGE_JOBS_ENABLED:true}

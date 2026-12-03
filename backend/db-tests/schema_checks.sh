@@ -182,6 +182,8 @@ deny knowledge "level 4"                      "INSERT INTO document_section (id,
 deny knowledge "pages backwards"              "INSERT INTO document_section (id,version_id,position,level,title,origin,page_from,page_to) VALUES (gen_random_uuid(),'$KV1',1,2,'Backwards','HEADING',5,2)"
 deny knowledge "merged without a target"      "UPDATE document_section SET review_status='MERGED' WHERE id='$SEC1'"
 deny knowledge "merged into itself"           "UPDATE document_section SET review_status='MERGED', merged_into='$SEC1' WHERE id='$SEC1'"
+ok   knowledge "left out as chapter extras"   "INSERT INTO document_section (id,version_id,position,level,title,origin,review_status,skip_reason) VALUES (gen_random_uuid(),'$KV1',2,2,'Review Questions','OUTLINE','REJECTED','CHAPTER_EXTRAS')"
+deny knowledge "an unknown reason to leave out" "INSERT INTO document_section (id,version_id,position,level,title,origin,review_status,skip_reason) VALUES (gen_random_uuid(),'$KV1',3,2,'Notes','OUTLINE','REJECTED','BORING')"
 deny knowledge "approved without a time"      "UPDATE material SET approval_status='APPROVED' WHERE id='$M1'"
 ok   knowledge "approved with a time"         "UPDATE material SET approval_status='APPROVED', approved_at=now() WHERE id='$M1'"
 deny knowledge "rejected without a reason"    "UPDATE material SET approval_status='REJECTED', approved_at=NULL WHERE id='$M1'"

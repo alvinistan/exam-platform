@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -38,6 +39,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(v -> Map.of("field", String.valueOf(v.getPropertyPath()), "message", v.getMessage()))
                 .toList());
         return respond(problem);
+    }
+
+    /**
+     * Another service couldn't be reached (down, restarting, or too slow): 503 with Retry-After, not a 500, so the web
+     * app can say "try again in a moment". Found when the gateway answered 500 while knowledge-service restarted.
+     */
+    @ExceptionHandler(ResourceAccessException.class)
+    public ResponseEntity<ProblemDetail> handleUnreachable(ResourceAccessException ex) {
+        log.warn("A service couldn't be reached: {}", ex.getMessage());
+        ProblemDetail problem = ProblemResponses.of(ProblemCode.SERVICE_UNAVAILABLE,
+                "This part of the site is starting up or busy. Try again in a moment.");
+        return ResponseEntity.status(problem.getStatus()).header(HttpHeaders.RETRY_AFTER, "10").body(problem);
     }
 
     @ExceptionHandler(Exception.class)

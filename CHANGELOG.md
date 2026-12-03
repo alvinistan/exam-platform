@@ -1,5 +1,16 @@
 # Changelog
 
+## Whole-book test (Biology 2e) and the fixes it led to
+
+- Tested a 1,475-page, 401 MB textbook through upload, reading, indexing, embeddings, search, writing and checking
+  (report: `docs/ai/BOOK_TEST_BIOLOGY_2E.md`).
+- **Uploads up to 500 MB** (was 200 MB).
+- **Reading leaves out parts that aren't teaching text** (chapter outline, key terms, summary, the book's own
+  questions; contents, preface, index, appendices, answer keys), with the reason shown, and their pages aren't
+  indexed. An admin can still approve them. Search found the right section in the top 3 for 10 of 10 test questions
+  (9 before), with 22% fewer pieces to embed. Knowledge migration V14.
+- **A service that can't be reached now gives 503 "Service unavailable"** with Retry-After, instead of 500.
+
 ## AI extension Phase 14 — full testing and one-go deployment
 
 - **AI journey on the whole stack:** a textbook becomes checked, reviewed questions that a visitor practises, with a

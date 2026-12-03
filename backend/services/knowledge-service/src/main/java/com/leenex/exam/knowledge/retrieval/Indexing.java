@@ -70,7 +70,7 @@ public class Indexing implements JobHandler {
             // Approval was taken away (or a newer version uploaded) before this ran: nothing to index.
             return json.writeValueAsString(new Result(0, null));
         }
-        List<Chunker.Piece> pieces = Chunker.split(chunks.pages(versionId), chunks.approvedSections(versionId));
+        List<Chunker.Piece> pieces = Chunker.split(chunks.pages(versionId), chunks.indexSections(versionId));
         int n = tx.execute(s -> chunks.replace(versionId, pieces));
         // The new pieces replace the old ones and their graph links: put the chapters and topics back (no AI).
         graph.enqueue(versionId, "indexed:" + context.jobId(), null);
