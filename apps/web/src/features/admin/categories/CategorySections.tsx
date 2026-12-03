@@ -212,7 +212,7 @@ export function PapersSection({ categoryId, goToCurricula }: { categoryId: strin
   );
 }
 
-/** Image files of the category, shown as small previews. Labelling diagrams comes in a later phase. */
+/** Image files of the category, shown as small previews; each can be labelled to make questions (Phase 12). */
 export function ImagesSection({ categoryId, goToCurricula }: { categoryId: string; goToCurricula: () => void }) {
   const list = useMaterials({ categoryId, types: IMAGE_TYPES, status: 'ACTIVE', page: 0, size: 100 });
   const upload = useUpload(categoryId);
@@ -225,8 +225,8 @@ export function ImagesSection({ categoryId, goToCurricula }: { categoryId: strin
             Image library
           </h2>
           <p className="max-w-2xl text-[14px] text-muted">
-            Diagrams and pictures for this category (PNG, JPEG or WebP). Labelling them and using them in questions comes in a
-            later phase.
+            Diagrams and pictures for this category (PNG, JPEG or WebP). Label a diagram’s parts with letters to make questions
+            from it.
           </p>
         </div>
         <Button disabled={noCurricula} onClick={() => upload.setOpen(true)}>
@@ -258,6 +258,9 @@ export function ImagesSection({ categoryId, goToCurricula }: { categoryId: strin
               <Link to={`/admin/library/${m.id}`} className="flex flex-col gap-1.5 no-underline">
                 <Thumb material={m} />
                 <span className="truncate text-[13.5px] font-semibold text-ink">{m.title}</span>
+              </Link>
+              <Link to={`/admin/ai/images/${m.id}`} className="text-[13.5px]" aria-label={`Label ${m.title}`}>
+                Label
               </Link>
             </li>
           ))}

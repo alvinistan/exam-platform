@@ -1,5 +1,6 @@
 package com.leenex.exam.catalog.ai;
 
+import com.leenex.exam.catalog.media.MediaService;
 import com.leenex.exam.catalog.question.Bank;
 import com.leenex.exam.catalog.question.QuestionService;
 import com.leenex.exam.catalog.question.RichText;
@@ -22,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AiDraftService {
 
     public static final String TAG = "ai written";
+    /** Questions made from an administrator's labels on a diagram (Phase 12). */
+    public static final String IMAGE_TAG = "image labels";
 
     public record Draft(UUID generatedQuestionId, UUID requestId, UUID categoryId, Bank bank, UUID topicId, UUID sentBy,
                         String question, List<String> options, String correct, String explanation, List<String> keyPoints,
@@ -29,7 +32,11 @@ public class AiDraftService {
                         List<AiProvenanceStore.Source> evidence, String writerModel, String writerPrompt,
                         String checkerModel, String checkerPrompt, String checkStatus, List<String> checkReasons,
                         String checkerAnswer, String checkerQuote, boolean quoteFound, String answerSource,
-                        String answerNote) {
+                        String answerNote, Image image) {
+    }
+
+    /** The labelled picture (letters only) to show with the question, as PNG or JPEG bytes (Phase 12). */
+    public record Image(byte[] bytes, String alt, UUID annotationId, int revision) {
     }
 
     public record Received(UUID questionId, Bank bank, String status, boolean created) {
@@ -39,8 +46,11 @@ public class AiDraftService {
     private final AiProvenanceStore provenance;
     private final RichText richText;
     private final AuditLog audit;
+    private final MediaService media;
 
-    public AiDraftService(QuestionService questions, AiProvenanceStore provenance, RichText richText, AuditLog audit) {
+    public AiDraftService(QuestionService questions, AiProvenanceStore provenance, RichText richText, AuditLog audit,
+                          MediaService media) {
+        this.media = media;
         this.questions = questions;
         this.provenance = provenance;
         this.richText = richText;
@@ -75,15 +85,22 @@ public class AiDraftService {
         List<String> keyPoints = d.keyPoints() == null ? List.of()
                 : d.keyPoints().stream().map(String::strip).filter(k -> !k.isEmpty())
                         .map(k -> k.length() > 300 ? k.substring(0, 300) : k).limit(10).toList();
+        if (d.image() != null && !"ADMIN".equals(d.answerSource())) {
+            throw Requests.invalid("image", "questions with a labelled picture take their answer from the labels (ADMIN)");
+        }
+        // The same cleaning and limits as an administrator's upload; the picture shows letters only.
+        String mediaKey = d.image() == null ? null : media.upload(d.sentBy(), d.image().bytes()).key();
         QuestionService.QuestionDetail q = questions.create(d.sentBy(), d.bank(), new QuestionService.Input(d.topicId(),
-                "SINGLE", richText.fromPlainText(d.question()), null, null, options,
+                "SINGLE", richText.fromPlainText(d.question()), mediaKey, mediaKey == null ? null : d.image().alt(), options,
                 richText.fromPlainText(d.explanation()), List.of(), keyPoints, d.difficulty(), seconds, BigDecimal.ONE,
-                List.of(TAG)));
+                List.of(d.image() == null ? TAG : IMAGE_TAG)));
         provenance.insert(new AiProvenanceStore.Provenance(d.generatedQuestionId(), d.bank(), q.id(), d.requestId(),
                 d.categoryId(), d.topicName(), d.curriculum(), d.evidence(), d.writerModel(), d.writerPrompt(),
                 d.checkerModel(), d.checkerPrompt(), d.checkStatus(),
                 d.checkReasons() == null ? List.of() : d.checkReasons(), d.checkerAnswer(), d.checkerQuote(),
-                d.quoteFound(), d.answerSource(), d.answerNote(), d.sentBy(), null, null, null, null, false));
+                d.quoteFound(), d.answerSource(), d.answerNote(), d.sentBy(), null, null, null, null, false,
+                mediaKey == null ? null
+                        : new AiProvenanceStore.Image(mediaKey, d.image().annotationId(), d.image().revision())));
         audit.record(d.sentBy(), "AI_DRAFT_RECEIVED", "QUESTION", q.id(),
                 Map.of("bank", d.bank().name(), "generatedQuestionId", d.generatedQuestionId().toString()));
         return new Received(q.id(), d.bank(), q.status(), true);

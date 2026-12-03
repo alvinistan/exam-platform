@@ -1,5 +1,15 @@
 # Changelog
 
+## AI extension Phase 12 — labelled diagrams
+
+- **Label a diagram:** in a category's Image library, put letters on the parts of a picture and name them. Every save
+  is a revision; an administrator approves one.
+- **Questions from labels, without AI:** each named part gives "which letter shows the …?" and "what is the part
+  labelled …?". Students see the picture with letters only. Sent to the question bank as drafts tagged "image
+  labels", reviewed by a person, published by an administrator; sending twice makes nothing twice.
+- The review page shows a question's picture. Migrations knowledge V12 and catalog V6. Database tests (231),
+  contracts, guide `docs/ai/IMAGE_LABELS_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_12.md`.
+
 ## AI extension Phase 11 — topic needs (adaptive learning feeds AI writing)
 
 - **Admin → Topic needs:** for a published exam, the topics that need questions: no questions yet, students

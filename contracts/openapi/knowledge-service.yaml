@@ -27,6 +27,8 @@ tags:
     description: AI-written MCQ drafts from approved material, the cost check before writing, and rejecting drafts (Phase 7)
   - name: Admin answer checks
     description: A second, independent model answers each AI-written draft blind; fixed rules give the result; admins settle disagreements (Phase 8)
+  - name: Admin image labels
+    description: Letters on the parts of a diagram, revisions and approval, and questions made from the labels without AI (Phase 12)
   - name: Admin exam categories
     description: An exam category (from the catalogue) as a workspace; its own writing and checking models, notes for the AI, guidance for admins, and counts
   - name: Admin knowledge graph
@@ -1513,6 +1515,146 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels:
+    parameters:
+      - { name: materialId, in: path, required: true, description: An IMAGE material of the library., schema: { type: string, format: uuid } }
+    get:
+      tags: [Admin image labels]
+      operationId: getImageLabels
+      summary: An image's labels (newest revision), the approved revision and the history
+      responses:
+        '200': { description: Labels., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { description: Not an image. }
+    put:
+      tags: [Admin image labels]
+      operationId: saveImageLabels
+      summary: Save the labels as a new revision
+      description: >-
+        Revisions never change. If-Match carries the version you edited ("0" before the first save). The description
+        for screen readers can't name a labelled part.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markers]
+              properties:
+                markers: { type: array, maxItems: 26, items: { $ref: '#/components/schemas/LabelMarker' } }
+                altText: { type: [string, 'null'], maxLength: 300 }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels/approve:
+    post:
+      tags: [Admin image labels]
+      operationId: approveImageLabels
+      summary: Approve a revision (it must be able to make questions)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Approved., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/picture.png:
+    get:
+      tags: [Admin image labels]
+      operationId: getLabelPicture
+      summary: The picture with the letters drawn on (names too with names=true, for checking only)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: names, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: "PNG, at most 1600 pixels on the longer side.", content: { image/png: { schema: { type: string, format: binary } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/questions:
+    get:
+      tags: [Admin image labels]
+      operationId: getLabelQuestions
+      summary: The questions a revision's labels make (none when it can't make questions)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Questions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LabelQuestion' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/send:
+    post:
+      tags: [Admin image labels]
+      operationId: sendLabelQuestions
+      summary: Send the approved revision's questions to the question bank as drafts
+      description: >-
+        Only the approved revision. Each question goes to catalog-service with the letters-only picture, answerSource
+        ADMIN; the same labels always give the same draft ids, so sending again makes nothing twice.
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topicId, bank]
+              properties:
+                topicId: { type: string, format: uuid }
+                bank: { type: string, enum: [MAIN, TRIAL] }
+                kinds: { type: [array, 'null'], items: { type: string, enum: [WHICH_LETTER, WHAT_PART] }, description: Empty or missing means both. }
+      responses:
+        '200':
+          description: Result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, already, skipped]
+                properties:
+                  sent: { type: integer }
+                  already: { type: integer, description: Already in the question bank from an earlier send. }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        letter: { type: string }
+                        kind: { type: string }
+                        reason: { type: string }
+                  stoppedBecause: { type: [string, 'null'] }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { description: "Not the approved revision, or sending isn't set up." }
+        '503': { description: SERVICE_UNAVAILABLE (the question bank didn't answer). }
   /api/admin/ai/question-bank/status:
     get:
       tags: [Admin question writing]
@@ -1607,6 +1749,56 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    LabelMarker:
+      type: object
+      required: [letter, x, y]
+      properties:
+        letter: { type: string, pattern: '^[A-Z]$' }
+        x: { type: number, minimum: 0, maximum: 1, description: Share of the width. }
+        y: { type: number, minimum: 0, maximum: 1, description: Share of the height. }
+        text: { type: [string, 'null'], maxLength: 80, description: The name of the part. }
+    ImageLabels:
+      type: object
+      required: [materialId, title, versionNo, width, height, version, revision, markers, altText, revisions]
+      properties:
+        materialId: { type: string, format: uuid }
+        title: { type: string }
+        versionNo: { type: integer, description: The image version the labels belong to. }
+        width: { type: integer }
+        height: { type: integer }
+        annotationId: { type: [string, 'null'], format: uuid }
+        version: { type: integer, description: Goes in If-Match; 0 before the first save. }
+        revision: { type: integer, description: The newest revision; 0 before the first save. }
+        markers: { type: array, items: { $ref: '#/components/schemas/LabelMarker' } }
+        altText: { type: string }
+        approvedRevision: { type: [integer, 'null'] }
+        approvedBy: { type: [string, 'null'], format: uuid }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        questionBlocker: { type: [string, 'null'], description: "Why the newest labels can't make questions yet." }
+        revisions:
+          type: array
+          items:
+            type: object
+            properties:
+              revisionNo: { type: integer }
+              markerCount: { type: integer }
+              namedCount: { type: integer }
+              note: { type: [string, 'null'] }
+              createdBy: { type: string, format: uuid }
+              createdAt: { type: string, format: date-time }
+    LabelQuestion:
+      type: object
+      required: [id, kind, letter, question, options, correct, explanation, keyPoints, difficulty]
+      properties:
+        id: { type: string, format: uuid, description: The same for the same labels. }
+        kind: { type: string, enum: [WHICH_LETTER, WHAT_PART] }
+        letter: { type: string }
+        question: { type: string }
+        options: { type: array, minItems: 4, maxItems: 4, items: { type: string } }
+        correct: { type: string, enum: [A, B, C, D] }
+        explanation: { type: string }
+        keyPoints: { type: array, items: { type: string } }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM] }
     JobStatus:
       type: string
       enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]

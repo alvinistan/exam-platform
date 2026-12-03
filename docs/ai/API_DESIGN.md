@@ -182,6 +182,22 @@ views; internal `GET /internal/guest/exams/{id}/question-pool` and `POST /intern
 | knowledge | `POST /api/admin/ai/generation` and `/preview` | Optional `target {examId, examTitle, topicId, topicTitle, reason}` |
 | knowledge | `GET /api/admin/ai/generation?examId=` | Requests written for one exam |
 
+## Built (Phase 12): labelled diagrams
+
+knowledge-service (ADMIN), under `/api/admin/ai/images/{materialId}/labels`:
+
+| Method and path | What |
+|---|---|
+| `GET` | The newest revision's markers, the approved revision, the history, and why it can't make questions yet |
+| `PUT` (If-Match) `{markers, altText, note}` | Save a new revision |
+| `POST /approve` (If-Match) `{revision}` | Approve a revision that can make questions |
+| `GET /{revision}/picture.png?names=` | The picture with letters (names only for checking) |
+| `GET /{revision}/questions` | The questions the labels make |
+| `POST /{revision}/send` `{topicId, bank, kinds}` | Send the approved revision's questions to the question bank (`sent`, `already`) |
+
+catalog-service: `POST /internal/ai-drafts` takes an optional `image {base64, alt, annotationId, revision}` (ADMIN
+answers only); `ai_provenance.image` in the review detail.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -190,7 +206,6 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
 | later | Bulk approve or publish in the review queue, if needed |
-| 12 | `GET/POST /api/admin/ai/images/{mediaKey}/annotations`, `POST …/annotations/{id}/approve` |
 
 ## Rules every new endpoint follows
 

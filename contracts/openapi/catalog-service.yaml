@@ -1663,6 +1663,19 @@ components:
         quoteFound: { type: boolean }
         answerSource: { type: string, enum: [WRITER, ADMIN] }
         answerNote: { type: [string, 'null'], maxLength: 1000 }
+        image:
+          description: >-
+            A labelled picture to show with the question (Phase 12), letters only. PNG or JPEG, base64, at most 2 MB
+            decoded; cleaned and stored like an upload. Only with answerSource ADMIN (the answer is the label).
+          oneOf:
+            - type: object
+              required: [base64, alt, annotationId, revision]
+              properties:
+                base64: { type: string, maxLength: 2900000 }
+                alt: { type: string, maxLength: 300 }
+                annotationId: { type: string, format: uuid }
+                revision: { type: integer, minimum: 1 }
+            - { type: 'null' }
     AiDraftReceived:
       type: object
       required: [questionId, bank, status, created]
@@ -1700,6 +1713,16 @@ components:
         reviewedAt: { type: [string, 'null'], format: date-time }
         reviewNote: { type: [string, 'null'] }
         needsChanges: { type: boolean, description: "Sent back; cleared when an administrator saves an edit." }
+        image:
+          description: The stored picture and label revision a question was made from (Phase 12).
+          oneOf:
+            - type: object
+              required: [mediaKey, annotationId, revision]
+              properties:
+                mediaKey: { type: string }
+                annotationId: { type: string, format: uuid }
+                revision: { type: integer }
+            - { type: 'null' }
     AiReviewItem:
       type: object
       required: [questionId, bank, status, needsChanges, stemText, difficulty, topicTitle, subjectTitle, topicName, answerSource, writerModel, sentAt]

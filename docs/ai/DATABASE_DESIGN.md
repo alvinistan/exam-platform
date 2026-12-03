@@ -137,9 +137,12 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 Phase 11 adds no table in assessment: Topic needs is worked out on request from `attempt`, `attempt_question` and
 `response`.
 
-### Planned
+### V12 — built (Phase 12): labelled diagrams
 
-**V12 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+| Table | Columns | Rules |
+|---|---|---|
+| `image_annotation` | `id`, `material_id`, `version_no` (unique together), `latest_revision`, `approved_revision`, `approved_by`, `approved_at`, `version`, `created_by`, timestamps | The approved revision exists (1 … latest); who and when are set exactly when it is |
+| `annotation_revision` | `annotation_id`, `revision_no` (key), `markers` jsonb `[{letter, x, y, text}]` (≤ 26), `alt_text` (3–300), `note` (≤ 1,000), `created_by`, `created_at` | Never updated. Letters, positions (0–1) and name lengths are checked by the service |
 
 ## 2. Changes in existing databases
 
@@ -160,13 +163,15 @@ back clears `needs_changes`. Exam flag `public_free` (Phase 10) is not built yet
 | catalog | V5 | `exam.guest_access` (default false); SELECT re-granted to the bank reader roles for tables added since V1, and anything on `bank_main` revoked from `catalog_trial_reader` |
 | assessment | V4 | `guest_session` (`token_hash` = SHA-256, unique; `expires_at`; `attempts_used` ≤ `max_attempts`; no device data). `attempt.owner_kind` (STUDENT / GUEST) and `attempt.guest_session_id` (deleted with the visit). Rule: a GUEST attempt has a visit, its `student_id` is the visit id, and its bank is TRIAL |
 
+Phase 12 (catalog V6): `ai_provenance.image_media_key`, `image_annotation_id`, `image_revision` — all three or
+none, and only with `answer_source = ADMIN`: the stored picture and the label revision a question was made from.
+
 `attempt.student_id` stays not null: for a guest it holds the visit id, so the existing owner checks cover guests too.
 
 ### Planned
 
 | Database | Migration | Change | Phase |
 |---|---|---|---|
-| catalog | V5 | Image-question link that pins `media_object` key + annotation revision | 12 |
 
 ## 3. ER — knowledge database (target)
 

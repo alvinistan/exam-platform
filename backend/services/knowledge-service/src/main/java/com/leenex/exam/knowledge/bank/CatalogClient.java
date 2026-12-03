@@ -27,7 +27,8 @@ public class CatalogClient {
     private static final Logger log = LoggerFactory.getLogger(CatalogClient.class);
 
     /** What catalog made: the question and its bank (MAIN or TRIAL). */
-    public record Received(UUID questionId, String bank) {
+    /** {@code created}: false when the question bank already had this draft (sent before). */
+    public record Received(UUID questionId, String bank, boolean created) {
     }
 
     /** catalog refused the draft (4xx): its message, for the admin. */
@@ -70,7 +71,8 @@ public class CatalogClient {
         }
         if (r.statusCode() == 200 || r.statusCode() == 201) {
             JsonNode body = json.readTree(r.body());
-            return new Received(UUID.fromString(body.path("questionId").asString()), body.path("bank").asString());
+            return new Received(UUID.fromString(body.path("questionId").asString()), body.path("bank").asString(),
+                    r.statusCode() == 201);
         }
         String message = message(r.body());
         if (r.statusCode() / 100 == 4) {

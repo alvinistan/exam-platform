@@ -80,6 +80,9 @@ export function ReviewQuestionPage() {
         <Card className="flex min-w-0 flex-col gap-4 p-5">
           <h2 className="font-bold">As students will see it</h2>
           <RichContent html={q.stemHtml} className="text-[15.5px]" />
+          {q.stemMediaUrl && (
+            <img src={q.stemMediaUrl} alt={q.stemMediaAlt ?? ''} className="max-h-96 w-full rounded-md border border-border object-contain" />
+          )}
           <ol className="flex flex-col gap-1.5" aria-label="Options">
             {q.options.map((o) => (
               <li
@@ -144,6 +147,12 @@ export function ReviewQuestionPage() {
               <span className="font-semibold">Written by:</span> {p.writerModel}{' '}
               <span className="text-muted">({p.writerPrompt})</span>
             </p>
+            {p.image && (
+              <p>
+                <span className="font-semibold">Labels:</span> revision {p.image.revision} of the diagram, approved by an
+                administrator. The answer is the label itself.
+              </p>
+            )}
             <p className="text-muted">
               Sent by {who(p.sentBy)} on {dateTime.format(new Date(p.sentAt))}
             </p>

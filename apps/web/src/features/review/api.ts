@@ -55,6 +55,8 @@ export interface Provenance {
   reviewedAt: string | null;
   reviewNote: string | null;
   needsChanges: boolean;
+  /** The labelled picture a question was made from (Phase 12). */
+  image: { mediaKey: string; annotationId: string; revision: number } | null;
 }
 
 export interface ReviewDetail {

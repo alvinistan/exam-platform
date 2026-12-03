@@ -333,8 +333,12 @@ export async function downloadVersion(materialId: string, v: MaterialVersion): P
 }
 
 /** A version's file, fetched with the access token (for downloads and image previews). */
-export async function fetchVersionFile(materialId: string, versionNo: number): Promise<Blob> {
-  const url = `/api/admin/ai/materials/${materialId}/versions/${versionNo}/file`;
+export function fetchVersionFile(materialId: string, versionNo: number): Promise<Blob> {
+  return fetchAdminBlob(`/api/admin/ai/materials/${materialId}/versions/${versionNo}/file`);
+}
+
+/** A file from an admin endpoint, fetched with the access token (a plain img src or link can't send it). */
+export async function fetchAdminBlob(url: string): Promise<Blob> {
   const get = (token: string | null) =>
     fetch(url, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {} });
   let response = await get(getAccessToken());
