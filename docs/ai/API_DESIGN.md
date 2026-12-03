@@ -1,0 +1,44 @@
+# AI extension — API design
+
+The full contract is in `contracts/openapi/knowledge-service.yaml` (checked by `redocly lint` in CI). The APIs follow
+the existing conventions:
+
+- problem+json errors with `code` and `correlationId`;
+- `{ items, page }` paging with sizes 10, 25, 50 or 100;
+- UUIDs;
+- `If-Match` versions for edits.
+
+## Built (Phase 2)
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /api/admin/ai/jobs?status&type&page&size` | ADMIN | List jobs, newest first |
+| `GET /api/admin/ai/jobs/{jobId}` | ADMIN | One job: progress, attempts, last error, result |
+| `POST /api/admin/ai/jobs/{jobId}/cancel` | ADMIN | Queued → cancelled now; running → asked to stop. 409 if already finished |
+| `POST /api/admin/ai/jobs/{jobId}/retry` | ADMIN | Failed or cancelled → queued again (same job). 409 otherwise |
+
+- The gateway routes `/api/admin/ai/**` to knowledge-service.
+- Students get 403, and callers without a token get 401. Every endpoint is checked by `EndpointSecurityTests`.
+
+## Planned
+
+All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
+
+| Phase | Endpoints |
+|---|---|
+| 3 | `GET/POST /api/admin/ai/curricula`, `GET/POST /api/admin/ai/materials` (multipart, several files), `GET/PATCH /api/admin/ai/materials/{id}`, `POST /api/admin/ai/materials/{id}/versions`, `POST …/{id}/approve`, `POST …/{id}/archive` |
+| 4 | `GET /api/admin/ai/materials/{id}/structure`, `PATCH /api/admin/ai/sections/{id}` (rename, re-map, approve, reject), `POST /api/admin/ai/sections/merge`, `POST /api/admin/ai/materials/{id}/reprocess` |
+| 5 | `GET/PUT /api/admin/ai/settings/models`, `GET /api/admin/ai/providers` (configured or not, never keys), `GET/PUT /api/admin/ai/budgets`, `GET /api/admin/ai/usage`, `POST /api/admin/ai/retrieval/search` (admin test search with evidence), `GET/PUT /api/admin/ai/retrieval/config`, `GET /api/admin/ai/graph/nodes/{id}` |
+| 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
+| 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |
+| 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |
+| 9 (internal) | `POST /internal/catalog/ai-drafts` (knowledge → catalog only, with a service token) |
+| 10 (assessment) | `POST /api/guest/sessions`, `GET /api/guest/exams`, `POST /api/guest/attempts`, `PUT /api/guest/attempts/{id}/answers/{n}`, `POST /api/guest/attempts/{id}/submit`. Public, but rate-limited and tied to the guest session token |
+| 12 | `GET/POST /api/admin/ai/images/{mediaKey}/annotations`, `POST …/annotations/{id}/approve` |
+
+## Rules every new endpoint follows
+
+1. It is added to that service's `EndpointSecurityTests` list. Only the guest endpoints may be public.
+2. Answer keys, AI drafts and validation reports are never in a student or guest response.
+3. Requests that start AI work return a job: `202` plus a job id, which the caller polls through `/api/admin/ai/jobs/{id}`.
+4. Batch limits are checked on the server: at most 100 original questions × 10 variations per request.

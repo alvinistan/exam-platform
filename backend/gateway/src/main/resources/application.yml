@@ -39,6 +39,11 @@ spring:
               uri: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
               predicates:
                 - Path=/api/access/**,/api/plans/**,/api/subscriptions/**,/api/payments/**,/api/admin/billing/**
+            # AI content layer (ADR-018): administrators only for now; guest exams stay in assessment-service.
+            - id: knowledge
+              uri: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/admin/ai/**
 
 gateway:
   # identity-service's public keys; requests with an invalid token stop here (ADR-004).

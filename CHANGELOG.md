@@ -1,5 +1,30 @@
 # Changelog
 
+## AI extension Phase 2 — foundation for the AI content layer
+
+- **Decisions recorded:**
+  - **ADR-018:** one new service, `knowledge-service`, for all AI work, with its own `knowledge` database. Nothing on
+    the exam path depends on it.
+  - **ADR-019:** AI providers are switchable (OpenAI, Gemini, others), keys come only from `.env`, and paid calls stay
+    blocked until an admin sets a budget.
+  - **ADR-020:** the trial bank is the Free Public bank, renamed; the database wall between free and paid questions
+    stays.
+- **Design documents** in `docs/ai/`: existing-system analysis, architecture, database design, API design, Phase 2
+  deployment steps.
+- **knowledge-service** (new):
+  - a background job queue in PostgreSQL;
+  - safe claiming by several workers;
+  - asking twice for the same work gives the same job;
+  - retries with a growing wait;
+  - cancel, and recovery when a worker stops;
+  - admin API under `/api/admin/ai/jobs`.
+- **Database image:** `postgres:16-alpine` plus pgvector 0.8.1, built in `infra/docker/postgres.Dockerfile`. It
+  keeps the Alpine base so the existing data volume is safe.
+- **Existing servers:** run `infra/scripts/add-knowledge-database.sh` once. Steps are in
+  `docs/ai/DEPLOYMENT_PHASE_2.md`.
+- The gateway routes `/api/admin/ai/**`. CI builds and scans the two new images, and the database tests cover the
+  `knowledge` database.
+
 ## Phase 14 — QA and security hardening
 
 - **Security review** of every service, the gateway, the web app and the Docker set-up; results and the go-live list
