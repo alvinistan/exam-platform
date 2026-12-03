@@ -1595,6 +1595,28 @@ paths:
               schema: { $ref: '#/components/schemas/CategoryOverview' }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/categories/{categoryId}/detach:
+    post:
+      tags: [Admin exam categories]
+      operationId: detachCategory
+      summary: Let go of a category the catalogue is deleting
+      description: >-
+        catalog-service calls this (with the admin's sign-in) just before it deletes the category. Its curricula leave
+        it - their books, papers and questions stay in the library - and its AI settings are deleted. Safe to repeat.
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [curricula]
+                properties:
+                  curricula: { type: integer, description: Curricula that left the category. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/ai/categories/{categoryId}/settings:
     put:
       tags: [Admin exam categories]

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FilePlus2, Search, Sparkles } from 'lucide-react';
+import { ExternalLink, FilePlus2, Search } from 'lucide-react';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -20,7 +19,6 @@ import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import {
   catalogKeys,
-  createSampleExam,
   restoreExam,
   useAdminCategories,
   useAdminExams,
@@ -41,8 +39,6 @@ function useDebounced<T>(value: T, ms: number): T {
 
 /** Every exam, with where each one is in its setup and the one thing to do next. */
 export function ExamsPage() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<AdminExamFilters['status']>('');
   const q = useDebounced(search.trim(), 300);
@@ -55,20 +51,6 @@ export function ExamsPage() {
   const total = exams.data?.page.totalElements ?? 0;
   const filtered = q !== '' || status !== '';
 
-  const sample = useMutation({
-    mutationFn: createSampleExam,
-    onSuccess: (exam) => {
-      queryClient.setQueryData(catalogKeys.exam(exam.id), exam);
-      void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
-      void navigate(setupPath(exam.id, 'publish'), {
-        state: {
-          notice: 'Sample exam created with 24 ready questions. Look through the steps, then publish it to try it as a student.',
-        },
-      });
-    },
-  });
-  const sampleError = sample.error instanceof ApiError ? sample.error.message : sample.isError ? 'Please try again.' : null;
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -76,20 +58,10 @@ export function ExamsPage() {
           <h1 className="text-2xl font-extrabold tracking-tight">Exams</h1>
           <p className="text-muted">Every exam is set up in 5 guided steps. Students only see it after you publish it.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" loading={sample.isPending} onClick={() => sample.mutate()}>
-            <Sparkles aria-hidden="true" className="size-4" /> Create sample exam (O/L Science)
-          </Button>
-          <Link to="/admin/exams/new" className={buttonClasses('primary')}>
-            <FilePlus2 aria-hidden="true" className="size-4" /> New exam
-          </Link>
-        </div>
+        <Link to="/admin/exams/new" className={buttonClasses('primary')}>
+          <FilePlus2 aria-hidden="true" className="size-4" /> New exam
+        </Link>
       </div>
-      {sampleError && (
-        <Alert tone="error" title="The sample exam wasn’t created">
-          <p>{sampleError}</p>
-        </Alert>
-      )}
 
       <section aria-label="How setup works" className="rounded-lg border border-border bg-surface px-5 py-4">
         <ol className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[14.5px] text-ink-2">
@@ -152,14 +124,9 @@ export function ExamsPage() {
           title={filtered ? 'No exams match' : 'No exams yet'}
           action={
             !filtered && (
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/admin/exams/new" className={buttonClasses('primary')}>
-                  Create your first exam
-                </Link>
-                <Button variant="secondary" loading={sample.isPending} onClick={() => sample.mutate()}>
-                  Or start from the sample
-                </Button>
-              </div>
+              <Link to="/admin/exams/new" className={buttonClasses('primary')}>
+                Create your first exam
+              </Link>
             )
           }
         >

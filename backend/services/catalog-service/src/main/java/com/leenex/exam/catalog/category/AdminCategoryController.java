@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,9 +33,28 @@ public class AdminCategoryController {
     public static final String SLUG = "^[a-z0-9]+(-[a-z0-9]+)*$";
 
     private final CategoryService categories;
+    private final CategoryDeletion deletion;
 
-    public AdminCategoryController(CategoryService categories) {
+    public AdminCategoryController(CategoryService categories, CategoryDeletion deletion) {
         this.categories = categories;
+        this.deletion = deletion;
+    }
+
+    public record DeleteInput(@NotBlank @Size(max = 80) String name) {
+    }
+
+    /** What deleting the category would remove, and what stops it (published or used exams, plans that sell them). */
+    @GetMapping("/{categoryId}/deletion")
+    public CategoryDeletion.Preview deletionPreview(@PathVariable UUID categoryId,
+                                                    @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return deletion.preview(categoryId, authorization);
+    }
+
+    /** Deletes the category with everything in it, for good; the category's name must be typed to confirm. */
+    @PostMapping("/{categoryId}/delete")
+    public CategoryDeletion.Deleted delete(@PathVariable UUID categoryId, @Valid @RequestBody DeleteInput input,
+                                           @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return deletion.delete(categoryId, input.name(), authorization, CurrentUser.id());
     }
 
     public record AdminCategory(UUID id, String name, String slug, String description, int displayOrder, String status,

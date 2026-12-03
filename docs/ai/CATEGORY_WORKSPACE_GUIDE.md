@@ -51,3 +51,22 @@ Free text shown on the category's **Overview**: the steps your team should follo
 to ask. It is never sent to the AI.
 
 Click **Save**. If someone else saved in the meantime, you are asked to reload first.
+
+## 5. Deleting a category
+
+**Admin → Categories → Delete** removes a category with everything in it, **for good**: its exams, the subjects only
+those exams use (with their modules, topics, questions in both banks and pictures) and its import files. Use it for
+test or mistaken categories (for example the old "G.C.E. Ordinary Level" sample, or a book autopilot test run). For
+anything students have seen, use **Archive** instead.
+
+The dialog first shows what would be deleted and what would be kept. It can't be deleted while:
+
+- an exam in it is **published** (archive the exam first);
+- an exam in it has **attempts**, by students or guests, or a student used or bought it (nothing a student did or paid
+  for is ever deleted, so archive it instead; guest visits are removed after 7 days);
+- a **plan or offer** includes its exams or is grouped under it (remove them from the plan first).
+
+Subjects that another exam also uses are kept, with their questions. The category's curricula, books and past papers
+stay in the AI library without a category (move them into another one), and its AI settings are deleted. Type the
+category's name to confirm. The deletion is recorded in the audit log.
+

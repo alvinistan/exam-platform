@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/** The guided setup's server side: restoring archived exams, subjects added from the exam, progress counts, sample. */
+/** The guided setup's server side: restoring archived exams, subjects added from the exam, progress counts. */
 class ExamSetupTests extends CatalogTestSupport {
 
     private static final String EXAMS = "/api/admin/catalog/exams/";
@@ -87,25 +87,9 @@ class ExamSetupTests extends CatalogTestSupport {
     }
 
     @Test
-    void sampleExamIsCompleteAndReadyToPublish() throws Exception {
-        MockHttpServletResponse first = expect(adminPost("/api/admin/catalog/sample-exams/ol-science", null), 201);
-        assertThat((String) read(first, "$.status")).isEqualTo("DRAFT");
-        assertThat((String) read(first, "$.title")).contains("(sample)");
-        assertThat((String) read(first, "$.slug")).startsWith("ol-science-sample");
-        assertThat((Integer) read(first, "$.publishedQuestionCount")).isEqualTo(90);
-        assertThat((Integer) read(first, "$.topicCount")).isEqualTo(10);
-        assertThat((List<String>) read(first, "$.modes")).containsExactly("PRACTICE", "MOCK", "USER_FRIENDLY");
-        assertThat((Boolean) read(first, "$.publishReadiness.ready")).isTrue();
-        assertThat((List<Integer>) read(first, "$.modeSettings[*].freeAttempts")).containsExactly(3, 1, 3);
-        UUID exam = UUID.fromString(read(first, "$.id"));
-        assertThat(auditCount("SAMPLE_EXAM_CREATED", exam)).isEqualTo(1);
-
-        // A second sample gets its own address and reuses the category.
-        MockHttpServletResponse second = expect(adminPost("/api/admin/catalog/sample-exams/ol-science", null), 201);
-        assertThat((String) read(second, "$.slug")).isNotEqualTo(read(first, "$.slug"));
-        assertThat((String) read(second, "$.categoryId")).isEqualTo(read(first, "$.categoryId"));
-
-        expect(adminPost(EXAMS + exam + "/publish", null), 200);
+    void theSampleExamButtonIsGone() throws Exception {
+        // Removed on 30 Nov: exams come from the admin's own content (or the book autopilot), not a built-in sample.
+        expect(adminPost("/api/admin/catalog/sample-exams/ol-science", null), 404);
     }
 
     @Test
@@ -113,6 +97,5 @@ class ExamSetupTests extends CatalogTestSupport {
         UUID exam = createExam(createCategory(), unique("guard"), List.of());
         expect(call(post(EXAMS + exam + "/restore"), STUDENT, null), 403);
         expect(call(post(EXAMS + exam + "/subjects"), STUDENT, Map.of("title", "Nope")), 403);
-        expect(call(post("/api/admin/catalog/sample-exams/ol-science"), STUDENT, null), 403);
     }
 }

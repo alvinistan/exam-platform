@@ -200,43 +200,6 @@ describe('exams list', () => {
     await waitFor(() => expect(restored).toEqual(['exam-1']));
   });
 
-  it('creates the sample exam and opens its last step', async () => {
-    mockApi({
-      ...base,
-      'GET /api/admin/catalog/exams': () => page([]),
-      'POST /api/admin/catalog/sample-exams/ol-science': () =>
-        jsonResponse(
-          adminExam({
-            id: 'sample-1',
-            title: 'O/L Science Revision (sample)',
-            ...withStructure,
-            modes: ['PRACTICE', 'MOCK'],
-            publishedQuestionCount: 24,
-            publishReadiness: ready,
-          }),
-          201,
-        ),
-      'GET /api/admin/catalog/exams/sample-1': () =>
-        jsonResponse(
-          adminExam({
-            id: 'sample-1',
-            title: 'O/L Science Revision (sample)',
-            ...withStructure,
-            modes: ['PRACTICE', 'MOCK'],
-            publishedQuestionCount: 24,
-            publishReadiness: ready,
-          }),
-        ),
-    });
-    renderRoute('/admin/exams');
-    await userEvent.click(await screen.findByRole('button', { name: 'Create sample exam (O/L Science)' }));
-    expect(await screen.findByText(/Sample exam created with 24 ready questions/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Ready to publish' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Publish exam' })).toBeEnabled();
-  });
-});
-
-describe('step 1: details', () => {
   it('creates a draft with an address made from the title, then opens step 2', async () => {
     const posted: unknown[] = [];
     mockApi({

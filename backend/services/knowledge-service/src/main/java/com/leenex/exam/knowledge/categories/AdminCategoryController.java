@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -35,6 +36,18 @@ public class AdminCategoryController {
     @GetMapping
     public CategoryService.Overview overview(@PathVariable UUID categoryId) {
         return categories.overview(categoryId);
+    }
+
+    public record Detached(int curricula) {
+    }
+
+    /**
+     * The category is being deleted in the catalogue (catalog-service calls this first, with the admin's sign-in): its
+     * curricula leave it (their books and questions stay in the library, without a category) and its AI settings go.
+     */
+    @PostMapping("/detach")
+    public Detached detach(@PathVariable UUID categoryId) {
+        return new Detached(categories.detach(categoryId, CurrentUser.id()));
     }
 
     /** Replaces the settings; If-Match carries the version you edited ("0" before the first save). */

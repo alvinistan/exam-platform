@@ -1,4 +1,4 @@
-package com.leenex.exam.catalog.sample;
+package com.leenex.exam.catalog.testdata;
 
 import com.leenex.exam.catalog.category.CategoryRepository.CategoryRow;
 import com.leenex.exam.catalog.category.CategoryService;
@@ -12,7 +12,6 @@ import com.leenex.exam.catalog.importing.ImportFile;
 import com.leenex.exam.catalog.importing.ImportService;
 import com.leenex.exam.catalog.question.Bank;
 import com.leenex.exam.catalog.question.QuestionService;
-import com.leenex.exam.catalog.support.AuditLog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -24,21 +23,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Builds a complete, clearly labelled sample exam in one step, so an administrator can see what a finished setup
- * looks like and try it as a student. It is ordinary data: it can be edited, published or archived like any exam.
- *
- * <p>The exam is left as a draft; publishing it stays the administrator's decision.
+ * Test data: a complete draft exam (24 published questions on ten topics, all three exam types), built through the
+ * services as an administrator would. It was once a "Create sample exam" button; that was removed (30 Nov) and lives on
+ * only for tests.
  */
-@Service
-public class SampleExamService {
+@Component
+public class SampleExam {
 
     static final String CATEGORY_SLUG = "gce-ordinary-level";
     static final String BASE_SLUG = "ol-science-sample";
-    private static final String QUESTIONS = "sample/ol-science-questions.csv";
+    private static final String QUESTIONS = "testdata/science-questions.csv";
 
     private final CategoryService categories;
     private final ContentService content;
@@ -46,22 +44,19 @@ public class SampleExamService {
     private final ExamRepository examRepository;
     private final ImportService imports;
     private final QuestionService questions;
-    private final AuditLog audit;
 
-    public SampleExamService(CategoryService categories, ContentService content, ExamService exams,
-                             ExamRepository examRepository, ImportService imports, QuestionService questions,
-                             AuditLog audit) {
+    public SampleExam(CategoryService categories, ContentService content, ExamService exams,
+                             ExamRepository examRepository, ImportService imports, QuestionService questions) {
         this.categories = categories;
         this.content = content;
         this.exams = exams;
         this.examRepository = examRepository;
         this.imports = imports;
         this.questions = questions;
-        this.audit = audit;
     }
 
     @Transactional
-    public AdminExamDetail createOlScience(UUID actor) {
+    public AdminExamDetail create(UUID actor) {
         List<ImportFile.Row> rows = rows();
         UUID categoryId = category(actor).id();
 
@@ -71,7 +66,7 @@ public class SampleExamService {
             topicsByModule.computeIfAbsent(row.get("module"), k -> new LinkedHashSet<>()).add(row.get("topic"));
         }
         UUID subjectId = content.createSubject(actor, rows.getFirst().get("subject"), null,
-                "Sample content for the O/L Science sample exam.").id();
+                "Test content.").id();
         int moduleOrder = 1;
         for (Map.Entry<String, Set<String>> module : topicsByModule.entrySet()) {
             UUID moduleId = content.createModule(actor, subjectId, module.getKey(), moduleOrder++).id();
@@ -84,8 +79,7 @@ public class SampleExamService {
         AdminExamDetail exam = exams.create(actor, new ExamService.ExamInput(
                 "O/L Science Revision (sample)", freeSlug(), categoryId,
                 "Sample exam: G.C.E. O/L Science questions on ten topics, each at Easy, Medium and Hard level.",
-                "This is a sample exam made by Leenex Labs to show how an exam is set up. Edit it, publish it to try it "
-                        + "as a student, or archive it when you no longer need it.",
+                "Test data.",
                 null, null, null, false, List.of(subjectId)));
 
         List<UUID> created = imports.createFromRows(actor, exam.id(), Bank.MAIN, rows);
@@ -95,9 +89,7 @@ public class SampleExamService {
         exams.configureMode(actor, exam.id(), practice("PRACTICE"));
         exams.configureMode(actor, exam.id(), mock());
         exams.configureMode(actor, exam.id(), practice("USER_FRIENDLY"));
-        int questionCount = created.size();
-        audit.record(actor, "SAMPLE_EXAM_CREATED", "EXAM", exam.id(), Map.of("questions", questionCount));
-        return exams.adminGet(exam.id());
+                return exams.adminGet(exam.id());
     }
 
     private CategoryRow category(UUID actor) {

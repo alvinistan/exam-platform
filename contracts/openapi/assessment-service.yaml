@@ -28,6 +28,30 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/admin/progress/exam-usage:
+    get:
+      tags: [Admin insight]
+      operationId: getExamUsage
+      summary: Attempts on given exams (catalog-service asks before deleting a category)
+      description: Counts only. Exams without attempts aren't listed. Guests' attempts count too.
+      parameters:
+        - { name: examIds, in: query, required: true, style: form, explode: false, schema: { type: array, maxItems: 500, items: { type: string, format: uuid } } }
+      responses:
+        '200':
+          description: One entry per exam with attempts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [examId, students, attempts]
+                  properties:
+                    examId: { type: string, format: uuid }
+                    students: { type: integer, description: Signed-in students with an attempt. }
+                    attempts: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/progress/exams/{examId}/topic-needs:
     get:
       tags: [Admin insight]

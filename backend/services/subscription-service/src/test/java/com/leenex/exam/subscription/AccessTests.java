@@ -191,6 +191,33 @@ class AccessTests {
     }
 
     @Test
+    void examUsageNamesStudentsAndPlansSoUsedExamsArentDeletedAndADeletedExamIsForgotten() throws Exception {
+        List<UUID> exams = published(3);
+        UUID used = exams.get(0);
+        UUID sold = exams.get(1);
+        UUID unused = exams.get(2);
+        UUID student = UUID.randomUUID();
+        assertThat((Boolean) read(decide(student, used, "PRACTICE", true, UUID.randomUUID()), "$.allowed")).isTrue();
+        UUID plan = UUID.randomUUID();
+        jdbc.update("INSERT INTO subscription_plan (id, code, name, duration_months, price_lkr_minor, scope_type) "
+                + "VALUES (?, ?, 'Biology for a month', 1, 150000, 'EXAM')", plan, "plan-" + plan);
+        jdbc.update("INSERT INTO plan_exam (plan_id, exam_id) VALUES (?, ?)", plan, sold);
+
+        MockHttpServletResponse usage = expect(call(get("/api/admin/billing/exam-usage?examIds=" + used + "," + sold + ","
+                + unused), ADMIN, null), 200);
+        assertThat((List<String>) read(usage, "$.exams[*].examId")).containsExactly(used.toString());
+        assertThat((Integer) read(usage, "$.exams[0].students")).isEqualTo(1);
+        assertThat((List<String>) read(usage, "$.sold[*].name")).containsExactly("Biology for a month");
+        assertThat((String) read(usage, "$.sold[0].kind")).isEqualTo("PLAN");
+        expect(call(get("/api/admin/billing/exam-usage?examIds=" + used), TestTokens.student(student), null), 403);
+
+        FEED.add(event(100, "ExamDeleted", unused, 3, "ARCHIVED"));
+        poller.pollOnce();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM exam_view WHERE exam_id = ?", Integer.class, unused)).isZero();
+        assertThat((Boolean) read(access(null, List.of(unused)), "$['" + unused + "'].available")).isFalse();
+    }
+
+    @Test
     void anonymousVisitorsSeeFreeAttemptsAndUnknownExamsAreUnavailable() throws Exception {
         List<UUID> exams = published(1);
         UUID unknown = UUID.randomUUID();

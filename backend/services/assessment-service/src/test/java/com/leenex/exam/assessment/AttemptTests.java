@@ -530,6 +530,22 @@ class AttemptTests {
         expect(call(get("/api/admin/progress/exams/" + EXAM + "/topic-needs"), token, null), 403);
     }
 
+    @Test
+    void examUsageCountsStudentsAndGuestsSoUsedExamsArentDeleted() throws Exception {
+        jdbc.update("DELETE FROM attempt");
+        practiseHumanBodyAllWrong(TestTokens.student(UUID.randomUUID()), false, null);
+        practiseHumanBodyAllWrong(null, true, guestVisit());
+        UUID unused = UUID.randomUUID();
+        String admin = TestTokens.admin(UUID.randomUUID());
+        MockHttpServletResponse usage = expect(call(get("/api/admin/progress/exam-usage?examIds=" + EXAM + "," + unused),
+                admin, null), 200);
+        assertThat((List<?>) read(usage, "$")).hasSize(1);
+        assertThat((String) read(usage, "$[0].examId")).isEqualTo(EXAM.toString());
+        assertThat((Integer) read(usage, "$[0].students")).isEqualTo(1);
+        assertThat((Integer) read(usage, "$[0].attempts")).isEqualTo(2);
+        expect(call(get("/api/admin/progress/exam-usage?examIds=" + EXAM), token, null), 403);
+    }
+
     // --- guests (Phase 10) --------------------------------------------------------------------------------------------
 
     String guestVisit() throws Exception {

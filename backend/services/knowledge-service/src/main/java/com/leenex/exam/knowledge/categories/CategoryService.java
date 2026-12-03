@@ -44,6 +44,15 @@ public class CategoryService {
                 new Effective(v.model(), v.fromCategory()), store.counts(categoryId));
     }
 
+    /** Curricula leave the category and its settings go; returns how many curricula left it. Safe to repeat. */
+    @Transactional
+    public int detach(UUID categoryId, UUID by) {
+        int curricula = store.detach(categoryId);
+        org.slf4j.LoggerFactory.getLogger(CategoryService.class)
+                .info("Category {} deleted in the catalogue by {}: {} curricula left it", categoryId, by, curricula);
+        return curricula;
+    }
+
     @Transactional
     public Overview save(UUID categoryId, int expectedVersion, Input in, UUID by) {
         AiModel gen = textModel(in.generationModelId(), "generationModelId");

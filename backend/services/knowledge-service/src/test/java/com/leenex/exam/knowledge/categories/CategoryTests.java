@@ -136,6 +136,28 @@ class CategoryTests extends KnowledgeTestSupport {
     }
 
     @Test
+    void aCategoryDeletedInTheCatalogueLetsGoOfItsCurriculaAndSettings() throws Exception {
+        material(curriculumId, "Coursebook", "TEXTBOOK");
+        settings(cambridge, 0, "{\"writerInstructions\": \"Use British spelling.\"}").andExpect(status().isOk());
+
+        mvc.perform(post("/api/admin/ai/categories/" + cambridge + "/detach").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.curricula").value(1));
+        mvc.perform(get("/api/admin/ai/categories/" + cambridge).header("Authorization", admin))
+                .andExpect(jsonPath("$.counts.curricula").value(0))
+                .andExpect(jsonPath("$.settings.version").value(0))
+                .andExpect(jsonPath("$.settings.writerInstructions").doesNotExist());
+        mvc.perform(get("/api/admin/ai/curricula/" + curriculumId).header("Authorization", admin))
+                .andExpect(jsonPath("$.categoryId").doesNotExist());
+        mvc.perform(get("/api/admin/ai/materials").header("Authorization", admin))
+                .andExpect(jsonPath("$.items", hasSize(1))); // the book stays in the library
+        mvc.perform(post("/api/admin/ai/categories/" + cambridge + "/detach").header("Authorization", admin))
+                .andExpect(jsonPath("$.curricula").value(0)); // safe to repeat
+        mvc.perform(post("/api/admin/ai/categories/" + cambridge + "/detach")
+                        .header("Authorization", "Bearer " + TestTokens.student(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void aCategoryChoosesItsOwnModelsWithinTheSameRules() throws Exception {
         String gemini = model("GEMINI", "gemini-test", "Gemini");
         String gpt = model("OPENAI", "gpt-test", "GPT");
