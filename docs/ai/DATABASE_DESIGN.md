@@ -122,18 +122,34 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `curriculum` (changed) | + `category_id` (the catalogue's exam category id, indexed; no copy of the category) | Null when not in a category |
 | `category_setting` | `category_id` (key), `generation_model_id`, `validation_model_id` (set null if the model is deleted), `allow_same_provider`, `writer_instructions` (≤ 2,000), `checker_instructions` (≤ 2,000), `guidance` (≤ 20,000), `version`, `updated_by`, `updated_at` | A model left empty means the site-wide one; the two models can't be the same |
 
+### V10 — built (Phase 9): sending to the question bank
+
+| Table | Columns | Rules |
+|---|---|---|
+| `generated_question` (changed) | status + SENT; + `sent_question_id`, `sent_bank` (MAIN / TRIAL), `sent_by`, `sent_at` | SENT exactly when the question id, bank and time are set. A sent draft can't be changed here |
+
 ### Planned
 
-**V10 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V11 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
-## 2. Changes in existing databases (planned)
+## 2. Changes in existing databases
+
+### Built (Phase 9)
+
+| Database | Migration | Change |
+|---|---|---|
+| identity | V3 | Role `REVIEWER` allowed in `user_role` |
+| catalog | V4 | `catalog.ai_provenance`, keyed by knowledge's draft id: `bank` (TRIAL / MAIN), `question_id` (unique per bank), `request_id`, `category_id`, `topic_name`, `curriculum`, `evidence` (≥ 1 page), writer and checker model and prompt, `check_status`, `check_reasons`, `checker_answer`, `checker_quote`, `quote_found`, `answer_source` (WRITER / ADMIN), `answer_note`, `sent_by`, `sent_at`, `reviewed_by`, `reviewed_at`, `review_note` (≤ 1,000), `needs_changes`. Rules: a WRITER answer needs PASS or PASS_WITH_WARNINGS; reviewer and time together; sent back needs a note. Moves with the question between banks |
+
+The provenance is per question, not per version: a reviewer approves the current version, and an edit after a send
+back clears `needs_changes`. Exam flag `public_free` (Phase 10) is not built yet.
+
+### Planned
 
 | Database | Migration | Change | Phase |
 |---|---|---|---|
-| catalog | V4 | `ai_provenance` (version_id → generated_question id, models, evidence, validation status, reviewer); `source_version_id` on both banks' `question_version`; exam flag `public_free` | 9 |
 | catalog | V5 | Image-question link that pins `media_object` key + annotation revision | 12 |
 | assessment | V4 | `guest_session` (token hash, expires_at, ip hash, attempts used); `attempt.owner_kind` (`STUDENT` / `GUEST`); `attempt.user_id` nullable only when `owner_kind = 'GUEST'` | 10 |
-| identity | V3 | Role `REVIEWER` | 9 |
 
 ## 3. ER — knowledge database (target)
 
@@ -149,6 +165,7 @@ erDiagram
   GENERATION_REQUEST ||--o{ GENERATED_QUESTION : produces
   GENERATED_QUESTION }o--o{ CHUNK : "evidence"
   GENERATED_QUESTION ||--o{ VALIDATION_REPORT : checked_by
+  GENERATED_QUESTION ||--o| CATALOG_AI_PROVENANCE : "sent as (by id, other database)"
   JOB ||--o{ AI_USAGE : spends
   AI_MODEL ||--o{ AI_USAGE : used
 ```

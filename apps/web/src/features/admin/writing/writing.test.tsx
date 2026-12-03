@@ -58,6 +58,10 @@ const question = (n: number, extra: Record<string, unknown> = {}) => ({
   answerSource: 'WRITER',
   answerNote: null,
   check: null,
+  sendBlocker: 'Check the answer with a second model first.',
+  sentQuestionId: null,
+  sentBank: null,
+  sentAt: null,
   ...extra,
 });
 
@@ -289,5 +293,79 @@ describe('AI question writing', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save the answer' }));
     await waitFor(() => expect(sent).toEqual({ ifMatch: '"0"', body: { correct: 'A', note: 'Page 12' } }));
     expect(await screen.findByText('Answer decided by an admin: Page 12')).toBeInTheDocument();
+  });
+
+  it('sends the ready questions to the chosen exam topic and bank', async () => {
+    let sent: unknown = null;
+    const ready = question(1, { check: check(), sendBlocker: null });
+    const waiting = question(2, {
+      check: check({ status: 'NEEDS_REVIEW', checkerAnswer: 'A', agrees: false }),
+      sendBlocker: 'The two models disagree. Decide the answer first.',
+    });
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () => jsonResponse({ request: request(), questions: [ready, waiting] }),
+      'GET /api/admin/ai/question-bank/status': () => jsonResponse({ configured: true }),
+      'GET /api/admin/catalog/subjects': () =>
+        jsonResponse([
+          {
+            id: 's1',
+            title: 'Biology',
+            status: 'ACTIVE',
+            modules: [
+              {
+                id: 'm1',
+                title: 'Topics',
+                status: 'ACTIVE',
+                topics: [
+                  { id: 't0', title: 'Cells', status: 'ACTIVE' },
+                  { id: 't1', title: 'Photosynthesis', status: 'ACTIVE' },
+                ],
+              },
+            ],
+          },
+        ]),
+      'POST /api/admin/ai/generation/req-1/send': ({ body }) => {
+        sent = body;
+        return jsonResponse({
+          sent: 1,
+          skipped: [],
+          stoppedBecause: null,
+          detail: {
+            request: request(),
+            questions: [
+              {
+                ...ready,
+                status: 'SENT',
+                sentQuestionId: 'bank-q1',
+                sentBank: 'TRIAL',
+                sendBlocker: 'Already in the question bank.',
+              },
+              waiting,
+            ],
+          },
+        });
+      },
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    expect(await screen.findByText(/1 ready to send · 0 sent/)).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Question 2')).getByText(/Not ready for the question bank: The two models disagree/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send ready questions (1)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Send to the question bank' });
+    // the request's topic is suggested
+    await waitFor(() => expect(within(dialog).getByLabelText('Exam topic')).toHaveValue('t1'));
+    await userEvent.selectOptions(within(dialog).getByLabelText('Bank'), 'TRIAL');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send 1' }));
+    await waitFor(() => expect(sent).toEqual({ questionIds: ['q1'], topicId: 't1', bank: 'TRIAL' }));
+    expect(await screen.findByText('1 sent to the question bank.')).toBeInTheDocument();
+    const q1 = screen.getByLabelText('Question 1');
+    expect(within(q1).getByText('In the question bank')).toBeInTheDocument();
+    expect(within(q1).getByRole('link', { name: 'Open question 1 in the question bank' })).toHaveAttribute(
+      'href',
+      '/review/bank-q1',
+    );
+    expect(within(q1).queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
   });
 });

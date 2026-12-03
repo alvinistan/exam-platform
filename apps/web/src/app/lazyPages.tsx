@@ -33,6 +33,12 @@ export const AccessPage = lazy(() => import('@/features/admin/access/AccessPage'
 export const CategoryWorkspacePage = lazy(() =>
   import('@/features/admin/categories/CategoryWorkspacePage').then((m) => ({ default: m.CategoryWorkspacePage })),
 );
+export const ReviewQueuePage = lazy(() =>
+  import('@/features/review/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage })),
+);
+export const ReviewQuestionPage = lazy(() =>
+  import('@/features/review/ReviewQuestionPage').then((m) => ({ default: m.ReviewQuestionPage })),
+);
 export const CategoriesPage = lazy(() =>
   import('@/features/admin/catalog/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 );

@@ -132,6 +132,32 @@ request carries its latest checking run in `check`. Stop a running check with `P
 
 The category itself (name, address, order, archive) is still managed in catalog-service (`/api/admin/catalog/categories`).
 
+## Built (Phase 9): sending, review and publishing
+
+knowledge-service (ADMIN):
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/question-bank/status` | Whether sending is set up (`configured`); false until the service client secret is set |
+| `POST /api/admin/ai/generation/{id}/send` `{questionIds (optional), topicId, bank: MAIN\|TRIAL}` | Send ready drafts (all ready ones when no ids). Returns `sent`, `skipped` (with reasons), `stoppedBecause`. 503 when not set up or catalog is down; 400 for an unknown topic |
+
+Each draft carries `sendBlocker` (why it can't be sent, or null), and `sentQuestionId`, `sentBank`, `sentAt` once sent.
+
+catalog-service:
+
+| Method and path | Who | What |
+|---|---|---|
+| `POST /internal/ai-drafts` | service token, scope `catalog.ai-drafts` | Create the DRAFT question and its provenance. 201, or 200 with the same question when the draft was already received. 400 when the answer wasn't confirmed or settled |
+| `GET /api/review/ai-questions?state=TO_REVIEW\|NEEDS_CHANGES\|REVIEWED\|PUBLISHED\|REJECTED\|ALL&categoryId=&page=&size=` | ADMIN, REVIEWER | The review queue |
+| `GET /api/review/ai-questions/{questionId}` | ADMIN, REVIEWER | The question with its options, answer, explanation, evidence and check |
+| `POST /api/review/ai-questions/{questionId}/decision` `{decision: APPROVE\|SEND_BACK\|REJECT, note}` | ADMIN, REVIEWER | Approve (→ REVIEWED), send back (note required) or reject (→ ARCHIVED). 409 if it isn't waiting for review |
+| `POST /api/review/ai-questions/{questionId}/publish` | ADMIN | Publish a REVIEWED question (403 for a reviewer) |
+
+The existing `POST /api/admin/catalog/questions/{id}/transition` refuses DRAFT → PUBLISHED for an AI-written question
+(409), and REVIEWED while it is sent back.
+
+identity-service (ADMIN): `PUT` and `DELETE /api/admin/users/{id}/roles/REVIEWER` grant and remove the role.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -139,8 +165,7 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 | Phase | Endpoints |
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
-| 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |
-| 9 (internal) | `POST /internal/catalog/ai-drafts` (knowledge → catalog only, with a service token) |
+| later | Bulk approve or publish in the review queue, if needed |
 | 10 (assessment) | `POST /api/guest/sessions`, `GET /api/guest/exams`, `POST /api/guest/attempts`, `PUT /api/guest/attempts/{id}/answers/{n}`, `POST /api/guest/attempts/{id}/submit`. Public, but rate-limited and tied to the guest session token |
 | 12 | `GET/POST /api/admin/ai/images/{mediaKey}/annotations`, `POST …/annotations/{id}/approve` |
 

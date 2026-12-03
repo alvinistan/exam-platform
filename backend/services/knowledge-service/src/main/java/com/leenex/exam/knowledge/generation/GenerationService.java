@@ -109,6 +109,9 @@ public class GenerationService {
     public Detail review(UUID requestId, UUID questionId, int expectedVersion, String status, String note, UUID by) {
         GenerationStore.Question q = store.question(questionId).filter(x -> x.requestId().equals(requestId))
                 .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Question not found."));
+        if ("SENT".equals(q.status())) {
+            throw new ApiException(ProblemCode.CONFLICT, "This question is in the question bank now. Review it there.");
+        }
         if ("REJECTED".equals(status) && blank(note) == null) {
             throw invalid("note", "Say why, so the writing can be improved.");
         }

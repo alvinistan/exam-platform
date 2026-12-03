@@ -1,5 +1,6 @@
 package com.leenex.exam.catalog.question;
 
+import com.leenex.exam.catalog.ai.AiProvenanceStore;
 import com.leenex.exam.catalog.exam.PublishReadiness;
 import com.leenex.exam.catalog.media.MediaService;
 import com.leenex.exam.catalog.question.QuestionContent.Definition;
@@ -46,15 +47,17 @@ public class QuestionService {
     private final PublishReadiness readiness;
     private final AuditLog audit;
     private final JdbcClient jdbc;
+    private final AiProvenanceStore aiProvenance;
 
     public QuestionService(QuestionRepository questions, RichText richText, MediaService media,
-                           PublishReadiness readiness, AuditLog audit, JdbcClient jdbc) {
+                           PublishReadiness readiness, AuditLog audit, JdbcClient jdbc, AiProvenanceStore aiProvenance) {
         this.questions = questions;
         this.richText = richText;
         this.media = media;
         this.readiness = readiness;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.aiProvenance = aiProvenance;
     }
 
     // --- input ------------------------------------------------------------------------------------------------------
@@ -157,6 +160,7 @@ public class QuestionService {
         }
         questions.updateQuestion(bank, id, content.topicId(), status, versionNo, actor);
         questions.replaceTags(bank, id, content.tags());
+        aiProvenance.changed(id); // an AI-written question sent back for changes can be reviewed again
         if (!Objects.equals(row.topicId(), content.topicId()) && "PUBLISHED".equals(row.status())) {
             readiness.requireStillPublishable(publishedExamsUsingTopics(List.of(row.topicId())));
         }
@@ -187,6 +191,16 @@ public class QuestionService {
             throw new ApiException(ProblemCode.CONFLICT, "A " + from.toLowerCase() + " question can't move to "
                     + to.toLowerCase() + ".");
         }
+        // AI-written questions (ADR-020): a person must review them; review isn't optional for them.
+        Optional<AiProvenanceStore.Provenance> ai = aiProvenance.ofQuestion(id);
+        if (ai.isPresent() && "PUBLISHED".equals(to) && "DRAFT".equals(from)) {
+            throw new ApiException(ProblemCode.CONFLICT,
+                    "This question was written by AI. A person must review it (move it to Reviewed) before it is published.");
+        }
+        if (ai.isPresent() && "REVIEWED".equals(to) && ai.get().needsChanges()) {
+            throw new ApiException(ProblemCode.CONFLICT,
+                    "A reviewer sent this question back for changes. Edit it first: " + ai.get().reviewNote());
+        }
         if ("REVIEWED".equals(to) || "PUBLISHED".equals(to)) {
             List<String> problems = QuestionChecks.problems(current.content(), topicActive(row.topicId()));
             if (!problems.isEmpty()) {
@@ -200,6 +214,9 @@ public class QuestionService {
         questions.updateQuestion(bank, id, row.topicId(), to, row.currentVersionNo(), actor);
         if ("PUBLISHED".equals(from) && !"PUBLISHED".equals(to)) {
             readiness.requireStillPublishable(publishedExamsUsingTopics(List.of(row.topicId())));
+        }
+        if (ai.isPresent() && "REVIEWED".equals(to)) {
+            aiProvenance.approved(id, actor);
         }
         audit.record(actor, "QUESTION_" + to, "QUESTION", id,
                 Map.of("from", from, "versionNo", row.currentVersionNo()));
@@ -304,6 +321,7 @@ public class QuestionService {
             questions.updateQuestion(from, row.id(), row.topicId(), "ARCHIVED", row.currentVersionNo(), actor);
         }
         audit.record(actor, "QUESTION_MOVED_BANK", "QUESTION", row.id(), Map.of("to", to.name(), "copyId", copyId.toString()));
+        aiProvenance.moved(row.id(), to, copyId);
         return copyId;
     }
 

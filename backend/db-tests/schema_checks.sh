@@ -39,6 +39,16 @@ ok   catalog "trial role exists"          "SET ROLE catalog_trial_reader; SELECT
 deny catalog "trial role can't read main bank" "SET ROLE catalog_trial_reader; SELECT count(*) FROM bank_main.question"
 ok   catalog "audit insert"               "INSERT INTO catalog.audit_event (id,actor_id,action,target_type) VALUES (gen_random_uuid(),'$U1','EXAM_CREATED','EXAM')"
 deny catalog "audit is append-only"       "DELETE FROM catalog.audit_event"
+AP="INSERT INTO catalog.ai_provenance (generated_question_id,bank,question_id,request_id,topic_name,curriculum,evidence,writer_model,writer_prompt,check_status,answer_source,sent_by"
+AEV='[{"title":"Coursebook","pageFrom":1,"pageTo":2}]'
+ok   catalog "an AI draft the check agreed with" "$AP) VALUES (gen_random_uuid(),'MAIN','$Q1',gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','PASS','WRITER','$U1')"
+ok   catalog "an AI draft an admin settled"     "$AP) VALUES (gen_random_uuid(),'TRIAL',gen_random_uuid(),gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','NEEDS_REVIEW','ADMIN','$U1')"
+deny catalog "an unconfirmed AI answer"         "$AP) VALUES (gen_random_uuid(),'MAIN',gen_random_uuid(),gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','NEEDS_REVIEW','WRITER','$U1')"
+deny catalog "an AI draft with no pages"        "$AP) VALUES (gen_random_uuid(),'MAIN',gen_random_uuid(),gen_random_uuid(),'Cells','Biology','[]','GPT','generate-mcq-v2','PASS','WRITER','$U1')"
+deny catalog "one question, two AI records"     "$AP) VALUES (gen_random_uuid(),'MAIN','$Q1',gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','PASS','WRITER','$U1')"
+deny catalog "a reviewer without a time"        "UPDATE catalog.ai_provenance SET reviewed_by='$U1' WHERE question_id='$Q1'"
+deny catalog "sent back without a note"         "UPDATE catalog.ai_provenance SET needs_changes=true WHERE question_id='$Q1'"
+ok   catalog "sent back with a note"            "UPDATE catalog.ai_provenance SET needs_changes=true, review_note='Option C is also right.', reviewed_by='$U1', reviewed_at=now() WHERE question_id='$Q1'"
 
 echo "== assessment"
 A1=50000000-0000-0000-0000-000000000001; A2=50000000-0000-0000-0000-000000000002
@@ -113,6 +123,7 @@ ok   identity "create user"               "INSERT INTO app_user (id,google_subje
 deny identity "email unique, case-insensitive" "INSERT INTO app_user (id,google_subject,email,display_name) VALUES (gen_random_uuid(),'g-2','amaya@example.com','Other')"
 deny identity "unknown role rejected"     "INSERT INTO user_role (user_id,role) VALUES ('$U1','SUPERUSER')"
 ok   identity "grant student role"        "INSERT INTO user_role (user_id,role) VALUES ('$U1','STUDENT')"
+ok   identity "grant reviewer role"       "INSERT INTO user_role (user_id,role) VALUES ('$U1','REVIEWER')"
 deny identity "admin bootstrap runs once" "INSERT INTO admin_bootstrap (email) VALUES ('a@x.com'); INSERT INTO admin_bootstrap (email) VALUES ('b@x.com')"
 
 echo "== knowledge"
@@ -252,5 +263,14 @@ deny knowledge "the same category twice"         "INSERT INTO category_setting (
 deny knowledge "the writer checking itself"      "UPDATE category_setting SET validation_model_id=generation_model_id WHERE category_id='$CATID'"
 deny knowledge "a note that is too long"         "UPDATE category_setting SET writer_instructions=repeat('x',2001) WHERE category_id='$CATID'"
 ok   knowledge "removing a model falls back to the site" "DELETE FROM ai_usage WHERE model_id='$AIM'; UPDATE chunk SET embedding_model_id=NULL WHERE embedding_model_id='$AIM'; UPDATE ai_task_setting SET model_id=NULL WHERE model_id='$AIM'; DELETE FROM ai_model WHERE id='$AIM'; DO \$\$ BEGIN IF (SELECT generation_model_id FROM category_setting WHERE category_id='$CATID') IS NOT NULL THEN RAISE EXCEPTION 'still set'; END IF; END \$\$"
+
+echo "== knowledge: sending drafts to the question bank"
+GR2=79000000-0000-0000-0000-000000000001; GQ2=79000000-0000-0000-0000-000000000002
+ok   knowledge "a request with a draft"          "INSERT INTO generation_request (id,curriculum_id,node_id,mode,count,difficulty,subject,module,topic) VALUES ('$GR2','$CUR','$N1','NEW',10,'MIXED','Biology','Topics','Cells'); INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES ('$GQ2','$GR2','$CUR',1,'Which gas?','[\"a\",\"b\",\"c\",\"d\"]','B','E.','SIMPLE','$EV','$QH2')"
+deny knowledge "sent without the bank question"  "UPDATE generated_question SET status='SENT' WHERE id='$GQ2'"
+deny knowledge "a bank that doesn't exist"       "UPDATE generated_question SET status='SENT', sent_question_id=gen_random_uuid(), sent_bank='PUBLIC', sent_at=now() WHERE id='$GQ2'"
+deny knowledge "an unknown draft status"         "UPDATE generated_question SET status='PUBLISHED' WHERE id='$GQ2'"
+ok   knowledge "sent to the Free Public bank"    "UPDATE generated_question SET status='SENT', sent_question_id=gen_random_uuid(), sent_bank='TRIAL', sent_by='$U1', sent_at=now() WHERE id='$GQ2'"
+deny knowledge "bank details without being sent" "UPDATE generated_question SET status='DRAFT' WHERE id='$GQ2'"
 
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

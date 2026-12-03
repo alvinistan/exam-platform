@@ -83,6 +83,22 @@ the material changed); **Check all again** checks every draft. Earlier checks ar
 
 Two AI models agreeing is not proof. A person still reviews every question before students see it.
 
+## 5a. Send questions to the question bank
+
+A draft is **ready** when the check agreed (with or without remarks), or when you decided its answer. Other drafts
+show **Not ready** and why.
+
+1. On the request's page, **Question bank → Send ready questions**.
+2. Choose the **exam topic** the questions belong to (the one with the same name is suggested) and the bank:
+   **Main** (paid exams) or **Free Public** (the free bank).
+3. **Send**. Each question becomes a **draft** in that bank, marked "ai written", with where it came from. Here it
+   shows **In the question bank** and can't be changed any more; change it in the question bank instead.
+
+Nothing is published yet. The questions wait in **Review AI questions** until a person approves them (see
+`REVIEW_GUIDE.md`). If the page says "Sending isn't set up on this server", the server needs
+`KNOWLEDGE_SERVICE_CLIENT_SECRET` (see `DEPLOYMENT_PHASE_9.md`). If sending stops part-way, send again: questions
+already sent are never made twice.
+
 ## 6. If it goes wrong
 
 | What you see | What to do |
@@ -95,4 +111,6 @@ Two AI models agreeing is not proof. A person still reviews every question befor
 | Few questions passed the checks | Choose a narrower topic with more pages, or ask for fewer questions |
 | "No model is chosen for checking questions" | AI settings → Model for each task → Checking questions |
 | "The checking model is the model that wrote these questions" | Choose a different checking model |
+| "Sending isn't set up on this server" | Ask whoever runs the server to set `KNOWLEDGE_SERVICE_CLIENT_SECRET` |
+| "The question bank isn't answering" | Try again later; nothing is lost |
 | "Not checked (n): the checker's reply wasn't usable" | **Check again** on those questions; if it keeps happening, try another checking model |

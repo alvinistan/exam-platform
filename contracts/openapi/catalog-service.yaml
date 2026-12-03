@@ -13,6 +13,8 @@ servers:
   - url: /
     description: Same origin, through the API gateway (local default http://localhost:8080)
 tags:
+  - name: Review
+    description: AI-written questions in the question bank, reviewed by a person before an administrator publishes them (AI extension Phase 9). ADMIN or REVIEWER.
   - name: Catalogue
     description: Public exam browsing (no question content)
   - name: Admin exams
@@ -598,7 +600,8 @@ paths:
         DRAFT→REVIEWED and →PUBLISHED need FR-QB-04 to hold (400 VALIDATION_FAILED with `problems`). DRAFT→PUBLISHED and
         REVIEWED→PUBLISHED freeze the version (review is optional; the web app calls PUBLISHED "Ready"); PUBLISHED→PUBLISHED publishes pending edits. REVIEWED→DRAFT and ARCHIVED→DRAFT send it back;
         any status→ARCHIVED retires it. Leaving PUBLISHED is refused with PUBLISH_BLOCKED if a published exam would no
-        longer have enough questions.
+        longer have enough questions. AI-written questions (with AI provenance) can't go DRAFT→PUBLISHED: a person must
+        move them to REVIEWED first (409), and can't be moved to REVIEWED while a reviewer has sent them back for changes.
       parameters:
         - $ref: '#/components/parameters/QuestionId'
       requestBody:
@@ -891,6 +894,125 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/EventEnvelope' } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
 
+  /api/review/ai-questions:
+    get:
+      tags: [Review]
+      operationId: listAiQuestionsForReview
+      summary: AI-written questions by review state
+      description: TO_REVIEW is oldest first (a queue); the others newest first.
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [TO_REVIEW, NEEDS_CHANGES, REVIEWED, PUBLISHED, REJECTED, ALL], default: TO_REVIEW } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, enum: [10, 25, 50, 100], default: 25 } }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AiReviewItem' } }
+                  page: { $ref: './common.yaml#/components/schemas/PageMeta' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/review/ai-questions/{questionId}:
+    get:
+      tags: [Review]
+      operationId: getAiQuestionForReview
+      summary: The question and where it came from
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: The question and its provenance.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiReviewDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/review/ai-questions/{questionId}/decision:
+    post:
+      tags: [Review]
+      operationId: decideAiQuestion
+      summary: Approve (to REVIEWED), send back for changes, or reject (archived)
+      description: >-
+        SEND_BACK and REJECT need a note. APPROVE needs a DRAFT question not waiting for changes; SEND_BACK a DRAFT or
+        REVIEWED one (REVIEWED goes back to DRAFT). The decision, who made it and when are recorded.
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, SEND_BACK, REJECT] }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: The question after the decision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiReviewDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/review/ai-questions/{questionId}/publish:
+    post:
+      tags: [Review]
+      operationId: publishAiQuestion
+      summary: Publish a reviewed AI-written question (ADMIN only)
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiReviewDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /internal/ai-drafts:
+    post:
+      tags: [Internal]
+      operationId: receiveAiDraft
+      summary: An AI-written draft from knowledge-service (scope catalog.ai-drafts)
+      description: >-
+        Becomes a DRAFT single-answer question in the chosen bank (TRIAL is the Free Public bank), plain text escaped,
+        tagged "ai written", with its provenance. Only drafts whose answer the check confirmed (PASS,
+        PASS_WITH_WARNINGS) or an administrator settled (answerSource ADMIN) are accepted. Sending the same
+        generatedQuestionId again returns the question already made (200). Never routed by the gateway.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiDraftInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiDraftReceived' }
+        '200':
+          description: Already received.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiDraftReceived' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1430,3 +1552,105 @@ components:
           description: >-
             examId, slug, title, categoryId, displayOrder, status, version, modes (switched on) and freeAttempts
             (per switched-on mode, e.g. {"PRACTICE": 3, "MOCK": 1}).
+    AiSource:
+      type: object
+      required: [title, pageFrom, pageTo]
+      properties:
+        title: { type: string, maxLength: 300 }
+        pageFrom: { type: integer, minimum: 1 }
+        pageTo: { type: integer, minimum: 1 }
+    AiDraftInput:
+      type: object
+      required: [generatedQuestionId, requestId, bank, topicId, sentBy, question, options, correct, explanation, difficulty, topicName, curriculum, evidence, writerModel, writerPrompt, answerSource]
+      properties:
+        generatedQuestionId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        categoryId: { type: [string, 'null'], format: uuid }
+        bank: { type: string, enum: [MAIN, TRIAL] }
+        topicId: { type: string, format: uuid }
+        sentBy: { type: string, format: uuid }
+        question: { type: string, maxLength: 5000 }
+        options: { type: array, minItems: 4, maxItems: 5, items: { type: string, maxLength: 2000 } }
+        correct: { type: string, pattern: '^[A-E]$' }
+        explanation: { type: string, maxLength: 3000 }
+        keyPoints: { type: [array, 'null'], maxItems: 10, items: { type: string, maxLength: 500 } }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        estSeconds: { type: [integer, 'null'], minimum: 10, maximum: 600, description: "Default 45, 75 or 120 by difficulty." }
+        topicName: { type: string, maxLength: 200 }
+        curriculum: { type: string, maxLength: 400 }
+        evidence: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/AiSource' } }
+        writerModel: { type: string, maxLength: 200 }
+        writerPrompt: { type: string, maxLength: 60 }
+        checkerModel: { type: [string, 'null'], maxLength: 200 }
+        checkerPrompt: { type: [string, 'null'], maxLength: 60 }
+        checkStatus: { type: [string, 'null'], enum: [PASS, PASS_WITH_WARNINGS, NEEDS_REVIEW, INSUFFICIENT_EVIDENCE, null] }
+        checkReasons: { type: [array, 'null'], maxItems: 10, items: { type: string, maxLength: 300 } }
+        checkerAnswer: { type: [string, 'null'], pattern: '^[A-E]$' }
+        checkerQuote: { type: [string, 'null'], maxLength: 1000 }
+        quoteFound: { type: boolean }
+        answerSource: { type: string, enum: [WRITER, ADMIN] }
+        answerNote: { type: [string, 'null'], maxLength: 1000 }
+    AiDraftReceived:
+      type: object
+      required: [questionId, bank, status, created]
+      properties:
+        questionId: { type: string, format: uuid }
+        bank: { type: string, enum: [MAIN, TRIAL] }
+        status: { type: string }
+        created: { type: boolean }
+    AiProvenance:
+      type: object
+      required: [generatedQuestionId, bank, questionId, requestId, topicName, curriculum, evidence, writerModel, writerPrompt, checkReasons, quoteFound, answerSource, sentBy, sentAt, needsChanges]
+      properties:
+        generatedQuestionId: { type: string, format: uuid }
+        bank: { type: string, enum: [MAIN, TRIAL] }
+        questionId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        categoryId: { type: [string, 'null'], format: uuid }
+        topicName: { type: string }
+        curriculum: { type: string }
+        evidence: { type: array, items: { $ref: '#/components/schemas/AiSource' } }
+        writerModel: { type: string }
+        writerPrompt: { type: string }
+        checkerModel: { type: [string, 'null'] }
+        checkerPrompt: { type: [string, 'null'] }
+        checkStatus: { type: [string, 'null'] }
+        checkReasons: { type: array, items: { type: string } }
+        checkerAnswer: { type: [string, 'null'] }
+        checkerQuote: { type: [string, 'null'] }
+        quoteFound: { type: boolean }
+        answerSource: { type: string, enum: [WRITER, ADMIN] }
+        answerNote: { type: [string, 'null'] }
+        sentBy: { type: string, format: uuid }
+        sentAt: { type: string, format: date-time }
+        reviewedBy: { type: [string, 'null'], format: uuid, description: The person who made the last review decision. }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        reviewNote: { type: [string, 'null'] }
+        needsChanges: { type: boolean, description: "Sent back; cleared when an administrator saves an edit." }
+    AiReviewItem:
+      type: object
+      required: [questionId, bank, status, needsChanges, stemText, difficulty, topicTitle, subjectTitle, topicName, answerSource, writerModel, sentAt]
+      properties:
+        questionId: { type: string, format: uuid }
+        bank: { type: string, enum: [MAIN, TRIAL] }
+        status: { $ref: '#/components/schemas/QuestionStatus' }
+        needsChanges: { type: boolean }
+        stemText: { type: string }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        topicTitle: { type: string }
+        subjectTitle: { type: string }
+        topicName: { type: string }
+        checkStatus: { type: [string, 'null'] }
+        answerSource: { type: string, enum: [WRITER, ADMIN] }
+        writerModel: { type: string }
+        checkerModel: { type: [string, 'null'] }
+        categoryId: { type: [string, 'null'], format: uuid }
+        sentAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        reviewNote: { type: [string, 'null'] }
+    AiReviewDetail:
+      type: object
+      required: [question, provenance]
+      properties:
+        question: { $ref: '#/components/schemas/QuestionAdmin' }
+        provenance: { $ref: '#/components/schemas/AiProvenance' }

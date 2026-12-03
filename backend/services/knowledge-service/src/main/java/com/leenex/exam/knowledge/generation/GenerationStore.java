@@ -51,13 +51,42 @@ public class GenerationStore {
     /** The newest independent check of a question (Phase 8). */
     public record Check(UUID id, String status, String modelName, String provider, boolean sameProvider,
             String proposedAnswer, String checkerAnswer, boolean agrees, String confidence, Boolean supported, String quote,
-            boolean quoteFound, List<Issue> issues, List<String> reasons, Instant createdAt) {
+            boolean quoteFound, List<Issue> issues, List<String> reasons, Instant createdAt, String promptVersion) {
     }
 
     public record Question(UUID id, UUID requestId, int position, String question, List<String> options, String correct,
             String explanation, List<String> keyPoints, String difficulty, List<Evidence> evidence, List<String> warnings,
             String status, UUID reviewedBy, Instant reviewedAt, String reviewNote, Instant createdAt, int version,
-            String answerSource, UUID answerDecidedBy, Instant answerDecidedAt, String answerNote, Check check) {
+            String answerSource, UUID answerDecidedBy, Instant answerDecidedAt, String answerNote, Check check,
+            UUID sentQuestionId, String sentBank, Instant sentAt) {
+
+        /**
+         * Why this draft can't be sent to the question bank yet, or null when it can (AI extension Phase 9): it must be
+         * checked, not failed, and either the checker agreed with its answer or an administrator settled the answer.
+         */
+        @com.fasterxml.jackson.annotation.JsonProperty("sendBlocker")
+        public String sendBlocker() {
+            if ("SENT".equals(status)) {
+                return "Already in the question bank.";
+            }
+            if (!"DRAFT".equals(status)) {
+                return "Rejected.";
+            }
+            if (check == null) {
+                return "Check the answer with a second model first.";
+            }
+            if ("FAIL".equals(check.status())) {
+                return "It failed the check. Reject it.";
+            }
+            if ("ADMIN".equals(answerSource)) {
+                return null;
+            }
+            return switch (check.status()) {
+                case "NEEDS_REVIEW" -> "The two models disagree. Decide the answer first.";
+                case "INSUFFICIENT_EVIDENCE" -> "The pages don't prove the answer. Decide it yourself or reject it.";
+                default -> correct.equals(check.proposedAnswer()) ? null : "The answer changed after the check. Check it again.";
+            };
+        }
     }
 
     public record NewRequest(UUID curriculumId, UUID nodeId, Mode mode, Seed seed, int count, String difficulty,
@@ -218,7 +247,8 @@ public class GenerationStore {
             SELECT q.*, v.id AS c_id, v.status AS c_status, v.model_name AS c_model, v.provider AS c_provider,
                    v.same_provider AS c_same, v.proposed_answer AS c_proposed, v.checker_answer AS c_answer,
                    v.agrees AS c_agrees, v.confidence AS c_confidence, v.supported AS c_supported, v.quote AS c_quote,
-                   v.quote_found AS c_quote_found, v.issues AS c_issues, v.reasons AS c_reasons, v.created_at AS c_at
+                   v.quote_found AS c_quote_found, v.issues AS c_issues, v.reasons AS c_reasons, v.created_at AS c_at,
+                   v.prompt_version AS c_prompt
               FROM generated_question q
               LEFT JOIN LATERAL (SELECT * FROM validation_report r WHERE r.question_id = q.id
                                   ORDER BY r.created_at DESC, r.id LIMIT 1) v ON true
@@ -239,7 +269,7 @@ public class GenerationStore {
                     rs.getString("c_provider"), rs.getBoolean("c_same"), rs.getString("c_proposed"), rs.getString("c_answer"),
                     rs.getBoolean("c_agrees"), rs.getString("c_confidence"), rs.getObject("c_supported", Boolean.class),
                     rs.getString("c_quote"), rs.getBoolean("c_quote_found"), issues(rs.getString("c_issues")),
-                    strings(rs.getString("c_reasons")), time(rs, "c_at"));
+                    strings(rs.getString("c_reasons")), time(rs, "c_at"), rs.getString("c_prompt"));
         }
         return new Question(rs.getObject("id", UUID.class), rs.getObject("request_id", UUID.class), rs.getInt("position"),
                 rs.getString("question"), strings(rs.getString("options")), rs.getString("correct"),
@@ -248,7 +278,7 @@ public class GenerationStore {
                 rs.getObject("reviewed_by", UUID.class), time(rs, "reviewed_at"), rs.getString("review_note"),
                 time(rs, "created_at"), rs.getInt("version"), rs.getString("answer_source"),
                 rs.getObject("answer_decided_by", UUID.class), time(rs, "answer_decided_at"), rs.getString("answer_note"),
-                check);
+                check, rs.getObject("sent_question_id", UUID.class), rs.getString("sent_bank"), time(rs, "sent_at"));
     }
 
     public List<Question> questions(UUID requestId) {
@@ -260,11 +290,20 @@ public class GenerationStore {
         return jdbc.sql(QUESTION + " WHERE q.id = :id").param("id", id).query(this::mapQuestion).optional();
     }
 
+    /** Marks a draft as sent to the question bank. False if it was already sent (or isn't a draft any more). */
+    public boolean sent(UUID id, UUID questionId, String bank, UUID by) {
+        return jdbc.sql("""
+                        UPDATE generated_question SET status = 'SENT', sent_question_id = :q, sent_bank = :bank,
+                               sent_by = :by, sent_at = now(), version = version + 1
+                         WHERE id = :id AND status = 'DRAFT'""")
+                .param("id", id).param("q", questionId).param("bank", bank).param("by", by).update() == 1;
+    }
+
     public boolean review(UUID id, int expectedVersion, String status, String note, UUID by) {
         return jdbc.sql("""
                         UPDATE generated_question SET status = :s, review_note = :note, reviewed_by = :by,
                                reviewed_at = now(), version = version + 1
-                         WHERE id = :id AND version = :v""")
+                         WHERE id = :id AND version = :v AND status <> 'SENT'""")
                 .param("id", id).param("v", expectedVersion).param("s", status).param("note", note).param("by", by)
                 .update() == 1;
     }
