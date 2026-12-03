@@ -52,13 +52,29 @@ All under `/api/admin/ai/materials/{id}`. Every change returns the whole structu
 | `POST /approve` | Approve the material. 409 CONFLICT with `blockers` when it isn't ready |
 | `POST /reject` `{note}` | Reject, with a reason (3–1000 characters) |
 
+## Built (Phase 5): AI settings and search
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/providers` | Each provider: name, key set or not (never the key), base URL |
+| `GET /api/admin/ai/providers/{provider}/models` | The provider's own model list. 409 without a key; 502 `AI_PROVIDER_ERROR` with the provider's reason |
+| `GET/POST /api/admin/ai/models`, `PUT /api/admin/ai/models/{id}` + `If-Match` | Model registry. A paid model needs its prices |
+| `GET /api/admin/ai/settings/tasks`, `PUT /api/admin/ai/settings/tasks/{task}` + `If-Match` `{modelId, allowSameProvider}` | Model per task. Validation needs a different provider from generation unless allowed |
+| `GET /api/admin/ai/budgets`, `PUT /api/admin/ai/budgets/{MONTH\|DAY\|JOB}` + `If-Match` `{limitUsd}` | Limits and what was spent |
+| `GET /api/admin/ai/usage?page&size` | This month's totals and every call, newest first |
+| `POST /api/admin/ai/retrieval/search` `{query, curriculumId, materialId, limit}` | Test search with evidence; `mode` HYBRID or KEYWORD_ONLY with a `notice` |
+| `GET /api/admin/ai/materials/{id}/index` | Pieces, embeddings, model |
+| `POST /api/admin/ai/materials/{id}/index` | Index again (202). 409 unless approved |
+| `POST /api/admin/ai/materials/{id}/embed` | Make missing embeddings (202). 409 without a model |
+| `POST /api/admin/ai/retrieval/embed-all` | Queue embeddings for every approved material missing some (202) |
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
 
 | Phase | Endpoints |
 |---|---|
-| 5 | `GET/PUT /api/admin/ai/settings/models`, `GET /api/admin/ai/providers` (configured or not, never keys), `GET/PUT /api/admin/ai/budgets`, `GET /api/admin/ai/usage`, `POST /api/admin/ai/retrieval/search` (admin test search with evidence), `GET/PUT /api/admin/ai/retrieval/config`, `GET /api/admin/ai/graph/nodes/{id}` |
+| 5b | `GET /api/admin/ai/graph/nodes/{id}`, `GET/PUT /api/admin/ai/retrieval/config` |
 | 6 | `POST /api/admin/ai/papers` (upload past papers → extraction job), `GET /api/admin/ai/papers/{id}/questions`, `POST /api/admin/ai/papers/{id}/send-to-import` (rows in the existing import template) |
 | 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |
 | 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |

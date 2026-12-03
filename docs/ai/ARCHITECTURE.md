@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 4. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 5. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -43,8 +43,9 @@ Each module is a Java package, not a separate service.
 | Background jobs (17) | `jobs` | 2 | **Built**: queue, worker, retries, cancel, lease recovery, admin API |
 | Material library (4) | `materials` | 3 | **Built**: curricula, uploads checked by content, versions, duplicates refused, archive, download, admin screens |
 | Document processing (5) | `documents` | 4 | **Built**: PDF, Word, PowerPoint and image reading; Tesseract OCR only for pages without a text layer; chapters and topics proposed for review; material approval |
-| AI providers, budgets, usage (16) | `ai` | 5 | Planned (ADR-019) |
-| Hybrid RAG + knowledge graph (6) | `retrieval`, `graph` | 5 | Planned |
+| AI providers, budgets, usage (16) | `ai` | 5 | **Built**: OpenAI, Gemini and OpenAI-compatible adapters; model registry with prices; model per task; monthly, daily and per-job budgets checked before every call; every call recorded |
+| Hybrid retrieval (6) | `retrieval` | 5 | **Built**: chunks of approved material by section and page; embeddings (768, pgvector HNSW); keyword + meaning search fused by rank; evidence with every result |
+| Knowledge graph (6) | `graph` | 5b | Planned: built on top of the chunks, before generation needs it |
 | Past-paper extraction (7) | `papers` | 6 | Planned: output is rows in the **existing import template** |
 | Generation and variations (8) | `generation` | 7 | Planned |
 | Independent validation (9) | `validation` | 8 | Planned |
@@ -112,6 +113,25 @@ stateDiagram-v2
 - Approved chapters and topics stay in the library for now. Turning them into catalog topics is a later step,
   once confirmed with the client.
 
+## 5b. AI calls and search (Phase 5)
+
+- **One gateway for every AI call** (`AiGateway`). It uses the model chosen for the task, never another one. For a
+  model that isn't free it estimates the cost (about 4 characters per token, and the full output allowance), checks
+  the monthly, daily and per-job limits, and reserves the estimate before sending, under a database lock, so two
+  workers can't both spend the last of a budget. Afterwards it records the real tokens and cost. Stopped calls are
+  recorded as BLOCKED with the reason.
+- **Budgets start at $0**, so only models marked free can be used until an admin sets a budget. A free model that
+  runs out of quota makes the job wait and retry; it never moves to a paid model.
+- **Keys** come only from environment variables (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `AI_COMPATIBLE_*`). Gemini's key
+  goes in a header, never in a URL. Error messages never include keys or the text sent.
+- **Indexing** (no AI): approving a material queues an `INDEXING` job that splits the current file's pages into
+  pieces of about 1,200 characters, inside one approved chapter or topic each, with 200 characters of overlap.
+- **Embeddings**: if an embedding model is chosen, an `EMBEDDING` job follows. Each piece is sent with its material
+  and chapter name for context. Pieces whose text didn't change keep their embedding when indexed again.
+- **Search**: PostgreSQL full-text search and pgvector cosine search, merged by reciprocal rank fusion (k = 60).
+  Only the current file of approved, active materials is searched. Without an embedding model, or when the budget
+  stops the question's embedding, it uses keywords only and says why.
+
 ## 6. Security rules for the whole AI layer
 
 - All endpoints are admin-only (`/api/admin/ai/**`). The endpoint-security test fails if a new endpoint is left
@@ -129,6 +149,6 @@ stateDiagram-v2
 
 | Item | Needed for | Status |
 |---|---|---|
-| OpenAI, Gemini or other provider keys | Phase 5 onwards | Not yet provided |
+| OpenAI, Gemini or other provider keys | Meaning search (Phase 5) and everything from Phase 6 | Not yet provided; keyword search works without them |
 | Monthly AI budget | Paid calls | Not set, so paid calls are blocked |
 | Server memory for one more container | Deploying Phase 2 | Check `free -m` on EC2 before deploying |

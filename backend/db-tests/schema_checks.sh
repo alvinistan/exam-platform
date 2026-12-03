@@ -159,4 +159,26 @@ ok   knowledge "approved with a time"         "UPDATE material SET approval_stat
 deny knowledge "rejected without a reason"    "UPDATE material SET approval_status='REJECTED', approved_at=NULL WHERE id='$M1'"
 deny knowledge "warnings must be a list"      "UPDATE material_version SET warnings='{}'::jsonb WHERE id='$KV1'"
 
+echo "== knowledge: AI settings, budgets, usage and search pieces"
+AIM=74000000-0000-0000-0000-000000000001
+H=$(printf 'a%.0s' $(seq 64))
+ok   knowledge "register a free embedding model" "INSERT INTO ai_model (id,provider,model,display_name,for_embedding,free) VALUES ('$AIM','GEMINI','gemini-embedding-001','Gemini',true,true)"
+deny knowledge "same model twice"               "INSERT INTO ai_model (id,provider,model,display_name,for_text,free) VALUES (gen_random_uuid(),'GEMINI','gemini-embedding-001','Again',true,true)"
+deny knowledge "a model used for nothing"       "INSERT INTO ai_model (id,provider,model,display_name) VALUES (gen_random_uuid(),'OPENAI','x','X')"
+deny knowledge "an unknown provider"            "INSERT INTO ai_model (id,provider,model,display_name,for_text) VALUES (gen_random_uuid(),'ACME','x','X',true)"
+deny knowledge "a negative price"               "INSERT INTO ai_model (id,provider,model,display_name,for_text,input_price_per_mtok) VALUES (gen_random_uuid(),'OPENAI','y','Y',true,-1)"
+ok   knowledge "budgets start at zero"          "DO \$\$ BEGIN IF (SELECT count(*) FROM ai_budget WHERE limit_usd = 0) <> 3 THEN RAISE EXCEPTION 'not zero'; END IF; END \$\$"
+deny knowledge "a negative budget"              "UPDATE ai_budget SET limit_usd=-1 WHERE scope='MONTH'"
+deny knowledge "same provider for embedding"    "UPDATE ai_task_setting SET allow_same_provider=true WHERE task='EMBEDDING'"
+ok   knowledge "choose the embedding model"     "UPDATE ai_task_setting SET model_id='$AIM' WHERE task='EMBEDDING'"
+ok   knowledge "record a blocked call"          "INSERT INTO ai_usage (id,task,provider,model,status,error) VALUES (gen_random_uuid(),'GENERATION','OPENAI','gpt','BLOCKED','budget')"
+deny knowledge "a negative cost"                "INSERT INTO ai_usage (id,task,provider,model,status,cost_usd) VALUES (gen_random_uuid(),'GENERATION','OPENAI','gpt','SUCCEEDED',-1)"
+ok   knowledge "store a search piece"           "INSERT INTO chunk (id,version_id,position,page_from,page_to,text,char_count,content_hash) VALUES (gen_random_uuid(),'$KV1',0,1,1,'Cells are the units of life',27,'$H')"
+ok   knowledge "keyword index on a piece"       "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM chunk WHERE tsv @@ to_tsquery('english','cell')) THEN RAISE EXCEPTION 'no match'; END IF; END \$\$"
+deny knowledge "same position twice"            "INSERT INTO chunk (id,version_id,position,page_from,page_to,text,char_count,content_hash) VALUES (gen_random_uuid(),'$KV1',0,1,1,'x',1,'$H')"
+deny knowledge "an embedding without a time"    "UPDATE chunk SET embedding=array_fill(0.1, ARRAY[768])::vector WHERE version_id='$KV1'"
+ok   knowledge "an embedding of 768 numbers"    "UPDATE chunk SET embedding=array_fill(0.1, ARRAY[768])::vector, embedded_at=now(), embedding_model_id='$AIM' WHERE version_id='$KV1'"
+deny knowledge "an embedding of 3 numbers"      "UPDATE chunk SET embedding='[1,2,3]'::vector WHERE version_id='$KV1'"
+deny knowledge "a bad content hash"             "UPDATE chunk SET content_hash='abc' WHERE version_id='$KV1'"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

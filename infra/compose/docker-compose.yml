@@ -146,6 +146,12 @@ services:
       KNOWLEDGE_VIRUS_SCAN_ENABLED: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:-false}
       KNOWLEDGE_OCR_DPI: ${KNOWLEDGE_OCR_DPI:-300}
       KNOWLEDGE_OCR_MAX_PAGES: ${KNOWLEDGE_OCR_MAX_PAGES:-500}
+      # AI providers (ADR-019). Empty = not configured. Paid calls also need a budget in Admin → AI settings.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_COMPATIBLE_API_KEY: ${AI_COMPATIBLE_API_KEY:-}
+      AI_COMPATIBLE_BASE_URL: ${AI_COMPATIBLE_BASE_URL:-}
+      AI_COMPATIBLE_NAME: ${AI_COMPATIBLE_NAME:-Other (OpenAI-compatible)}
     volumes:
       # Uploaded textbooks, papers and images. Back this up with the database.
       - knowledgematerials:/data/materials

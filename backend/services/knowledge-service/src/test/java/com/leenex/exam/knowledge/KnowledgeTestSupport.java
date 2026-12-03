@@ -60,6 +60,13 @@ public abstract class KnowledgeTestSupport {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("knowledge.materials.dir", MATERIALS_DIR::toString);
+        // AI providers point at a local stand-in; OpenAI and Gemini are "configured", the compatible one isn't.
+        registry.add("knowledge.ai.openai.api-key", () -> FakeAi.OPENAI_KEY);
+        registry.add("knowledge.ai.openai.base-url", () -> FakeAi.base("openai"));
+        registry.add("knowledge.ai.gemini.api-key", () -> FakeAi.GEMINI_KEY);
+        registry.add("knowledge.ai.gemini.base-url", () -> FakeAi.base("gemini"));
+        registry.add("knowledge.ai.compatible.api-key", () -> "");
+        registry.add("knowledge.ai.timeout", () -> "5s");
         registry.add("platform.security.jwks-uri",
                 () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/.well-known/jwks.json");
     }
@@ -69,6 +76,16 @@ public abstract class KnowledgeTestSupport {
 
     @Autowired
     protected JdbcTemplate jdbc;
+
+    /** Puts AI settings back to how a new server starts: no models, no task choices, $0 budgets, no usage, no chunks. */
+    protected void resetAi() {
+        FakeAi.reset();
+        jdbc.update("DELETE FROM chunk");
+        jdbc.update("DELETE FROM ai_usage");
+        jdbc.update("UPDATE ai_task_setting SET model_id = NULL, allow_same_provider = false, version = 0");
+        jdbc.update("UPDATE ai_budget SET limit_usd = 0, version = 0");
+        jdbc.update("DELETE FROM ai_model");
+    }
 
     /** How many times each test handler has run, by job idempotency key. */
     public static final Map<String, AtomicInteger> RUNS = new ConcurrentHashMap<>();
