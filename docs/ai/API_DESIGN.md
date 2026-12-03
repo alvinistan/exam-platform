@@ -97,6 +97,18 @@ All under `/api/admin/ai/materials/{id}`. Every change returns the whole structu
 | `POST /api/admin/ai/papers/{id}/approve-ready` | Approve every ready question |
 | `GET /api/admin/ai/papers/{id}/export?format=xlsx\|csv` | Approved questions as the import template. 409 when none |
 
+## Built (Phase 7): AI question writing
+
+| Method and path | What |
+|---|---|
+| `GET /api/admin/ai/generation` | Writing requests, newest first |
+| `POST /api/admin/ai/generation/preview` `{nodeId, mode, seed, count, difficulty, subject, module, topic, instructions}` | Model, evidence, number of calls, tokens and cost estimate, budget left, and `blockedReason`. Nothing is called |
+| `POST /api/admin/ai/generation` (same body) | Start writing (202). 400 for an unknown or unapproved item; 409 with no writing model. No evidence or no budget: the job fails with the reason |
+| `GET /api/admin/ai/generation/{id}` | The request and its questions |
+| `PUT /api/admin/ai/generation/{id}/questions/{questionId}` + `If-Match` `{status: DRAFT\|REJECTED, note}` | Reject (a reason is required) or restore a draft |
+
+Stop a running request with the existing `POST /api/admin/ai/jobs/{jobId}/cancel`.
+
 ## Planned
 
 All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed.
@@ -104,7 +116,7 @@ All `/api/admin/ai/**` endpoints are ADMIN only, except where REVIEWER is listed
 | Phase | Endpoints |
 |---|---|
 | later | `GET/PUT /api/admin/ai/retrieval/config` (search tuning), if needed |
-| 7–8 | `POST /api/admin/ai/generation-requests` (with a cost and evidence preview first: `POST …/preview`), `GET /api/admin/ai/generation-requests/{id}`, `GET /api/admin/ai/generated-questions/{id}` (evidence and validation report), `POST …/{id}/revalidate`, `POST …/{id}/regenerate` |
+| 8 | `GET /api/admin/ai/generation/{id}/questions/{questionId}/validation` (validation report), `POST …/revalidate`, `POST …/regenerate` |
 | 9 (catalog) | `GET /api/admin/catalog/ai-review` (the Temporary AI bank; REVIEWER, ADMIN), `POST /api/admin/catalog/questions/{id}/approve`, `POST /api/admin/catalog/questions/{id}/publish?bank=MAIN|FREE_PUBLIC` (ADMIN), bulk versions with the same rules |
 | 9 (internal) | `POST /internal/catalog/ai-drafts` (knowledge → catalog only, with a service token) |
 | 10 (assessment) | `POST /api/guest/sessions`, `GET /api/guest/exams`, `POST /api/guest/attempts`, `PUT /api/guest/attempts/{id}/answers/{n}`, `POST /api/guest/attempts/{id}/submit`. Public, but rate-limited and tied to the guest session token |

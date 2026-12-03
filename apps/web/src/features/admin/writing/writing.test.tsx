@@ -1,0 +1,174 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { jsonResponse, mockApi, renderRoute, signedIn } from '@/test/render';
+import { clearSession } from '@/lib/auth/session';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  clearSession();
+});
+
+const admin = signedIn({ roles: ['ADMIN', 'STUDENT'] });
+
+const request = (extra: Record<string, unknown> = {}) => ({
+  id: 'req-1',
+  curriculumId: 'cur-1',
+  nodeId: 'n1',
+  nodeName: 'Chapter 8 Photosynthesis',
+  mode: 'NEW',
+  seed: null,
+  count: 3,
+  difficulty: 'SIMPLE',
+  subject: 'Biology',
+  module: 'Topics',
+  topic: 'Photosynthesis',
+  instructions: null,
+  status: 'COMPLETED',
+  modelName: 'Gemini free',
+  promptVersion: 'generate-mcq-v1',
+  evidence: [{ id: 'E1', chunkId: 'c1', materialId: 'mat-1', title: 'Biology Coursebook', pageFrom: 12, pageTo: 13 }],
+  made: 2,
+  dropped: 1,
+  rejected: 0,
+  warnings: ['Only 2 of 3 questions passed the checks.'],
+  error: null,
+  jobId: 'job-1',
+  createdAt: '2026-11-29T08:00:00Z',
+  finishedAt: '2026-11-29T08:01:00Z',
+  version: 1,
+  ...extra,
+});
+
+const question = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: `q${n}`,
+  requestId: 'req-1',
+  position: n - 1,
+  question: 'Where does photosynthesis take place in a leaf cell?',
+  options: ['nucleus', 'chloroplast', 'cell wall', 'vacuole'],
+  correct: 'B',
+  explanation: 'Photosynthesis takes place in the chloroplast.',
+  keyPoints: ['Chloroplasts carry out photosynthesis'],
+  difficulty: 'SIMPLE',
+  evidence: [{ id: 'E1', chunkId: 'c1', materialId: 'mat-1', title: 'Biology Coursebook', pageFrom: 12, pageTo: 13 }],
+  warnings: [],
+  status: 'DRAFT',
+  reviewNote: null,
+  version: 0,
+  ...extra,
+});
+
+describe('AI question writing', () => {
+  it('checks the cost before starting, and can’t start when the budget blocks it', async () => {
+    const sent: unknown[] = [];
+    let blocked = true;
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation': () => jsonResponse([]),
+      'GET /api/admin/ai/curricula': () =>
+        jsonResponse([
+          { id: 'cur-1', board: 'Cambridge International', level: 'IGCSE', subject: 'Biology', subjectLabel: 'Biology' },
+        ]),
+      'GET /api/admin/ai/graph': () =>
+        jsonResponse({
+          curriculumId: 'cur-1',
+          nodes: [
+            {
+              id: 'n1',
+              curriculumId: 'cur-1',
+              kind: 'CHAPTER',
+              name: 'Chapter 8 Photosynthesis',
+              status: 'APPROVED',
+              sourceCount: 4,
+            },
+            { id: 'n2', curriculumId: 'cur-1', kind: 'CONCEPT', name: 'osmosis', status: 'PROPOSED', sourceCount: 1 },
+          ],
+          edges: [],
+          proposed: 1,
+        }),
+      'POST /api/admin/ai/generation/preview': ({ body }) => {
+        sent.push(body);
+        return jsonResponse({
+          model: 'Gemini paid',
+          free: false,
+          evidence: [{ title: 'Biology Coursebook', pageFrom: 12, pageTo: 13 }],
+          calls: 2,
+          tokensIn: 6000,
+          tokensOut: 7000,
+          costUsd: 0.0193,
+          monthLeftUsd: blocked ? 0 : 20,
+          dayLeftUsd: blocked ? 0 : 5,
+          jobLimitUsd: blocked ? 0 : 1,
+          blockedReason: blocked ? 'Paid AI calls are blocked: the monthly budget is $0.' : null,
+        });
+      },
+      'POST /api/admin/ai/generation': () =>
+        jsonResponse({ request: request({ status: 'QUEUED', made: 0 }), questions: [] }, 202),
+      'GET /api/admin/ai/generation/req-1': () =>
+        jsonResponse({ request: request({ status: 'QUEUED', made: 0 }), questions: [] }),
+    });
+    renderRoute('/admin/ai/writing');
+    await userEvent.click(await screen.findByRole('button', { name: 'Write questions' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Write questions' });
+    const topic = within(dialog).getByLabelText('Topic');
+    // only approved items of the knowledge map are offered
+    await waitFor(() => expect(within(topic).getAllByRole('option')).toHaveLength(2));
+    await userEvent.selectOptions(topic, 'n1');
+    expect(within(dialog).getByRole('button', { name: 'Start writing' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check the cost' }));
+    expect(await within(dialog).findByText('Paid AI calls are blocked: the monthly budget is $0.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/About \$0\.0193/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Biology Coursebook, pp. 12–13')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Start writing' })).toBeDisabled();
+    expect(sent[0]).toEqual({
+      nodeId: 'n1',
+      mode: 'NEW',
+      seed: null,
+      count: 10,
+      difficulty: 'MIXED',
+      subject: null,
+      module: null,
+      topic: null,
+      instructions: null,
+    });
+
+    blocked = false;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check the cost' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Start writing' })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start writing' }));
+    expect(await screen.findByRole('heading', { name: 'Photosynthesis' })).toBeInTheDocument();
+  });
+
+  it('shows the questions with their proposed answer and sources, and rejects one with a reason', async () => {
+    let sent: { body: unknown; ifMatch: string | null } | null = null;
+    mockApi({
+      ...admin,
+      'GET /api/admin/ai/generation/req-1': () =>
+        jsonResponse({
+          request: request(),
+          questions: [question(1), question(2, { warnings: ['Some words of the answer aren’t in the cited evidence.'] })],
+        }),
+      'PUT /api/admin/ai/generation/req-1/questions/q2': ({ body, init }) => {
+        sent = { body, ifMatch: new Headers(init?.headers).get('If-Match') };
+        return jsonResponse({
+          request: request({ rejected: 1 }),
+          questions: [question(1), question(2, { status: 'REJECTED', reviewNote: 'Too easy', version: 1 })],
+        });
+      },
+    });
+    renderRoute('/admin/ai/writing/req-1');
+    expect(await screen.findByText('Only 2 of 3 questions passed the checks.')).toBeInTheDocument();
+    const q1 = screen.getByLabelText('Question 1');
+    expect(within(q1).getByText('chloroplast').closest('li')).toHaveTextContent('Bchloroplast (proposed answer)');
+    expect(within(q1).getByText(/From:/)).toHaveTextContent('From: Biology Coursebook, pp. 12–13');
+    expect(within(screen.getByLabelText('Question 2')).getByText(/aren’t in the cited evidence/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reject question 2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject this question' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
+    expect(await within(dialog).findByText('Say why, so the writing can be improved.')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'Too easy');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(sent).toEqual({ ifMatch: '"0"', body: { status: 'REJECTED', note: 'Too easy' } }));
+    expect(await screen.findByText('Rejected: Too easy')).toBeInTheDocument();
+  });
+});

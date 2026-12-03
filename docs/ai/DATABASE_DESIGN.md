@@ -100,18 +100,19 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 | `paper_extraction` | `paper_version_id`, `mark_scheme_version_id`, `method` (RULES / AI), `status` (QUEUED / RUNNING / COMPLETED / FAILED), `error`, `subject`, `module`, `source_label`, `job_id`, `warnings`, `created_by`, `finished_at`, `version` | |
 | `extracted_question` | `extraction_id`, `number`, `page_from`, `page_to`, `question`, `options` (jsonb, ≤ 5), `type` (SINGLE / MULTI), `correct` (letters "B" or "A,C"), `answer_source` (MARK_SCHEME / ADMIN), `found_by` (RULES / AI / ADMIN), `needs_figure`, `topic`, `suggested_node_id`, `difficulty`, `seconds` (10–600), `warnings`, `status` (PROPOSED / APPROVED / REJECTED), `reviewed_by`, `reviewed_at`, `version` | One per number per extraction; an answer always has a source, and AI is not one |
 
+### V7 — built (Phase 7): AI question writing (Temporary AI Bank)
+
+| Table | Columns | Rules |
+|---|---|---|
+| `generation_request` | `curriculum_id`, `node_id` (knowledge-map item), `mode` (NEW / VARIATION), `seed` (jsonb), `count` (1–50), `difficulty` (SIMPLE / MEDIUM / HARD / MIXED), `subject`, `module`, `topic`, `instructions` (≤ 1000), `status` (QUEUED / RUNNING / COMPLETED / FAILED / CANCELLED), `model_id`, `model_name`, `prompt_version`, `evidence` (jsonb), `made`, `dropped`, `warnings`, `error`, `job_id`, `created_by`, `finished_at`, `version` | A seed exactly when the mode is VARIATION |
+| `generated_question` | `request_id` (deleted with it), `curriculum_id`, `position`, `question`, `options` (jsonb, 4–5), `correct` (one letter A–E, the writer's proposal), `explanation`, `key_points`, `difficulty`, `evidence` (jsonb, ≥ 1: chunk, material, title, pages), `warnings`, `content_hash`, `status` (DRAFT / REJECTED), `reviewed_by`, `reviewed_at`, `review_note`, `version` | Always cites evidence; the same question never twice in a curriculum; no status that lets it reach students |
+
 ### Planned
 
+**V8 — Phase 8, validation:** `validation_report` (question, validator model, prompt version, status PASS /
+PASS_WITH_WARNINGS / NEEDS_REVIEW / FAIL / INSUFFICIENT_EVIDENCE, issues, disagreement).
 
-**V7 — Phases 7–8, generation and validation:**
-
-- `generation_request` (curriculum, topic, difficulty mix, count, variations, models, evidence settings)
-- `generated_question` (request, original or variation, variation number, structured draft, evidence chunk ids,
-  model, prompt version)
-- `validation_report` (question, validator model, prompt version, status PASS / PASS_WITH_WARNINGS / NEEDS_REVIEW /
-  FAIL / INSUFFICIENT_EVIDENCE, issues, disagreement)
-
-**V8 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
+**V9 — Phase 12, images:** `annotation_set`, `annotation_revision` (normalised 0–1 coordinates, markers, labels).
 
 ## 2. Changes in existing databases (planned)
 

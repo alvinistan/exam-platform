@@ -12,6 +12,7 @@ import {
   KeyRound,
   Library,
   Network,
+  PenLine,
   Receipt,
   Search,
   Users,
@@ -51,6 +52,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/ai/papers" className={linkClass}>
             <FileSearch aria-hidden="true" className="size-4" /> Past papers
+          </NavLink>
+          <NavLink to="/admin/ai/writing" className={linkClass}>
+            <PenLine aria-hidden="true" className="size-4" /> AI question writing
           </NavLink>
           <NavLink to="/admin/ai" end className={linkClass}>
             <Bot aria-hidden="true" className="size-4" /> AI settings

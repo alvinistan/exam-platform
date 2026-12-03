@@ -212,4 +212,21 @@ deny knowledge "a badly written answer"          "INSERT INTO extracted_question
 deny knowledge "six options"                     "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,options,found_by) VALUES (gen_random_uuid(),'$PE',3,1,1,'Q?','[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]','RULES')"
 deny knowledge "ten minutes is too long"         "INSERT INTO extracted_question (id,extraction_id,number,page_from,page_to,question,seconds,found_by) VALUES (gen_random_uuid(),'$PE',4,1,1,'Q?',601,'RULES')"
 
+echo "== knowledge: AI question writing (Temporary AI Bank)"
+GR=77000000-0000-0000-0000-000000000001
+QH=$(printf 'a%.0s' $(seq 64))
+QH2=$(printf 'b%.0s' $(seq 64))
+EV='[{"id":"E1","chunkId":"'$KV1'","materialId":"'$M1'","title":"Coursebook","pageFrom":1,"pageTo":1}]'
+ok   knowledge "ask for new questions"           "INSERT INTO generation_request (id,curriculum_id,node_id,mode,count,difficulty,subject,module,topic) VALUES ('$GR','$CUR','$N1','NEW',10,'MIXED','Biology','Topics','Cells')"
+deny knowledge "new questions with a seed"       "INSERT INTO generation_request (id,curriculum_id,node_id,mode,seed,count,difficulty,subject,module,topic) VALUES (gen_random_uuid(),'$CUR','$N1','NEW','{}',10,'MIXED','B','T','C')"
+deny knowledge "variations without a seed"       "INSERT INTO generation_request (id,curriculum_id,node_id,mode,count,difficulty,subject,module,topic) VALUES (gen_random_uuid(),'$CUR','$N1','VARIATION',10,'MIXED','B','T','C')"
+deny knowledge "more than 50 at once"            "INSERT INTO generation_request (id,curriculum_id,node_id,mode,count,difficulty,subject,module,topic) VALUES (gen_random_uuid(),'$CUR','$N1','NEW',51,'MIXED','B','T','C')"
+ok   knowledge "a draft citing its evidence"     "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',0,'Which organelle?','[\"a\",\"b\",\"c\",\"d\"]','B','Because.','SIMPLE','$EV','$QH')"
+deny knowledge "a draft citing nothing"          "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\",\"d\"]','A','E.','SIMPLE','[]','$QH2')"
+deny knowledge "the same question twice"         "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Which organelle?','[\"a\",\"b\",\"c\",\"d\"]','B','E.','SIMPLE','$EV','$QH')"
+deny knowledge "three options"                   "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\"]','A','E.','SIMPLE','$EV','$QH2')"
+deny knowledge "two answers"                     "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\",\"d\"]','AB','E.','SIMPLE','$EV','$QH2')"
+deny knowledge "approved straight from AI"       "INSERT INTO generated_question (id,request_id,curriculum_id,position,question,options,correct,explanation,difficulty,evidence,content_hash,status) VALUES (gen_random_uuid(),'$GR','$CUR',1,'Q?','[\"a\",\"b\",\"c\",\"d\"]','A','E.','SIMPLE','$EV','$QH2','APPROVED')"
+ok   knowledge "deleting a request removes its drafts" "DELETE FROM generation_request WHERE id='$GR'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM generated_question) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

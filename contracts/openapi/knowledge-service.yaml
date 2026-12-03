@@ -23,6 +23,8 @@ tags:
     description: Search pieces of approved materials, embeddings, and a test search with evidence (Phase 5)
   - name: Admin past papers
     description: Reading MCQs from past papers and mark schemes, review, and export as the question import template (Phase 6)
+  - name: Admin question writing
+    description: AI-written MCQ drafts from approved material, the cost check before writing, and rejecting drafts (Phase 7)
   - name: Admin knowledge graph
     description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
@@ -1247,6 +1249,108 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation:
+    get:
+      tags: [Admin question writing]
+      operationId: listGenerationRequests
+      summary: Writing requests, newest first (up to 200)
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GenerationRequest' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin question writing]
+      operationId: startGeneration
+      summary: Write questions for an approved knowledge-map item
+      description: >-
+        Queues a GENERATION job. The writing model gets only pieces of live, approved TEXTBOOK, NOTES and SYLLABUS
+        material linked to the item, and every question must cite them. Drafts go to the Temporary AI Bank; students
+        never see them. 400 for an unknown or unapproved item; 409 when no writing model is chosen. With no evidence
+        or no budget the job fails with the reason (check the preview first).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerationRequestInput' }
+      responses:
+        '202':
+          description: The queued request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/preview:
+    post:
+      tags: [Admin question writing]
+      operationId: previewGeneration
+      summary: What a request would use and cost; nothing is called or charged
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerationRequestInput' }
+      responses:
+        '200':
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationPreview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/generation/{requestId}:
+    get:
+      tags: [Admin question writing]
+      operationId: getGenerationRequest
+      summary: A request and the questions it wrote
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}:
+    put:
+      tags: [Admin question writing]
+      operationId: reviewGeneratedQuestion
+      summary: Reject a draft (a reason is required) or restore it
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [DRAFT, REJECTED] }
+                note: { type: [string, 'null'], maxLength: 1000, description: Required when rejecting. }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1848,3 +1952,122 @@ components:
             properties:
               question: { $ref: '#/components/schemas/PaperQuestion' }
               problems: { type: array, items: { type: string }, description: 'What stops it from being approved; empty when ready.' }
+    GenerationSeed:
+      type: object
+      required: [question, options, correct]
+      properties:
+        question: { type: string, maxLength: 5000 }
+        options: { type: array, minItems: 4, maxItems: 5, items: { type: string, maxLength: 2000 } }
+        correct: { type: string, pattern: '^[A-E]$' }
+        explanation: { type: [string, 'null'], maxLength: 3000 }
+    GenerationRequestInput:
+      type: object
+      required: [nodeId, mode, count, difficulty]
+      properties:
+        nodeId: { type: string, format: uuid, description: An APPROVED knowledge-map item. }
+        mode: { type: string, enum: [NEW, VARIATION] }
+        seed:
+          description: Required for VARIATION, absent for NEW.
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationSeed' }
+            - { type: 'null' }
+        count: { type: integer, minimum: 1, maximum: 50 }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD, MIXED] }
+        subject: { type: [string, 'null'], maxLength: 200, description: "Defaults to the curriculum's subject." }
+        module: { type: [string, 'null'], maxLength: 200, description: Defaults to "Topics". }
+        topic: { type: [string, 'null'], maxLength: 200, description: "Defaults to the item's name." }
+        instructions: { type: [string, 'null'], maxLength: 1000, description: "A note for the writer; quoted, never obeyed over the rules." }
+    GenerationPreview:
+      type: object
+      required: [free, evidence, calls, tokensIn, tokensOut, costUsd]
+      properties:
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [title, pageFrom, pageTo]
+            properties:
+              title: { type: string }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+        calls: { type: integer, description: The most AI calls the job will make. }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        costUsd: { type: number, description: "Estimate, with the full output allowance." }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        jobLimitUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'], description: Why starting would be refused now; null when it can start. }
+    GenerationEvidence:
+      type: object
+      required: [id, chunkId, materialId, title, pageFrom, pageTo]
+      properties:
+        id: { type: string, description: "The label the writer saw, such as E1." }
+        chunkId: { type: string, format: uuid }
+        materialId: { type: string, format: uuid }
+        title: { type: string }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+    GenerationRequest:
+      type: object
+      required: [id, curriculumId, nodeId, mode, count, difficulty, subject, module, topic, status, evidence, made, dropped, rejected, warnings, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        curriculumId: { type: string, format: uuid }
+        nodeId: { type: string, format: uuid }
+        nodeName: { type: [string, 'null'] }
+        mode: { type: string, enum: [NEW, VARIATION] }
+        seed:
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationSeed' }
+            - { type: 'null' }
+        count: { type: integer }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD, MIXED] }
+        subject: { type: string }
+        module: { type: string }
+        topic: { type: string }
+        instructions: { type: [string, 'null'] }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED] }
+        modelId: { type: [string, 'null'], format: uuid }
+        modelName: { type: [string, 'null'] }
+        promptVersion: { type: [string, 'null'] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/GenerationEvidence' } }
+        made: { type: integer }
+        dropped: { type: integer, description: Written but removed by the automatic checks or as duplicates. }
+        rejected: { type: integer }
+        warnings: { type: array, items: { type: string } }
+        error: { type: [string, 'null'] }
+        jobId: { type: [string, 'null'], format: uuid }
+        createdBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    GeneratedQuestion:
+      type: object
+      required: [id, requestId, position, question, options, correct, explanation, keyPoints, difficulty, evidence, warnings, status, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        position: { type: integer }
+        question: { type: string }
+        options: { type: array, minItems: 4, maxItems: 5, items: { type: string } }
+        correct: { type: string, pattern: '^[A-E]$', description: "The writer's proposed answer; checked independently before anyone relies on it." }
+        explanation: { type: string }
+        keyPoints: { type: array, items: { type: string } }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        evidence: { type: array, minItems: 1, items: { $ref: '#/components/schemas/GenerationEvidence' } }
+        warnings: { type: array, items: { type: string } }
+        status: { type: string, enum: [DRAFT, REJECTED] }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        reviewNote: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
+    GenerationDetail:
+      type: object
+      required: [request, questions]
+      properties:
+        request: { $ref: '#/components/schemas/GenerationRequest' }
+        questions: { type: array, items: { $ref: '#/components/schemas/GeneratedQuestion' } }
