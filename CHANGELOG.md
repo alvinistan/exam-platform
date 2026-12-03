@@ -1,5 +1,17 @@
 # Changelog
 
+## AI extension Phase 10 — guest exams
+
+- **Try it free, no sign-in:** administrators can open a published exam to guests (exam setup, step 5). Guests get
+  only the exam's **Free Public bank** questions, read through a database role that can't see the Main bank.
+- A guest **visit** lasts 2 hours and allows 3 attempts of up to 20 questions or 30 minutes; all settings. Nothing
+  about the device or address is stored; visits and their results are deleted after 7 days.
+- The same exam flow, players and results as students, with an invitation to sign in. Guest attempts never touch a
+  student's free attempts or progress.
+- Gateway limits per address on starting visits and guest attempts.
+- Migrations catalog V5 and assessment V4. Database tests (216), contracts, guide `docs/ai/GUEST_EXAMS_GUIDE.md`,
+  deployment notes `docs/ai/DEPLOYMENT_PHASE_10.md`.
+
 ## AI extension Phase 9 — review and publishing
 
 - **Send to the question bank:** on an AI writing request, **Send ready questions** sends drafts the check agreed

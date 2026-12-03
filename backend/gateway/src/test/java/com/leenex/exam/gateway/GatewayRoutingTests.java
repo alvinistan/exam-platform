@@ -105,6 +105,8 @@ class GatewayRoutingTests {
         "/api/attempts/estimate,              assessment",
         "/api/progress/exams,                 assessment",
         "/api/admin/attempts,                 assessment",
+        "/api/guest/session,                  assessment",
+        "/api/review/ai-questions,            catalog",
         "/api/learning/topics,                learning",
         "/api/admin/learning/analytics,       learning",
         "/api/access/exams,                   subscription",

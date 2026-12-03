@@ -62,6 +62,7 @@ function adminExam(extra: Record<string, unknown> = {}) {
     version: 2,
     publishedQuestionCount: 0,
     trialQuestionCount: 0,
+    guestAccess: false,
     topicCount: 0,
     draftQuestionCount: 0,
     subjectCount: 0,
@@ -565,6 +566,27 @@ describe('step 5: review and publish', () => {
       await screen.findByText('O/L Science Revision is live. Students can find it at /exams/ol-science.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /View as a student/ })).toHaveAttribute('href', '/exams/ol-science');
+  });
+
+  it('opens a published exam to guests and warns when it has no Free Public questions', async () => {
+    let current = adminExam({ ...withStructure, modes: ['PRACTICE'], publishReadiness: ready, status: 'PUBLISHED', guestAccess: false });
+    const sent: unknown[] = [];
+    mockApi({
+      ...base,
+      'GET /api/admin/catalog/exams/exam-1': () => jsonResponse(current),
+      'PUT /api/admin/catalog/exams/exam-1/guest-access': ({ body }) => {
+        sent.push(body);
+        current = { ...current, guestAccess: true, trialQuestionCount: 0 };
+        return jsonResponse(current);
+      },
+    });
+    renderRoute('/admin/exams/exam-1/publish');
+    expect(await screen.findByText('Students only')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open to guests' }));
+    expect(await screen.findByText('Open to guests')).toBeInTheDocument();
+    expect(sent).toEqual([{ enabled: true }]);
+    expect(screen.getByText('Guests can’t start it yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close to guests' })).toBeInTheDocument();
   });
 
   it('shows why the server refused to publish', async () => {

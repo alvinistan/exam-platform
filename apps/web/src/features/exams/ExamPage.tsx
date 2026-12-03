@@ -5,6 +5,7 @@ import { AccessBadge } from '@/features/access/AccessBadge';
 import { describeModeAccess, useExamAccess, type ModeAccess } from '@/features/access/api';
 import { useAttemptHistory } from '@/features/attempts/api';
 import { startPath } from '@/features/attempts/modes';
+import { guestChannel } from '@/features/attempts/channel';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ApiError } from '@/lib/api/problem';
 import { modeLabels, useExamBySlug, type ExamDetail, type Mode, type PublicModeSettings } from './api';
@@ -248,7 +249,20 @@ function ModeCard({
             {describeModeAccess(access)}
           </p>
         )}
-        {!signedIn ? (
+        {!signedIn && exam.guestAccess ? (
+          <div className="flex flex-col gap-2">
+            <Link
+              to={guestChannel.startPath(exam.slug, settings.mode)}
+              className={buttonClasses('primary')}
+              aria-describedby={headingId}
+            >
+              Try it free, no sign-in
+            </Link>
+            <Button variant="ghost" size="sm" onClick={() => signIn(startPath(exam.slug, settings.mode))}>
+              Sign in to save your progress
+            </Button>
+          </div>
+        ) : !signedIn ? (
           <Button variant="secondary" onClick={() => signIn(startPath(exam.slug, settings.mode))}>
             Sign in to start
           </Button>

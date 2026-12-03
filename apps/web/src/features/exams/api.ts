@@ -29,6 +29,8 @@ export interface ExamSummary {
   featured?: boolean;
   displayOrder?: number | null;
   modes: Mode[];
+  /** Guests can try it without signing in (Free Public bank questions only). */
+  guestAccess?: boolean;
 }
 
 export interface Category {

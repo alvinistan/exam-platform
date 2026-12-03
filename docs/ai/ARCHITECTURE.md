@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 9, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 10, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -60,7 +60,7 @@ Work done in other services:
 - **catalog-service:** the AI provenance for each sent question, the review queue for people, and the rule that an
   AI-written question can't be published until a person has reviewed it (**built**, Phase 9).
 - **identity-service:** the REVIEWER role and the `knowledge-service` client for service tokens (**built**, Phase 9).
-- **assessment-service:** guest sessions and guest attempts (Phase 10).
+- **assessment-service:** guest visits and guest attempts (**built**, Phase 10).
 - **Adaptive levels:** the existing per-topic levels, connected to generation requests (Phase 11).
 
 ## 4. The job queue (built in Phase 2)
@@ -262,6 +262,30 @@ stateDiagram-v2
   Publishing then follows the normal rules (version frozen, students see it in exams).
 - **Roles:** REVIEWER is granted by an admin on the Users page. A reviewer can only use the review screens; they
   can't edit, publish or open other admin pages.
+
+## 5i. Guest exams (Phase 10)
+
+Guest exams don't use AI; they are here because the AI specification asked for them, and they serve the Free
+Public bank that AI questions can be published to.
+
+- **Who:** people who haven't signed in, only on published exams an administrator **opened to guests**
+  (`catalog.exam.guest_access`, Admin → exam setup → step 5).
+- **Which questions:** only the exam's **Free Public bank** questions (`bank_trial`, ADR-020). catalog serves them on
+  `/internal/guest/…` after `SET LOCAL ROLE catalog_trial_reader`, a database role that cannot read `bank_main`
+  (ADR-009). A bug in the guest path still can't return a paid question.
+- **Visits (assessment-service):** `POST /api/guest/sessions` returns a random 256-bit token once; only its SHA-256 hash
+  is stored (`guest_session`). Nothing about the device or address is kept. The browser sends the token as
+  `X-Guest-Token`. A visit can start attempts for 2 hours, 3 attempts, up to 20 questions or 30 minutes each (all
+  settings). The attempt is counted against the visit in the same transaction as its insert, so a refused start
+  isn't counted. Visits and their attempts are deleted 7 days after they began.
+- **Attempts:** the normal exam flow (same picker, timing, scoring, results). A guest attempt has `owner_kind =
+  GUEST`, `bank = TRIAL`, and its owner id is the visit id (the database checks all three together), so every
+  existing "your own attempts only" check applies. Guest attempts never call subscription-service and never touch a
+  student's free attempts or progress.
+- **Limits per address:** the gateway allows 10 new visits then 2 a minute, and 20 guest starts then 5 a minute, per
+  address.
+- **Web:** "Try it free, no sign-in" on the exam page; `/try/:slug/:mode` and `/try/attempts/:id` reuse the student
+  start page, players and results, with a sign-in invitation on the result.
 
 ## 6. Security rules for the whole AI layer
 

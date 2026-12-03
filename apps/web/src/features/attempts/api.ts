@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthContext';
 import type { Mode } from '@/features/exams/api';
+import { studentChannel, type AttemptChannel } from './channel';
 
 /** contracts/openapi/assessment-service.yaml. Option labels are display letters in the order shown. */
 export interface Review {
@@ -121,21 +122,32 @@ export const attemptKeys = {
   history: (userId: string, examId: string | undefined) => [...attemptKeys.histories(), userId, examId ?? 'all'] as const,
 };
 
-export const startAttempt = (input: StartInput, idempotencyKey: string) =>
-  apiFetch<Attempt>('/attempts', { method: 'POST', json: input, headers: { 'Idempotency-Key': idempotencyKey } });
+export const startAttempt = (input: StartInput, idempotencyKey: string, channel: AttemptChannel = studentChannel) =>
+  apiFetch<Attempt>(channel.api, {
+    method: 'POST',
+    json: input,
+    headers: { ...channel.headers(), 'Idempotency-Key': idempotencyKey },
+  });
 
 export const saveAnswer = (
   attemptId: string,
   position: number,
   body: { selected?: string[]; flagged?: boolean; timeSpentMs?: number },
-) => apiFetch<AttemptQuestion>(`/attempts/${attemptId}/answers/${position}`, { method: 'PUT', json: body });
+  channel: AttemptChannel = studentChannel,
+) =>
+  apiFetch<AttemptQuestion>(`${channel.api}/${attemptId}/answers/${position}`, {
+    method: 'PUT',
+    json: body,
+    headers: channel.headers(),
+  });
 
-export const submitAttempt = (attemptId: string) => apiFetch<Attempt>(`/attempts/${attemptId}/submit`, { method: 'POST' });
+export const submitAttempt = (attemptId: string, channel: AttemptChannel = studentChannel) =>
+  apiFetch<Attempt>(`${channel.api}/${attemptId}/submit`, { method: 'POST', headers: channel.headers() });
 
-export function useAttempt(id: string) {
+export function useAttempt(id: string, channel: AttemptChannel = studentChannel) {
   return useQuery({
     queryKey: attemptKeys.one(id),
-    queryFn: ({ signal }) => apiFetch<Attempt>(`/attempts/${id}`, { signal }),
+    queryFn: ({ signal }) => apiFetch<Attempt>(`${channel.api}/${id}`, { signal, headers: channel.headers() }),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });

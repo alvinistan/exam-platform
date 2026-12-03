@@ -27,6 +27,7 @@ import com.leenex.exam.assessment.client.CatalogClient.PoolOption;
 import com.leenex.exam.assessment.client.CatalogClient.PoolQuestion;
 import com.leenex.exam.assessment.client.CatalogClient.PoolTopic;
 import com.leenex.exam.assessment.config.AssessmentProperties;
+import com.leenex.exam.assessment.guest.GuestSessions;
 import com.leenex.exam.assessment.progress.LearningProfile;
 import com.leenex.exam.assessment.progress.ProgressService;
 import com.leenex.exam.assessment.progress.TopicLevels;
@@ -96,6 +97,13 @@ public class AttemptService {
     public record AnswerInput(List<String> selected, Boolean flagged, Integer timeSpentMs) {
     }
 
+    /**
+     * Who starts an attempt: a signed-in student, or a guest visit (Phase 10). An attempt's owner id is the student's
+     * id or the visit's id, and every read and write checks it.
+     */
+    private record Owner(UUID id, boolean guest) {
+    }
+
     /** {@code created}: false when the same idempotency key returned an attempt started before. */
     public record Started(AttemptView view, boolean created) {
     }
@@ -109,10 +117,13 @@ public class AttemptService {
     private final AssessmentProperties.Timing timing;
     private final Random random;
     private final ProgressService progress;
+    private final GuestSessions guests;
 
     public AttemptService(AttemptRepository attempts, CatalogClient catalog, AccessClient access, TransactionTemplate tx,
-                          JsonMapper json, Clock clock, AssessmentProperties properties, ProgressService progress) {
+                          JsonMapper json, Clock clock, AssessmentProperties properties, ProgressService progress,
+                          GuestSessions guests) {
         this.progress = progress;
+        this.guests = guests;
         this.attempts = attempts;
         this.catalog = catalog;
         this.access = access;
@@ -135,6 +146,19 @@ public class AttemptService {
     // --- start --------------------------------------------------------------------------------------------------------
 
     public Started start(UUID studentId, StartInput in, String idempotencyKey) {
+        return start(new Owner(studentId, false), in, idempotencyKey);
+    }
+
+    /**
+     * A guest's start (Phase 10): only exams an administrator opened to guests, Free Public bank questions only,
+     * within the guest limits; it counts one of the visit's attempts instead of a student's free attempts.
+     */
+    public Started startAsGuest(GuestSessions.Visit visit, StartInput in, String idempotencyKey) {
+        return start(new Owner(visit.id(), true), in, idempotencyKey);
+    }
+
+    private Started start(Owner owner, StartInput in, String idempotencyKey) {
+        UUID studentId = owner.id();
         validate(in);
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? UuidV7.generate().toString() : idempotencyKey;
         if (key.length() > 100) {
@@ -145,7 +169,20 @@ public class AttemptService {
             return new Started(view(studentId, replay.get().id()), false);
         }
 
-        Pool pool = catalog.pool(in.examId(), List.of());
+        AssessmentProperties.Guest guestRules = guests.settings();
+        if (owner.guest()) {
+            GuestSessions.Visit visit = guests.find(owner.id()).orElseThrow();
+            if (!visit.open() || visit.attemptsLeft() == 0) {
+                throw guestLimit(visit);
+            }
+            if ("TIME".equals(in.sizeBy()) && in.minutes() > guestRules.maxMinutes()) {
+                throw Requests.invalid("minutes", "guests can choose at most " + guestRules.maxMinutes() + " minutes");
+            }
+            if ("COUNT".equals(in.sizeBy()) && in.questionCount() > guestRules.maxQuestions()) {
+                throw Requests.invalid("questionCount", "guests can choose at most " + guestRules.maxQuestions() + " questions");
+            }
+        }
+        Pool pool = catalog.pool(in.examId(), List.of(), owner.guest());
         if (!pool.published()) {
             throw new ApiException(ProblemCode.EXAM_UNAVAILABLE, "This exam isn't available at the moment.");
         }
@@ -178,10 +215,12 @@ public class AttemptService {
         Set<UUID> seen = attempts.seenSince(studentId, in.examId(), now.minus(timing.recentlySeen()));
         List<PoolQuestion> usable = usable(pool, examTopics.keySet(), chosenTopics);
         Context ctx = context(in.mode(), progress.profile(studentId, in.examId()), seen);
-        Picked picked = QuestionPicker.pick(usable, ctx, size, mode.maxCount(), mode.shuffleQuestions(), random);
+        int maxCount = owner.guest() ? Math.min(mode.maxCount(), guestRules.maxQuestions()) : mode.maxCount();
+        Picked picked = QuestionPicker.pick(usable, ctx, size, maxCount, mode.shuffleQuestions(), random);
         if (picked.questions().isEmpty()) {
-            throw new ApiException(ProblemCode.INSUFFICIENT_QUESTIONS,
-                    "There are no questions for the topics you chose yet. Choose other topics.");
+            throw new ApiException(ProblemCode.INSUFFICIENT_QUESTIONS, owner.guest()
+                    ? "There are no free questions for guests on these topics yet. Choose other topics, or sign in."
+                    : "There are no questions for the topics you chose yet. Choose other topics.");
         }
 
         OffsetDateTime expires = null;
@@ -194,7 +233,9 @@ public class AttemptService {
                 mode.shuffleOptions());
 
         UUID attemptId = UuidV7.generate();
-        Decision decision = access.consume(studentId, in.examId(), in.mode(), attemptId);
+        // A guest's attempt is counted against the visit in the insert's transaction; a student's by subscription-service.
+        Decision decision = owner.guest() ? new Decision(true, "TRIAL", "GUEST", null)
+                : access.consume(studentId, in.examId(), in.mode(), attemptId);
         if (!decision.allowed()) {
             throw AccessClient.refusal(decision, label(in.mode()));
         }
@@ -221,9 +262,14 @@ public class AttemptService {
         NewAttempt attempt = new NewAttempt(attemptId, studentId, in.examId(), pool.title(), pool.slug(), in.mode(),
                 size.by(), size.byTime() ? null : size.count(), size.byTime() ? size.seconds() : null,
                 decision.bank() == null ? "MAIN" : decision.bank(), decision.reason(), json.writeValueAsString(config),
-                now, expires, key, chosenTopics, planned);
+                now, expires, key, chosenTopics, planned, owner.guest() ? owner.id() : null);
         try {
-            tx.executeWithoutResult(s -> attempts.insert(attempt, questions));
+            tx.executeWithoutResult(s -> {
+                if (owner.guest() && !guests.useAttempt(owner.id())) {
+                    throw guestLimit(guests.find(owner.id()).orElseThrow());
+                }
+                attempts.insert(attempt, questions);
+            });
         } catch (DuplicateKeyException e) {
             // A parallel start with the same key won, or a mock exam was started in parallel.
             Optional<AttemptRow> raced = attempts.byKey(studentId, key);
@@ -236,6 +282,13 @@ public class AttemptService {
     }
 
     static final String ADAPTIVE = "USER_FRIENDLY";
+
+    private static ApiException guestLimit(GuestSessions.Visit visit) {
+        return new ApiException(ProblemCode.GUEST_LIMIT_REACHED, visit.open()
+                ? "You've used the " + visit.maxAttempts() + " free guest attempts of this visit. Sign in to keep going."
+                : "Your guest visit has ended. Sign in to keep going, or start a new visit.",
+                Map.of("attemptsLeft", visit.attemptsLeft()));
+    }
 
     /** Questions that can be given: in the exam's (or the chosen) topics, with options and an answer key. */
     private static List<PoolQuestion> usable(Pool pool, Set<UUID> examTopics, List<UUID> chosenTopics) {
@@ -281,7 +334,7 @@ public class AttemptService {
         if (given.size() >= planned) {
             return;
         }
-        Pool pool = catalog.pool(row.examId(), row.topicIds());
+        Pool pool = catalog.pool(row.examId(), row.topicIds(), row.guest());
         Map<UUID, PoolTopic> examTopics = pool.topics().stream()
                 .collect(Collectors.toMap(PoolTopic::id, Function.identity(), (a, b) -> a));
         List<PoolQuestion> usable = usable(pool, examTopics.keySet(), row.topicIds());
@@ -412,7 +465,7 @@ public class AttemptService {
         AttemptRow row = attempts.find(attemptId).orElseThrow();
         QuestionRow q = attempts.questions(attemptId).stream().filter(x -> x.position() == position).findFirst()
                 .orElseThrow();
-        Delivered content = catalog.content(List.of(q.versionId())).get(q.versionId());
+        Delivered content = catalog.content(List.of(q.versionId()), row.guest()).get(q.versionId());
         return questionView(row, q, content);
     }
 
@@ -521,7 +574,7 @@ public class AttemptService {
         }
         List<QuestionRow> questions = attempts.questions(attemptId);
         Map<UUID, Delivered> content = catalog.content(questions.stream().map(QuestionRow::versionId)
-                .collect(Collectors.toCollection(LinkedHashSet::new)));
+                .collect(Collectors.toCollection(LinkedHashSet::new)), row.guest());
         AttemptRow attempt = row;
         List<QuestionView> views = questions.stream()
                 .map(q -> questionView(attempt, q, content.get(q.versionId()))).toList();

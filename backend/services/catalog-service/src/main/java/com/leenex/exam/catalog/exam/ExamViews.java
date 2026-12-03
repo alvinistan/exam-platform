@@ -14,7 +14,8 @@ public final class ExamViews {
 
     /** Catalogue card. {@code coverUrl} stays null until cover uploads arrive with media handling. */
     public record ExamSummary(UUID id, String title, String slug, UUID categoryId, String shortDescription,
-                              String coverUrl, boolean featured, Integer displayOrder, List<String> modes) {
+                              String coverUrl, boolean featured, Integer displayOrder, List<String> modes,
+                              boolean guestAccess) {
     }
 
     public record CategoryRef(UUID id, String name, String slug) {
@@ -47,14 +48,15 @@ public final class ExamViews {
     public record ExamDetail(UUID id, String title, String slug, UUID categoryId, CategoryRef category,
                              String shortDescription, String coverUrl, boolean featured, Integer displayOrder,
                              List<String> modes, String instructions, Seo seo, List<SubjectNode> subjects,
-                             List<PublicModeSettings> modeSettings) {
+                             List<PublicModeSettings> modeSettings, boolean guestAccess) {
     }
 
     public record AdminExam(UUID id, String title, String slug, UUID categoryId, String shortDescription,
                             String coverUrl, boolean featured, Integer displayOrder, List<String> modes, String status,
                             OffsetDateTime publishedAt, OffsetDateTime updatedAt, int version,
                             int publishedQuestionCount, int trialQuestionCount, int topicCount,
-                            Readiness publishReadiness, int draftQuestionCount, int subjectCount) {
+                            Readiness publishReadiness, int draftQuestionCount, int subjectCount,
+                            boolean guestAccess) {
     }
 
     public record AdminExamDetail(UUID id, String title, String slug, UUID categoryId, String shortDescription,
@@ -63,6 +65,6 @@ public final class ExamViews {
                                   int publishedQuestionCount, int trialQuestionCount, int topicCount,
                                   Readiness publishReadiness, int draftQuestionCount, int subjectCount,
                                   String instructions, String seoTitle, String seoDescription, List<UUID> subjectIds,
-                                  List<ModeSettings> modeSettings) {
+                                  List<ModeSettings> modeSettings, boolean guestAccess) {
     }
 }

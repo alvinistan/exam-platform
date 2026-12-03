@@ -40,6 +40,8 @@ export interface AdminExam {
   /** Main-bank questions in the exam's topics that aren't ready yet (draft or reviewed). */
   draftQuestionCount: number;
   subjectCount: number;
+  /** Open to guests (no sign-in); they only get the exam's Free Public bank questions. */
+  guestAccess: boolean;
 }
 
 export interface ModeSettings {
@@ -208,6 +210,9 @@ export const updateExam = (id: string, version: number, input: ExamInput) =>
 
 export const publishExam = (id: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/publish`, { method: 'POST' });
+
+export const setGuestAccess = (id: string, enabled: boolean) =>
+  apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/guest-access`, { method: 'PUT', json: { enabled } });
 
 export const archiveExam = (id: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/archive`, { method: 'POST' });

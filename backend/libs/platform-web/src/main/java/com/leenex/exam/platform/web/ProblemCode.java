@@ -18,6 +18,10 @@ public enum ProblemCode {
     PAYMENT_PENDING(HttpStatus.FORBIDDEN, "Payment pending"),
     FREE_ALLOWANCE_USED(HttpStatus.FORBIDDEN, "Free allowance used"),
     MODE_DISABLED(HttpStatus.FORBIDDEN, "Mode not available"),
+    /** A guest's visit token is missing, unknown or ended (guest exams). */
+    GUEST_SESSION_INVALID(HttpStatus.UNAUTHORIZED, "Guest visit ended"),
+    /** A guest used all the attempts of their visit, or asked for more than guests may have. */
+    GUEST_LIMIT_REACHED(HttpStatus.FORBIDDEN, "Guest limit reached"),
     ATTEMPT_EXPIRED(HttpStatus.CONFLICT, "Attempt expired"),
     ATTEMPT_FINISHED(HttpStatus.CONFLICT, "Attempt already finished"),
     INSUFFICIENT_QUESTIONS(HttpStatus.UNPROCESSABLE_CONTENT, "Not enough questions"),

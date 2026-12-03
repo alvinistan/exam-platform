@@ -63,6 +63,9 @@ class AttemptTests {
     static final List<JsonNode> DECISIONS_ASKED = new CopyOnWriteArrayList<>();
     static final AtomicReference<String> EXAM_STATUS = new AtomicReference<>("PUBLISHED");
     static final AtomicReference<Boolean> MOCK_FEEDBACK_IMMEDIATE = new AtomicReference<>(false);
+    /** Whether the stubbed catalog says the exam is open to guests; and which catalog paths were called. */
+    static final AtomicReference<Boolean> GUEST_OPEN = new AtomicReference<>(true);
+    static final List<String> CATALOG_CALLS = new CopyOnWriteArrayList<>();
 
     static {
         POSTGRES.start();
@@ -101,6 +104,8 @@ class AttemptTests {
     JsonMapper json;
     @Autowired
     AttemptService attempts;
+    @Autowired
+    com.leenex.exam.assessment.guest.GuestSessions guests;
 
     final UUID student = UUID.randomUUID();
     final String token = TestTokens.student(student);
@@ -111,6 +116,8 @@ class AttemptTests {
         DECISIONS_ASKED.clear();
         EXAM_STATUS.set("PUBLISHED");
         MOCK_FEEDBACK_IMMEDIATE.set(false);
+        GUEST_OPEN.set(true);
+        CATALOG_CALLS.clear();
     }
 
     // --- helpers ------------------------------------------------------------------------------------------------------
@@ -474,6 +481,120 @@ class AttemptTests {
         return o;
     }
 
+    // --- guests (Phase 10) --------------------------------------------------------------------------------------------
+
+    String guestVisit() throws Exception {
+        MockHttpServletResponse visit = expect(call(post("/api/guest/sessions"), null, null), 201);
+        assertThat((Integer) read(visit, "$.attemptsLeft")).isEqualTo(3);
+        assertThat((Integer) read(visit, "$.maxQuestions")).isEqualTo(20);
+        return read(visit, "$.token");
+    }
+
+    MockHttpServletResponse guest(MockHttpServletRequestBuilder request, String visitToken, Object body) throws Exception {
+        if (visitToken != null) {
+            request.header("X-Guest-Token", visitToken);
+        }
+        return call(request, null, body);
+    }
+
+    @Test
+    void aGuestTakesAPracticeWithoutSigningInFromTheFreePublicBank() throws Exception {
+        String visit = guestVisit();
+        MockHttpServletResponse started = expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(HUMAN_BODY), "COUNT", 3)), 201);
+        String id = read(started, "$.id");
+        assertThat(started.getContentAsString()).doesNotContain("correctLabels");
+        // Questions came from the guest (Free Public bank) delivery only; no free attempt of a student was counted.
+        assertThat(CATALOG_CALLS).isNotEmpty().allMatch(path -> path.startsWith("/internal/guest/"));
+        assertThat(DECISIONS_ASKED).isEmpty();
+        Map<String, Object> row = jdbc.queryForMap("SELECT owner_kind, bank, access_reason, guest_session_id, student_id "
+                + "FROM attempt WHERE id = ?::uuid", id);
+        assertThat(row.get("owner_kind")).isEqualTo("GUEST");
+        assertThat(row.get("bank")).isEqualTo("TRIAL");
+        assertThat(row.get("access_reason")).isEqualTo("GUEST");
+        assertThat(row.get("student_id")).isEqualTo(row.get("guest_session_id"));
+
+        MockHttpServletResponse right = expect(guest(put("/api/guest/attempts/" + id + "/answers/1"), visit,
+                Map.of("selected", List.of(letter(started, 1, true)))), 200);
+        assertThat((Boolean) read(right, "$.review.correct")).isTrue();
+        MockHttpServletResponse done = expect(guest(post("/api/guest/attempts/" + id + "/submit"), visit, null), 200);
+        assertThat((String) read(done, "$.status")).isEqualTo("SCORED");
+        assertThat((Integer) read(done, "$.result.correct")).isEqualTo(1);
+        expect(guest(get("/api/guest/attempts/" + id), visit, null), 200);
+        assertThat((List<String>) read(expect(guest(get("/api/guest/attempts"), visit, null), 200), "$[*].id"))
+                .containsExactly(id);
+        assertThat((Integer) read(expect(guest(get("/api/guest/session"), visit, null), 200), "$.attemptsLeft"))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void guestsAndStudentsCanOnlyReachTheirOwnAttempts() throws Exception {
+        String visit = guestVisit();
+        String guestAttempt = read(expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(), "COUNT", 2)), 201), "$.id");
+        String studentAttempt = read(expect(start("PRACTICE", List.of(), "COUNT", 2), 201), "$.id");
+
+        String otherVisit = guestVisit();
+        expect(guest(get("/api/guest/attempts/" + guestAttempt), otherVisit, null), 404);
+        expect(guest(post("/api/guest/attempts/" + guestAttempt + "/submit"), otherVisit, null), 404);
+        expect(guest(get("/api/guest/attempts/" + studentAttempt), visit, null), 404);
+        expect(call(get("/api/attempts/" + guestAttempt), token, null), 404);
+
+        assertThat((String) read(expect(guest(get("/api/guest/attempts/" + guestAttempt), null, null), 401), "$.code"))
+                .isEqualTo("GUEST_SESSION_INVALID");
+        expect(guest(get("/api/guest/attempts/" + guestAttempt), "not-a-real-visit", null), 401);
+        // A student's own history never shows guest attempts.
+        assertThat((List<String>) read(expect(call(get("/api/attempts"), token, null), 200), "$[*].id"))
+                .doesNotContain(guestAttempt);
+    }
+
+    @Test
+    void guestLimitsAreKept() throws Exception {
+        String visit = guestVisit();
+        expect(guest(post("/api/guest/attempts"), visit, startBody("PRACTICE", List.of(), "COUNT", 21)), 400);
+        expect(guest(post("/api/guest/attempts"), visit, startBody("PRACTICE", List.of(), "TIME", 31)), 400);
+        for (int i = 0; i < 3; i++) {
+            expect(guest(post("/api/guest/attempts"), visit, startBody("PRACTICE", List.of(), "COUNT", 1)), 201);
+        }
+        MockHttpServletResponse fourth = expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(), "COUNT", 1)), 403);
+        assertThat((String) read(fourth, "$.code")).isEqualTo("GUEST_LIMIT_REACHED");
+        // Refused starts don't use up attempts: the three above were counted, nothing more.
+        assertThat(jdbc.queryForObject("SELECT attempts_used FROM guest_session ORDER BY created_at DESC LIMIT 1",
+                Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void guestsOnlyGetExamsOpenedToThem() throws Exception {
+        String visit = guestVisit();
+        GUEST_OPEN.set(false);
+        MockHttpServletResponse refused = expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(), "COUNT", 2)), 404);
+        assertThat((String) read(refused, "$.code")).isEqualTo("EXAM_UNAVAILABLE");
+        assertThat((Integer) read(expect(guest(get("/api/guest/session"), visit, null), 200), "$.attemptsLeft"))
+                .isEqualTo(3);
+    }
+
+    @Test
+    void anEndedVisitCantStartAttemptsAndOldVisitsAreDeleted() throws Exception {
+        String visit = guestVisit();
+        String id = read(expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(), "COUNT", 2)), 201), "$.id");
+        UUID visitId = jdbc.queryForObject("SELECT guest_session_id FROM attempt WHERE id = ?::uuid", UUID.class, id);
+        jdbc.update("UPDATE guest_session SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 hour' "
+                + "WHERE id = ?", visitId);
+        assertThat((String) read(expect(guest(post("/api/guest/attempts"), visit,
+                startBody("PRACTICE", List.of(), "COUNT", 2)), 403), "$.code")).isEqualTo("GUEST_LIMIT_REACHED");
+        expect(guest(get("/api/guest/attempts/" + id), visit, null), 200); // results stay readable for now
+
+        jdbc.update("UPDATE guest_session SET created_at = now() - interval '8 days', expires_at = now() - interval '7 days' "
+                + "WHERE id = ?", visitId);
+        assertThat(guests.deleteOld()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attempt WHERE id = ?::uuid", Integer.class, id)).isZero();
+        expect(guest(get("/api/guest/attempts/" + id), visit, null), 401);
+    }
+
+
     static Map<String, Object> mode(String mode, Integer timeLimit, String feedback) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", mode);
@@ -552,6 +673,7 @@ class AttemptTests {
                 send(ex, 200, "{\"access_token\":\"" + t + "\",\"token_type\":\"Bearer\",\"expires_in\":300}");
             });
             server.createContext("/internal/exams/", ex -> {
+                CATALOG_CALLS.add(ex.getRequestURI().getPath());
                 if (!authorised(ex)) {
                     send(ex, 401, "{}");
                     return;
@@ -562,7 +684,27 @@ class AttemptTests {
                 }
                 send(ex, 200, MAPPER.writeValueAsString(pool()));
             });
+            server.createContext("/internal/guest/exams/", ex -> {
+                CATALOG_CALLS.add(ex.getRequestURI().getPath());
+                if (!authorised(ex)) {
+                    send(ex, 401, "{}");
+                    return;
+                }
+                if (!GUEST_OPEN.get() || !ex.getRequestURI().getPath().contains(EXAM.toString())) {
+                    send(ex, 404, "{\"code\":\"NOT_FOUND\"}");
+                    return;
+                }
+                send(ex, 200, MAPPER.writeValueAsString(pool()));
+            });
+            server.createContext("/internal/guest/question-versions", ex -> {
+                CATALOG_CALLS.add(ex.getRequestURI().getPath());
+                JsonNode body = MAPPER.readTree(ex.getRequestBody().readAllBytes());
+                List<Map<String, Object>> out = new ArrayList<>();
+                body.get("versionIds").forEach(v -> out.add(content(v.asString())));
+                send(ex, 200, MAPPER.writeValueAsString(out));
+            });
             server.createContext("/internal/question-versions", ex -> {
+                CATALOG_CALLS.add(ex.getRequestURI().getPath());
                 if (!authorised(ex)) {
                     send(ex, 401, "{}");
                     return;

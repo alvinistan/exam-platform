@@ -153,10 +153,16 @@ class AssessmentServiceApplicationTests {
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mapping;
 
-    /** Phase 14: assessment-service has no public endpoints; each one needs a signed-in student. */
+    /**
+     * Phase 14: every endpoint needs a signed-in student, except the guest exam endpoints (Phase 10), which need a guest
+     * visit token instead (checked in AttemptTests).
+     */
     @Test
     void everyEndpointIsProtected() throws Exception {
-        EndpointSecurityMatrix.verify(mvc, mapping, Set.of(), Map.of("position", "1"),
+        EndpointSecurityMatrix.verify(mvc, mapping, Set.of("POST /api/guest/sessions", "GET /api/guest/session",
+                        "POST /api/guest/attempts", "GET /api/guest/attempts", "GET /api/guest/attempts/{attemptId}",
+                        "PUT /api/guest/attempts/{attemptId}/answers/{position}",
+                        "POST /api/guest/attempts/{attemptId}/submit"), Map.of("position", "1"),
                 TestTokens.student(UUID.randomUUID()), TestTokens.admin(UUID.randomUUID()));
     }
 }

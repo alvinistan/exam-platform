@@ -144,12 +144,20 @@ Mapping approved sections to catalog modules and topics is left for a later phas
 The provenance is per question, not per version: a reviewer approves the current version, and an edit after a send
 back clears `needs_changes`. Exam flag `public_free` (Phase 10) is not built yet.
 
+### Built (Phase 10)
+
+| Database | Migration | Change |
+|---|---|---|
+| catalog | V5 | `exam.guest_access` (default false); SELECT re-granted to the bank reader roles for tables added since V1, and anything on `bank_main` revoked from `catalog_trial_reader` |
+| assessment | V4 | `guest_session` (`token_hash` = SHA-256, unique; `expires_at`; `attempts_used` ≤ `max_attempts`; no device data). `attempt.owner_kind` (STUDENT / GUEST) and `attempt.guest_session_id` (deleted with the visit). Rule: a GUEST attempt has a visit, its `student_id` is the visit id, and its bank is TRIAL |
+
+`attempt.student_id` stays not null: for a guest it holds the visit id, so the existing owner checks cover guests too.
+
 ### Planned
 
 | Database | Migration | Change | Phase |
 |---|---|---|---|
 | catalog | V5 | Image-question link that pins `media_object` key + annotation revision | 12 |
-| assessment | V4 | `guest_session` (token hash, expires_at, ip hash, attempts used); `attempt.owner_kind` (`STUDENT` / `GUEST`); `attempt.user_id` nullable only when `owner_kind = 'GUEST'` | 10 |
 
 ## 3. ER — knowledge database (target)
 
