@@ -157,6 +157,49 @@ class RetrievalTests extends KnowledgeTestSupport {
     }
 
     @Test
+    void theSameTextIsEmbeddedOnceAndTheCacheRecordsWhatItSaved() throws Exception {
+        String body = mvc.perform(post("/api/admin/ai/models").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"provider": "GEMINI", "model": "gemini-embedding-test", "displayName": "Gemini embedding",
+                                 "forEmbedding": true, "inputPricePerMtok": 20, "enabled": true}"""))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String model = JsonPath.read(body, "$.id");
+        mvc.perform(put("/api/admin/ai/settings/tasks/EMBEDDING").header("Authorization", admin).header("If-Match", "0")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"modelId\": \"" + model + "\"}"))
+                .andExpect(status().isOk());
+        for (String scope : List.of("MONTH", "DAY", "JOB")) {
+            mvc.perform(put("/api/admin/ai/budgets/{s}", scope).header("Authorization", admin).header("If-Match", "0")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"limitUsd\": 50}")).andExpect(status().isOk());
+        }
+        String first = approvedBook("Biology Coursebook", BIOLOGY);
+        runJobs();
+        search("How do ribosomes make proteins?").andExpect(jsonPath("$.mode").value("HYBRID"));
+        search("How do ribosomes make proteins?").andExpect(jsonPath("$.mode").value("HYBRID"));
+        // 1 batch for the book, 1 for the question; the second search came from the cache
+        assertThat(FakeAi.requests()).hasSize(2);
+
+        // A new edition whose first chapter is unchanged: only the changed chapter is sent.
+        approvedBook("Biology Coursebook", List.of(BIOLOGY.get(0), BIOLOGY.get(1),
+                List.of("Photosynthesis makes glucose and releases oxygen in the chloroplast.")));
+        runJobs();
+        assertThat(FakeAi.requests()).hasSize(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chunk WHERE embedding IS NOT NULL", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_usage WHERE status = 'CACHED'", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT sum(saved_usd) > 0 FROM ai_usage WHERE status = 'CACHED'", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT sum(cost_usd) FROM ai_usage WHERE status = 'CACHED'", java.math.BigDecimal.class))
+                .isZero();
+
+        mvc.perform(get("/api/admin/ai/overview").header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthCachedCalls").value(2))
+                .andExpect(jsonPath("$.cachedEmbeddings").value(4))
+                .andExpect(jsonPath("$.byTask[0].key").value("EMBEDDING"))
+                .andExpect(jsonPath("$.byTask[0].calls").value(3))
+                .andExpect(jsonPath("$.byTask[0].cached").value(2))
+                .andExpect(jsonPath("$.days.length()").value(30));
+        assertThat(first).isNotBlank();
+    }
+
+    @Test
     void onlyApprovedMaterialIsSearched() throws Exception {
         String id = approvedBook("Biology Coursebook", BIOLOGY);
         runJobs();

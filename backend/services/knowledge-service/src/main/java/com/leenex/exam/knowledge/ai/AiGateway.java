@@ -33,8 +33,11 @@ public class AiGateway {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final EmbeddingCache cache;
+
     public AiGateway(AiStore store, UsageStore usage, AiProviders providers, TransactionTemplate tx,
-            Optional<Clock> clock) {
+            Optional<Clock> clock, EmbeddingCache cache) {
+        this.cache = cache;
         this.store = store;
         this.usage = usage;
         this.providers = providers;
@@ -48,9 +51,38 @@ public class AiGateway {
         return m != null && m.enabled() && providers.get(m.provider()).configured() ? Optional.of(m) : Optional.empty();
     }
 
-    /** One vector per text, from the embedding model. */
+    /**
+     * One vector per text, from the embedding model. Texts embedded before with the same model come from the cache
+     * (Phase 13): no call, no cost; a CACHED usage row records what it saved. Only the rest are sent.
+     */
     public List<float[]> embed(List<String> texts, UUID jobId) throws AiUnavailable, AiCallException {
         AiModel m = modelFor(AiTask.EMBEDDING, null);
+        List<String> keys = texts.stream().map(EmbeddingCache::key).toList();
+        java.util.Map<String, float[]> known = cache.find(m.id(), new java.util.LinkedHashSet<>(keys));
+        java.util.LinkedHashMap<String, String> missing = new java.util.LinkedHashMap<>();
+        int cachedTokens = 0;
+        for (int i = 0; i < texts.size(); i++) {
+            if (known.containsKey(keys.get(i))) {
+                cachedTokens += estimateTokens(texts.get(i));
+            } else {
+                missing.putIfAbsent(keys.get(i), texts.get(i));
+            }
+        }
+        if (cachedTokens > 0) {
+            usage.insertCached(jobId, AiTask.EMBEDDING, m, cachedTokens, cost(m, cachedTokens, 0));
+        }
+        if (!missing.isEmpty()) {
+            List<String> keysSent = List.copyOf(missing.keySet());
+            List<float[]> fresh = embedUncached(m, List.copyOf(missing.values()), jobId);
+            for (int i = 0; i < keysSent.size(); i++) {
+                cache.put(m.id(), keysSent.get(i), fresh.get(i));
+                known.put(keysSent.get(i), fresh.get(i));
+            }
+        }
+        return keys.stream().map(known::get).toList();
+    }
+
+    private List<float[]> embedUncached(AiModel m, List<String> texts, UUID jobId) throws AiUnavailable, AiCallException {
         int tokensIn = texts.stream().mapToInt(AiGateway::estimateTokens).sum();
         Call call = reserve(AiTask.EMBEDDING, m, tokensIn, 0, jobId);
         long start = System.nanoTime();

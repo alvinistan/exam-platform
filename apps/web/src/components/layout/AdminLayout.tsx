@@ -9,6 +9,7 @@ import {
   FileSearch,
   FileText,
   FolderTree,
+  Gauge,
   Gift,
   KeyRound,
   Library,
@@ -42,6 +43,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/questions" className={linkClass}>
             <FileQuestion aria-hidden="true" className="size-4" /> Question bank
+          </NavLink>
+          <NavLink to="/admin/ai/overview" className={linkClass}>
+            <Gauge aria-hidden="true" className="size-4" /> AI overview
           </NavLink>
           <NavLink to="/admin/library" className={linkClass}>
             <Library aria-hidden="true" className="size-4" /> Material library

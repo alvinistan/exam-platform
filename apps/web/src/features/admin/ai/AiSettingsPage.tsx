@@ -585,6 +585,7 @@ const STATUS: Record<UsageStatus, { label: string; tone: BadgeTone }> = {
   FAILED: { label: 'Failed', tone: 'danger' },
   BLOCKED: { label: 'Blocked', tone: 'warning' },
   UNKNOWN: { label: 'Unknown', tone: 'warning' },
+  CACHED: { label: 'From cache (free)', tone: 'neutral' },
 };
 
 function UsageCard() {

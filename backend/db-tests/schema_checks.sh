@@ -308,4 +308,17 @@ deny knowledge "approving a revision not saved yet" "UPDATE image_annotation SET
 deny knowledge "approved without who and when"   "UPDATE image_annotation SET approved_revision=1 WHERE id='$IA'"
 ok   knowledge "approve revision 1"              "UPDATE image_annotation SET approved_revision=1, approved_by='$U1', approved_at=now() WHERE id='$IA'"
 
+echo "== knowledge: monitoring and the embedding cache"
+EM=7d000000-0000-0000-0000-000000000001
+U="INSERT INTO ai_usage (id,task,provider,model,status,cost_usd,saved_usd) VALUES (gen_random_uuid(),"
+ok   knowledge "a call answered from the cache"  "${U}'EMBEDDING','GEMINI','e','CACHED',0,0.002)"
+deny knowledge "a cache hit that cost money"     "${U}'EMBEDDING','GEMINI','e','CACHED',0.01,0.002)"
+deny knowledge "a cache hit for writing"         "${U}'GENERATION','OPENAI','gpt','CACHED',0,0.002)"
+deny knowledge "savings on a paid call"          "${U}'EMBEDDING','GEMINI','e','SUCCEEDED',0.01,0.002)"
+ok   knowledge "a model for the cache"           "INSERT INTO ai_model (id,provider,model,display_name,for_embedding,free) VALUES ('$EM','GEMINI','cache-embed','Cache',true,true)"
+ok   knowledge "a cached embedding"              "INSERT INTO embedding_cache (model_id,text_sha256,embedding) VALUES ('$EM',sha256('hello'),array_fill(0.1::real,ARRAY[768])::vector)"
+deny knowledge "the same text twice"             "INSERT INTO embedding_cache (model_id,text_sha256,embedding) VALUES ('$EM',sha256('hello'),array_fill(0.1::real,ARRAY[768])::vector)"
+deny knowledge "a key that is not a sha-256"     "INSERT INTO embedding_cache (model_id,text_sha256,embedding) VALUES ('$EM','\\x01',array_fill(0.1::real,ARRAY[768])::vector)"
+ok   knowledge "removing a model clears its cache" "DELETE FROM ai_model WHERE id='$EM'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM embedding_cache) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

@@ -1,6 +1,6 @@
 # AI extension — architecture
 
-- **Status:** Phase 12, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
+- **Status:** Phase 13, plus exam categories as workspaces. **Built** means it exists in code; **planned** means it is designed here and built in the phase shown.
 - Decisions: ADR-018 (knowledge-service), ADR-019 (AI providers and budgets), ADR-020 (Free Public bank).
 
 ## 1. Decisions from the client (29 Nov 2026)
@@ -324,7 +324,22 @@ Public bank that AI questions can be published to.
   A person reviews it in the review queue; an administrator publishes it.
 - **Not built:** AI-written questions about pictures (needs a vision model, the IMAGE task, and keys).
 
-## 6. Security rules for the whole AI layer
+## 5l. Monitoring and costs (Phase 13)
+
+- **Admin → AI overview** (`monitor`, `GET /api/admin/ai/overview`): spending this month and today against the
+  budgets, with a warning at 80% and a stop warning at 100%; spending per UTC day (7–90 days); calls, failures,
+  blocked calls, tokens, cost and average time by task and by model; background job health for the last 7 days
+  (waiting, running, stuck, failed, with "Try again"); recent failures; and work waiting for a person (materials to
+  approve, drafts to check, decide or send, labels to approve). Read-only, worked out from `ai_usage` and `job` on
+  each request; the page refreshes every minute.
+- **Embedding cache (`EmbeddingCache`, knowledge V13):** the search vector of a piece of text is kept per model,
+  keyed by the SHA-256 of the text. A new edition of a book that repeats most chapters pays only for the changed
+  text. A hit is recorded in `ai_usage` as `CACHED`, costs $0, and records what it would have cost (`saved_usd`).
+  Only search vectors are cached: writing and answer checks are never reused, since each request must be fresh.
+- **Cleanup (`UsageSweeper`, daily):** usage records older than 400 days and cache entries unused for 180 days are
+  deleted. Budgets only count the current month and day, so this never changes a budget.
+- **Not built:** alerts by email or chat (the warnings are on the page), and per-administrator spending.
+
 
 - All knowledge endpoints are admin-only (`/api/admin/ai/**`). Review endpoints (`/api/review/**`) allow ADMIN or
   REVIEWER; `/internal/**` needs a service token with the right scope. The endpoint-security test fails if a new endpoint is left
