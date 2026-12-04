@@ -384,6 +384,7 @@ jobs:
 
   # 8. Deploy to EC2 after all image jobs succeed
 
+
   # 8. Deploy to EC2 after all image jobs succeed
   deploy:
     name: Deploy to EC2
@@ -401,28 +402,40 @@ jobs:
         run: |
           set -euo pipefail
 
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
 
-          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
 
-          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
 
-          # Confirm the EC2 host entry exists without exposing private data.
-          if [ ! -s ~/.ssh/known_hosts ]; then
-            echo "EC2_KNOWN_HOSTS is empty."
+          if [ ! -s "$HOME/.ssh/known_hosts" ]; then
+            echo "ERROR: known_hosts is empty"
             exit 1
           fi
 
-      - name: Verify SSH host key entry
+          echo "SSH files configured."
+
+      - name: Diagnose SSH host verification
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
         run: |
           set -euo pipefail
 
-          ssh-keygen -F "$EC2_HOST" -f ~/.ssh/known_hosts
+          echo "Checking known_hosts entry..."
+          ssh-keygen -F "$EC2_HOST" -f "$HOME/.ssh/known_hosts" || true
+
+          echo "Testing SSH connection with verbose diagnostics..."
+          ssh -vv \
+            -i "$HOME/.ssh/id_ed25519" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$EC2_USER@$EC2_HOST" \
+            'echo SSH connection successful'
 
       - name: Deploy application on EC2
         env:
@@ -432,7 +445,7 @@ jobs:
           set -euo pipefail
 
           ssh \
-            -i ~/.ssh/id_ed25519 \
+            -i "$HOME/.ssh/id_ed25519" \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
