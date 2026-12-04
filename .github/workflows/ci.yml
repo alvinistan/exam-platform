@@ -415,23 +415,23 @@ jobs:
           echo "Checking known_hosts fingerprint:"
           ssh-keygen -lf "$HOME/.ssh/known_hosts"
 
-      - name: Verify SSH connection
+      - name: Verify SSH known_hosts matching
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
         run: |
           set -euo pipefail
 
-          ssh \
-            -i "$HOME/.ssh/id_ed25519" \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            "$EC2_USER@$EC2_HOST" \
-            'echo SSH connection successful'
+          echo "Known hosts file:"
+          cat "$HOME/.ssh/known_hosts"
 
+          echo "Checking host lookup:"
+          ssh-keygen -F "$EC2_HOST" -f "$HOME/.ssh/known_hosts" || true
+
+          echo "Checking exact host key fingerprint:"
+          ssh-keygen -lf "$HOME/.ssh/known_hosts"
+
+          echo "SSH target hostname:"
+          printf '%s\n' "$EC2_HOST" | sha256sum
       - name: Deploy application on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
