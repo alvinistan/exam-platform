@@ -383,6 +383,8 @@ jobs:
         run: docker logout
 
   # 8. Deploy to EC2 after all image jobs succeed
+
+  # 8. Deploy to EC2 after all image jobs succeed
   deploy:
     name: Deploy to EC2
     needs: images
@@ -408,6 +410,20 @@ jobs:
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+          # Confirm the EC2 host entry exists without exposing private data.
+          if [ ! -s ~/.ssh/known_hosts ]; then
+            echo "EC2_KNOWN_HOSTS is empty."
+            exit 1
+          fi
+
+      - name: Verify SSH host key entry
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          set -euo pipefail
+
+          ssh-keygen -F "$EC2_HOST" -f ~/.ssh/known_hosts
+
       - name: Deploy application on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
@@ -418,6 +434,8 @@ jobs:
           ssh \
             -i ~/.ssh/id_ed25519 \
             -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             "$EC2_USER@$EC2_HOST" \
             'bash -s' <<'REMOTE'
 
