@@ -1,3 +1,355 @@
+
+# Continuous integration and deployment for Leenex Labs Exam Platform
+
+name: CI and Deploy
+
+on:
+  push:
+    branches: [main, deploy]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1. Backend build and tests
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Check version pins
+        working-directory: .
+        run: python3 .github/scripts/check_pins.py
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          mvn -B -ntp verify 2>&1 | tee "$RUNNER_TEMP/maven.log"
+
+      - name: Show failures
+        if: failure()
+        working-directory: .
+        run: python3 .github/scripts/annotate_failures.py "$RUNNER_TEMP/maven.log" backend
+
+      - name: Summarise test counts
+        if: always()
+        working-directory: .
+        run: python3 .github/scripts/test_summary.py backend
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: backend-test-reports
+          path: backend/**/target/surefire-reports/
+          retention-days: 7
+
+  # 2. Web lint, typecheck, tests and build
+  web:
+    name: Web lint, typecheck, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # 3. OpenAPI contract validation
+  contracts:
+    name: OpenAPI contract lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: contracts/openapi
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26'
+
+      - run: npx --yes @redocly/cli@2.62.1 lint
+
+  # 4. Database migration tests
+  database:
+    name: Migrations and schema rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: ci-only-password
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - run: sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - run: backend/db-tests/run.sh
+
+  # 5. Security scan
+  security-scan:
+    name: Dependency and secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Critical vulnerability and secret scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: High and critical vulnerability report
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+
+  # 6. End-to-end tests
+  e2e:
+    name: End-to-end, accessibility and load tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+
+    env:
+      COMPOSE: docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.e2e.yml --env-file .env
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Create temporary test environment
+        run: |
+          for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
+                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
+                   ASSESSMENT_SERVICE_CLIENT_SECRET; do
+            echo "$k=$(openssl rand -hex 24)" >> .env
+          done
+
+      - name: Build and start test stack
+        run: $COMPOSE up -d --build --wait --wait-timeout 900
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        working-directory: e2e
+        run: |
+          npx tsc --noEmit
+          npx playwright test
+
+      - name: Show failed browser test details
+        if: failure()
+        working-directory: e2e
+        run: |
+          for f in test-results/*/error-context.md; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            head -c 12000 "$f"
+            echo
+            echo "::endgroup::"
+          done
+
+      - name: Load test (mock exams)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --network host \
+            -u "$(id -u):$(id -g)" \
+            -v "$PWD:/work" \
+            -w /work \
+            grafana/k6:1.0.0 \
+            run --summary-export load-summary.json \
+            -e STUDENTS=20 -e DURATION=3m \
+            e2e/load/mock-exam.js
+
+      - name: Load test summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/k6_summary.py load-summary.json
+
+      - name: Save service logs
+        if: ${{ !cancelled() }}
+        run: $COMPOSE logs --no-color --timestamps > compose-logs.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+            load-summary.json
+            compose-logs.txt
+          retention-days: 14
+
+      - name: Stop test stack
+        if: always()
+        run: $COMPOSE down -v
+
+  # 7. Build, scan and publish Docker images
+  images:
+    name: Image ${{ matrix.image }}
+    needs:
+      - backend
+      - web
+      - contracts
+      - database
+      - security-scan
+      - e2e
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: gateway
+            dockerfile: infra/docker/service.Dockerfile
+            module: gateway
+
+          - image: identity-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/identity-service
+
+          - image: catalog-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/catalog-service
+
+          - image: assessment-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/assessment-service
+
+          - image: learning-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/learning-service
+
+          - image: subscription-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/subscription-service
+
+          - image: knowledge-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/knowledge-service
+
+          - image: postgres
+            dockerfile: infra/docker/postgres.Dockerfile
+            module: ''
+
+          - image: web
+            dockerfile: apps/web/Dockerfile
+            module: ''
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: MODULE=${{ matrix.module }}
+          tags: leenex/${{ matrix.image }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Scan Docker image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: leenex/${{ matrix.image }}:ci
+          severity: HIGH,CRITICAL
+          format: json
+          output: trivy-${{ matrix.image }}.json
+          exit-code: '0'
+
+      - name: Check image scan results
+        run: python3 .github/scripts/trivy_report.py trivy-${{ matrix.image }}.json ${{ matrix.image }}
+
+      - name: Check container does not run as root
+        run: |
+          user=$(docker image inspect --format '{{.Config.User}}' leenex/${{ matrix.image }}:ci)
+          echo "Configured user: $user"
+          case "$user" in
+            ""|root|0|0:*)
+              echo "Image runs as root"
+              exit 1
+              ;;
+          esac
+
+      - name: Login to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
