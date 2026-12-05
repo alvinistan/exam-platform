@@ -62,6 +62,7 @@ public abstract class KnowledgeTestSupport {
         registry.add("knowledge.materials.dir", MATERIALS_DIR::toString);
         // AI providers point at a local stand-in; OpenAI and Gemini are "configured", the compatible one isn't.
         registry.add("knowledge.catalog.url", FakeCatalog::base);
+        registry.add("knowledge.content.url", FakeCatalog::base);
         registry.add("knowledge.catalog.token-uri", () -> FakeCatalog.base() + "/oauth2/token");
         registry.add("knowledge.catalog.client-secret", () -> FakeCatalog.SECRET);
         registry.add("knowledge.ai.openai.api-key", () -> FakeAi.OPENAI_KEY);

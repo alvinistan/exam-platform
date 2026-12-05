@@ -37,6 +37,8 @@ tags:
     description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
   - name: Admin document review
     description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
+  - name: Admin knowledge packages
+    description: Approved knowledge packages for the Learning area (Learning Phase 3, ADR-022), each checked in full on import
 security:
   - bearerAuth: []
 paths:
@@ -1887,6 +1889,132 @@ paths:
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
         '503': { description: The question bank didn't answer. }
+  /api/admin/ai/packages:
+    get:
+      tags: [Admin knowledge packages]
+      operationId: listKnowledgePackages
+      summary: Every imported version of the category's packages, newest first
+      parameters:
+        - { name: categoryId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The versions.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/KnowledgePackage' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin knowledge packages]
+      operationId: importKnowledgePackage
+      summary: Check a package zip and import it
+      description: >-
+        All or nothing. The zip is read safely (no paths outside it; at most 500 entries, 20 MB per file and 100 MB in
+        all), then every check runs: files, JSON schemas, counts, hashes, manifest hashes, allowed statuses, source
+        lines and references. When any check fails nothing is stored and the 400 problem carries the report. History,
+        QA and developer files are recorded by hash only and never used as knowledge. A new version becomes the active
+        one; the same version with the same files again changes nothing (200, created false).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, categoryId, code, name]
+              properties:
+                file: { type: string, format: binary, description: The package zip; at most 50 MB. }
+                categoryId: { type: string, format: uuid }
+                code: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 60, examples: [cambridge-biology-9700] }
+                name: { type: string, maxLength: 200 }
+      responses:
+        '201': { description: Imported., content: { application/json: { schema: { $ref: '#/components/schemas/PackageImported' } } } }
+        '200': { description: This version was already imported., content: { application/json: { schema: { $ref: '#/components/schemas/PackageImported' } } } }
+        '400':
+          description: 'A field is wrong, the zip is unsafe or unreadable, or a check failed (then with "report": a PackageReport).'
+          content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { description: 'This code and version were imported with other files, or for another category.', content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+        '503': { description: "The catalogue didn't answer, so the category couldn't be checked." }
+  /api/admin/ai/packages/{packageId}:
+    get:
+      tags: [Admin knowledge packages]
+      operationId: getKnowledgePackage
+      summary: A package version with its check report, chapters, subtopics and file counts
+      parameters:
+        - { $ref: '#/components/parameters/PackageId' }
+      responses:
+        '200': { description: The package., content: { application/json: { schema: { $ref: '#/components/schemas/PackageDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/packages/{packageId}/subtopics/{subtopicId}/knowledge:
+    get:
+      tags: [Admin knowledge packages]
+      operationId: listSubtopicKnowledge
+      summary: The records of one subtopic, in source order
+      parameters:
+        - { $ref: '#/components/parameters/PackageId' }
+        - { name: subtopicId, in: path, required: true, schema: { type: string, maxLength: 30, examples: [C01-S02] } }
+      responses:
+        '200':
+          description: The records.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/KnowledgeUnit' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/packages/{packageId}/activate:
+    post:
+      tags: [Admin knowledge packages]
+      operationId: activateKnowledgePackage
+      summary: Make this version the active one (the previous active version is kept)
+      parameters:
+        - { $ref: '#/components/parameters/PackageId' }
+      responses:
+        '200': { description: Now active., content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgePackage' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/packages/{packageId}/tree-import:
+    post:
+      tags: [Admin knowledge packages]
+      operationId: importKnowledgePackageTree
+      summary: Create the package's chapters and subtopics in the category's lesson tree
+      description: >-
+        Sends the chapters and their subtopics, with their canonical ids, to content-service with the admin's own
+        token. New items are drafts; items made before are matched by canonical id and only retitled. Safe to repeat.
+      parameters:
+        - { $ref: '#/components/parameters/PackageId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentNodeId: { type: [string, 'null'], format: uuid, description: 'The item the chapters go in; needed unless chapters are the top level.' }
+      responses:
+        '200': { description: The tree was updated., content: { application/json: { schema: { $ref: '#/components/schemas/TreeImported' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/categories/{categoryId}/knowledge/{knowledgeId}:
+    get:
+      tags: [Admin knowledge packages]
+      operationId: getKnowledgeRecord
+      summary: One record of the category's active package, with the line it points at and its links
+      description: Only the category's own active package is searched; there is no fallback to another category.
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: knowledgeId, in: path, required: true, schema: { type: string, maxLength: 40, examples: [C01-S02-K003] } }
+      responses:
+        '200': { description: The record., content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeRecord' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1894,6 +2022,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    PackageId:
+      name: packageId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     CurriculumId:
       name: curriculumId
       in: path
@@ -1916,6 +2049,114 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    KnowledgePackage:
+      type: object
+      required: [id, categoryId, code, name, version, status, chapters, subtopics, knowledgeUnits, importedBy, importedAt, activatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        code: { type: string, examples: [cambridge-biology-9700] }
+        name: { type: string }
+        version: { type: string, examples: ['1.1'] }
+        status: { type: string, enum: [ACTIVE, SUPERSEDED] }
+        chapters: { type: integer }
+        subtopics: { type: integer }
+        knowledgeUnits: { type: integer }
+        importedBy: { type: string, format: uuid }
+        importedAt: { type: string, format: date-time }
+        activatedAt: { type: [string, 'null'], format: date-time }
+    PackageCheck:
+      type: object
+      required: [id, title, passed, problemCount, problems]
+      properties:
+        id: { type: string, enum: [FILES, SCHEMA, COUNTS, UNIQUE, HASHES, MANIFEST_HASHES, STATUS, ANCHORS, REFERENCES] }
+        title: { type: string }
+        passed: { type: boolean }
+        problemCount: { type: integer }
+        problems: { type: array, description: The first problems found (at most 50)., items: { type: string } }
+    PackageReport:
+      type: object
+      required: [passed, checks]
+      properties:
+        passed: { type: boolean }
+        version: { type: [string, 'null'] }
+        counts: { type: object, additionalProperties: { type: integer } }
+        checks: { type: array, items: { $ref: '#/components/schemas/PackageCheck' } }
+    PackageImported:
+      type: object
+      required: [summary, created, report]
+      properties:
+        summary: { $ref: '#/components/schemas/KnowledgePackage' }
+        created: { type: boolean, description: False when exactly this version was already imported. }
+        report: { $ref: '#/components/schemas/PackageReport' }
+    PackageDetail:
+      type: object
+      required: [summary, report, chapters, files]
+      properties:
+        summary: { $ref: '#/components/schemas/KnowledgePackage' }
+        report: { $ref: '#/components/schemas/PackageReport' }
+        files: { type: object, description: Number of files by role., additionalProperties: { type: integer } }
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [chapterId, title, masterVersion, subtopics]
+            properties:
+              chapterId: { type: string, examples: [C01] }
+              title: { type: string }
+              masterVersion: { type: string }
+              subtopics:
+                type: array
+                items:
+                  type: object
+                  required: [subtopicId, title, knowledgeUnits]
+                  properties:
+                    subtopicId: { type: string, examples: [C01-S02] }
+                    title: { type: string }
+                    knowledgeUnits: { type: integer }
+    KnowledgeUnit:
+      type: object
+      required: [knowledgeId, chapterId, subtopicId, conceptTitle, qualificationLevel, approvalStatus, masterPath, sourceLine, learningUnitId, objectives]
+      properties:
+        knowledgeId: { type: string, examples: [C01-S02-K003] }
+        chapterId: { type: string }
+        subtopicId: { type: string }
+        conceptTitle: { type: string }
+        qualificationLevel: { type: string, examples: [AS] }
+        classification: { type: [string, 'null'] }
+        approvalStatus: { type: string }
+        masterPath: { type: string }
+        sourceLine: { type: integer, minimum: 1 }
+        learningUnitId: { type: string }
+        objectives: { type: array, items: { type: string } }
+    KnowledgeRecord:
+      type: object
+      required: [packageId, packageVersion, unit, links]
+      properties:
+        packageId: { type: string, format: uuid }
+        packageVersion: { type: string }
+        unit: { $ref: '#/components/schemas/KnowledgeUnit' }
+        masterLine: { type: [string, 'null'], description: The line of the approved chapter file the record points at. }
+        links:
+          type: array
+          items:
+            type: object
+            required: [kind, relation, mandatory, direction, otherId]
+            properties:
+              kind: { type: string, enum: [WITHIN_CHAPTER, CROSS_CHAPTER, PREREQUISITE] }
+              relation: { type: string }
+              mandatory: { type: boolean, description: 'Only curated mandatory prerequisites; they may gate mastery.' }
+              direction: { type: string, enum: [OUT, IN] }
+              otherId: { type: string }
+              otherTitle: { type: [string, 'null'] }
+              rationale: { type: [string, 'null'] }
+    TreeImported:
+      type: object
+      required: [created, retitled, unchanged]
+      properties:
+        created: { type: integer }
+        retitled: { type: integer }
+        unchanged: { type: integer }
     AutopilotSettings:
       type: object
       required: [perTopic, simple, medium, hard, publicPercent]

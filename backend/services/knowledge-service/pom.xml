@@ -19,6 +19,12 @@
     <dependencies>
         <!-- Reading PDFs: text per page, the outline (bookmarks), and page images for OCR (Phase 4). -->
         <dependency>
+            <!-- Checks knowledge packages and AI output against their JSON Schemas (draft 2020-12; Jackson 3). -->
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.9</version>
+        </dependency>
+        <dependency>
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
             <version>3.0.8</version>

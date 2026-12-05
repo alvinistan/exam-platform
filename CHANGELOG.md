@@ -1,5 +1,26 @@
 # Changelog
 
+## Learning area — Phase 3 (knowledge packages)
+
+- **Knowledge packages, in Admin → Learning → *category*.**
+  - Upload a package zip (such as the Cambridge Biology 9700 developer handover).
+  - It is read safely and checked in full before anything is saved: files, JSON schemas, counts, hashes, manifest
+    hashes, allowed statuses, source lines and references (the same checks as the package's `verify_handover.py`).
+  - If any check fails, nothing is stored and the screen lists what failed.
+  - Canonical ids (`C01`, `C01-S02`, `C01-S02-K003`) are kept unchanged.
+  - History, QA and developer files are recorded by hash only and never used as knowledge.
+- **Versions.** A new version becomes the active one and older versions are kept. Any version can be made active
+  again. Importing the same version twice changes nothing.
+- **Browse the package.** Chapters, subtopics and records; each record shows the line of the approved chapter file it
+  comes from, with its links and mandatory prerequisites.
+- **Create chapters and subtopics** from the package in the lesson tree, as drafts, under the subject the admin
+  chooses. Running it again only updates titles; nothing is moved or deleted.
+- **Category isolation.** A category only ever sees its own packages; records are never looked up in another
+  category's package.
+- knowledge-service migration V17 (seven tables), 20 schema checks, contract updates for knowledge-service and
+  content-service. The real Cambridge package imports with 19 chapters, 67 subtopics and 391 records.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_3.md` (no new passwords or containers).
+
 ## Learning area — Phase 2 (content-service)
 
 - **New Learn area, managed in Admin → Learning.** Per category, the admin sets:
