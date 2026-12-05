@@ -1,0 +1,466 @@
+openapi: 3.1.0
+info:
+  title: content-service
+  version: 0.1.0-draft
+  description: >-
+    Learning area (ADR-021): lesson tree, learning sections, section topics, documents and versions, per-chapter
+    display settings, student delivery and progress. Routed under /api/lessons and /api/admin/lessons.
+    DRAFT (Learning Phase 1): operations are implemented phase by phase; see docs/learning/DESIGN.md §6 and §8.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /
+    description: Same origin, through the API gateway (local default http://localhost:8080)
+tags:
+  - name: Lessons
+    description: Published lessons for signed-in students
+  - name: Admin lessons
+    description: Learning settings, tree, sections, display settings and documents (ADMIN; REVIEWER where stated)
+  - name: Internal
+    description: Service-to-service only (ADR-005); never routed by the gateway
+security:
+  - bearerAuth: []
+paths:
+  /api/lessons/categories:
+    get:
+      tags: [Lessons]
+      operationId: listLearningCategories
+      summary: Categories that have published lessons
+      description: Empty when nothing is published; the web app hides the Learn link in that case.
+      responses:
+        '200':
+          description: Categories in catalogue order.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LearningCategory' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+  /api/lessons/categories/{slug}:
+    get:
+      tags: [Lessons]
+      operationId: getLearningCategory
+      summary: One category's published tree down to the display-settings level (chapters)
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Node types and the published nodes above the section level, with access and progress per chapter.
+          content: { application/json: { schema: { $ref: '#/components/schemas/LearningTree' } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/chapters/{nodeId}:
+    get:
+      tags: [Lessons]
+      operationId: getLessonChapter
+      summary: A chapter with its subtopics and effective display setting
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200':
+          description: Subtopics in order. Titles are shown even when the chapter is locked.
+          content: { application/json: { schema: { $ref: '#/components/schemas/ChapterView' } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/subtopics/{nodeId}:
+    get:
+      tags: [Lessons]
+      operationId: getLessonSubtopic
+      summary: A subtopic's effective learning sections and topic titles
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200':
+          description: Sections after overrides, enabled and student-visible only. No bodies; access says whether bodies can be loaded.
+          content: { application/json: { schema: { $ref: '#/components/schemas/SubtopicView' } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/subtopics/{nodeId}/sections/{sectionId}:
+    get:
+      tags: [Lessons]
+      operationId: getLessonSectionContent
+      summary: Published topic bodies of one section
+      description: Scroll mode loads sections in order; Accordion mode loads a section on its first expand.
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Topics in order with their published version.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TopicContent' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403':
+          description: LESSON_LOCKED — the chapter is not free and the student has no Learning entitlement for this category.
+          content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/topics/{topicId}/progress:
+    put:
+      tags: [Lessons]
+      operationId: completeLessonTopic
+      summary: Mark a topic as done
+      parameters:
+        - { name: topicId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Recorded (repeat calls are harmless). }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    delete:
+      tags: [Lessons]
+      operationId: uncompleteLessonTopic
+      summary: Mark a topic as not done
+      parameters:
+        - { name: topicId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+  /api/admin/lessons/categories/{categoryId}/settings:
+    get:
+      tags: [Admin lessons]
+      operationId: getLearningSettings
+      summary: A category's Learning settings
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      responses:
+        '200': { description: Settings; 404 when Learning was never enabled., content: { application/json: { schema: { $ref: '#/components/schemas/LearningSettings' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin lessons]
+      operationId: putLearningSettings
+      summary: Enable Learning for a category or change its settings
+      description: The first call copies the global section templates into the category.
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LearningSettings' } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/LearningSettings' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/nodes/{nodeId}/display:
+    get:
+      tags: [Admin lessons]
+      operationId: getDisplaySetting
+      summary: A chapter's own and effective display setting
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200': { description: Own values (null = inherit) and the effective result., content: { application/json: { schema: { $ref: '#/components/schemas/DisplaySettingView' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin lessons]
+      operationId: putDisplaySetting
+      summary: Save a chapter's display setting
+      description: Presentation only; never changes documents, prompts, knowledge IDs or publication. Refused with DISPLAY_NOT_ON_CHAPTER on other node types.
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DisplaySetting' } } }
+      responses:
+        '200': { description: Saved; configVersion increased., content: { application/json: { schema: { $ref: '#/components/schemas/DisplaySettingView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin lessons]
+      operationId: resetDisplaySetting
+      summary: Reset a chapter to the category default
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '204': { description: The chapter now inherits. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/documents/{documentId}/draft:
+    put:
+      tags: [Admin lessons]
+      operationId: saveLessonDraft
+      summary: Create or update the open draft (autosave)
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { $ref: '#/components/schemas/LessonBody' }
+                generationRequestIds:
+                  type: array
+                  description: Generation requests whose output was inserted in the editor; checked with knowledge-service.
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { description: Draft saved., content: { application/json: { schema: { $ref: '#/components/schemas/DocumentVersion' } } } }
+        '400':
+          description: LESSON_BODY_INVALID — a block, mark or attribute outside the allowlist.
+          content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/documents/{documentId}/versions/{number}/{action}:
+    post:
+      tags: [Admin lessons]
+      operationId: transitionLessonVersion
+      summary: Move a version through review and publication
+      description: submit, approve, send-back, reject (REVIEWER or ADMIN); publish, rollback, unpublish (ADMIN only).
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [submit, approve, send-back, reject, publish, rollback, unpublish] }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 2000, description: Required for send-back and reject. }
+      responses:
+        '200': { description: New status., content: { application/json: { schema: { $ref: '#/components/schemas/DocumentVersion' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409':
+          description: Not allowed from the current status, LESSON_VALIDATION_FAILED, or MEDIA_RIGHTS_UNCHECKED.
+          content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } }
+  /internal/lessons/tree-import:
+    post:
+      tags: [Internal]
+      operationId: importLessonTree
+      summary: Create or retitle chapters and subtopics from a knowledge package (scope content.tree-import)
+      description: Idempotent by externalId; never re-orders or deletes existing nodes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, parentNodeId, nodes]
+              properties:
+                categoryId: { type: string, format: uuid }
+                parentNodeId: { type: string, format: uuid, description: The subject node the chapters go under. }
+                nodes:
+                  type: array
+                  items:
+                    type: object
+                    required: [externalId, title]
+                    properties:
+                      externalId: { type: string, examples: [C01-S02] }
+                      parentExternalId: { type: [string, 'null'] }
+                      title: { type: string }
+      responses:
+        '200':
+          description: Counts of created, retitled and unchanged nodes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, retitled, unchanged]
+                properties:
+                  created: { type: integer }
+                  retitled: { type: integer }
+                  unchanged: { type: integer }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    NodeId:
+      name: nodeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The version from the last read (optimistic locking).
+      schema: { type: string }
+  schemas:
+    Access:
+      type: string
+      enum: [FREE, OPEN, LOCKED]
+      description: FREE = within the free chapters; OPEN = a Learning entitlement covers it; LOCKED = titles only.
+    DisplayMode:
+      type: string
+      enum: [SCROLL, ACCORDION]
+    LearningCategory:
+      type: object
+      required: [categoryId, slug, name]
+      properties:
+        categoryId: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        iconKey: { type: [string, 'null'] }
+    NodeType:
+      type: object
+      required: [id, key, name, pluralName, holdsDisplaySettings, holdsSections]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        pluralName: { type: string }
+        parentTypeId: { type: [string, 'null'], format: uuid }
+        holdsDisplaySettings: { type: boolean }
+        holdsSections: { type: boolean }
+    TreeNode:
+      type: object
+      required: [id, typeId, title, slug, position]
+      properties:
+        id: { type: string, format: uuid }
+        typeId: { type: string, format: uuid }
+        title: { type: string }
+        slug: { type: string }
+        description: { type: [string, 'null'] }
+        position: { type: integer }
+        externalId: { type: [string, 'null'] }
+        access: { $ref: '#/components/schemas/Access' }
+        completedTopics: { type: integer }
+        totalTopics: { type: integer }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/TreeNode' }
+    LearningTree:
+      type: object
+      required: [category, nodeTypes, nodes]
+      properties:
+        category: { $ref: '#/components/schemas/LearningCategory' }
+        nodeTypes: { type: array, items: { $ref: '#/components/schemas/NodeType' } }
+        nodes: { type: array, items: { $ref: '#/components/schemas/TreeNode' } }
+    EffectiveDisplay:
+      type: object
+      required: [mode, accordionSingleOpen]
+      properties:
+        mode: { $ref: '#/components/schemas/DisplayMode' }
+        accordionSingleOpen: { type: boolean }
+        defaultExpandedSectionId: { type: [string, 'null'], format: uuid }
+    ChapterView:
+      type: object
+      required: [chapter, display, subtopics]
+      properties:
+        chapter: { $ref: '#/components/schemas/TreeNode' }
+        display: { $ref: '#/components/schemas/EffectiveDisplay' }
+        subtopics: { type: array, items: { $ref: '#/components/schemas/TreeNode' } }
+        previous: { type: [string, 'null'], format: uuid, description: Previous chapter id. }
+        next: { type: [string, 'null'], format: uuid, description: Next chapter id. }
+    SectionTopicSummary:
+      type: object
+      required: [id, title, position]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        position: { type: integer }
+        completed: { type: boolean }
+        hasContent: { type: boolean }
+    SectionView:
+      type: object
+      required: [id, key, name, position, topics]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        iconKey: { type: [string, 'null'] }
+        position: { type: integer }
+        topics: { type: array, items: { $ref: '#/components/schemas/SectionTopicSummary' } }
+    SubtopicView:
+      type: object
+      required: [subtopic, chapterId, access, display, sections]
+      properties:
+        subtopic: { $ref: '#/components/schemas/TreeNode' }
+        chapterId: { type: string, format: uuid }
+        access: { $ref: '#/components/schemas/Access' }
+        lockedReason: { type: [string, 'null'], description: Set when access is LOCKED. }
+        display: { $ref: '#/components/schemas/EffectiveDisplay' }
+        sections: { type: array, items: { $ref: '#/components/schemas/SectionView' } }
+        previous: { type: [string, 'null'], format: uuid }
+        next: { type: [string, 'null'], format: uuid }
+    LessonBody:
+      type: object
+      description: TipTap document limited to the block allowlist in contracts/lesson-blocks.json (Phase 7).
+      required: [type, content]
+      properties:
+        type: { type: string, const: doc }
+        content: { type: array, items: { type: object } }
+    TopicContent:
+      type: object
+      required: [topicId, title, versionNumber, body]
+      properties:
+        topicId: { type: string, format: uuid }
+        title: { type: string }
+        versionNumber: { type: integer }
+        publishedAt: { type: string, format: date-time }
+        body: { $ref: '#/components/schemas/LessonBody' }
+    LearningSettings:
+      type: object
+      required: [enabled, freeChapterCount, defaultDisplayMode, defaultAccordionSingleOpen]
+      properties:
+        enabled: { type: boolean }
+        freeChapterCount: { type: integer, minimum: 0, maximum: 50, default: 1 }
+        defaultDisplayMode: { $ref: '#/components/schemas/DisplayMode' }
+        defaultAccordionSingleOpen: { type: boolean }
+        version: { type: integer, readOnly: true }
+    DisplaySetting:
+      type: object
+      properties:
+        mode: { oneOf: [{ $ref: '#/components/schemas/DisplayMode' }, { type: 'null' }], description: null = inherit the category default. }
+        accordionSingleOpen: { type: [boolean, 'null'] }
+        defaultExpandedSectionId: { type: [string, 'null'], format: uuid }
+    DisplaySettingView:
+      type: object
+      required: [nodeId, own, effective, configVersion]
+      properties:
+        nodeId: { type: string, format: uuid }
+        own: { $ref: '#/components/schemas/DisplaySetting' }
+        effective: { $ref: '#/components/schemas/EffectiveDisplay' }
+        configVersion: { type: integer }
+    DocumentVersion:
+      type: object
+      required: [documentId, number, status, validationStatus, sourceType]
+      properties:
+        documentId: { type: string, format: uuid }
+        number: { type: integer }
+        status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, SUPERSEDED, ARCHIVED, REJECTED] }
+        validationStatus: { type: string, enum: [NOT_CHECKED, PASSED, WARNINGS, FAILED] }
+        sourceType: { type: string, enum: [MANUAL, AI, IMPORT, MIXED] }
+        knowledgeIds: { type: array, items: { type: string } }
+        promptRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              promptId: { type: string, format: uuid }
+              promptVersion: { type: integer }
+        costUsd: { type: [number, 'null'] }
+        updatedAt: { type: string, format: date-time }
