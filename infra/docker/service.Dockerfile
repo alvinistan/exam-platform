@@ -3,7 +3,7 @@
 # Build from the repository root:
 #   docker build -f infra/docker/service.Dockerfile --build-arg MODULE=services/catalog-service -t catalog-service .
 
-FROM maven:3.9.11-eclipse-temurin-21 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 # The Maven cache is shared by all images; "locked" stops parallel builds (docker compose build) corrupting it.
 ARG MODULE
 WORKDIR /src
