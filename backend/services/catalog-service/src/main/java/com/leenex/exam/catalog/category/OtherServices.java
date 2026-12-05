@@ -46,19 +46,26 @@ public class OtherServices {
     private record Detached(int curricula) {
     }
 
+    /** What the Learning area (content-service) holds under the category: lesson tree items, and how many are live. */
+    public record LessonUsage(int nodes, int publishedNodes) {
+    }
+
     private final RestClient assessment;
     private final RestClient subscription;
     private final RestClient knowledge;
+    private final RestClient content;
 
     public OtherServices(@Value("${catalog.services.assessment-url:http://localhost:8083}") String assessmentUrl,
                          @Value("${catalog.services.subscription-url:http://localhost:8085}") String subscriptionUrl,
-                         @Value("${catalog.services.knowledge-url:http://localhost:8086}") String knowledgeUrl) {
+                         @Value("${catalog.services.knowledge-url:http://localhost:8086}") String knowledgeUrl,
+                         @Value("${catalog.services.content-url:http://localhost:8087}") String contentUrl) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(15));
         this.assessment = RestClient.builder().baseUrl(assessmentUrl).requestFactory(factory).build();
         this.subscription = RestClient.builder().baseUrl(subscriptionUrl).requestFactory(factory).build();
         this.knowledge = RestClient.builder().baseUrl(knowledgeUrl).requestFactory(factory).build();
+        this.content = RestClient.builder().baseUrl(contentUrl).requestFactory(factory).build();
     }
 
     public List<Attempts> attempts(List<UUID> examIds, String authorization) {
@@ -85,6 +92,17 @@ public class OtherServices {
     public int detachKnowledge(UUID categoryId, String authorization) {
         return call("the AI content service", () -> knowledge.post().uri("/api/admin/ai/categories/{c}/detach", categoryId)
                 .header(HttpHeaders.AUTHORIZATION, authorization).retrieve().body(Detached.class)).curricula();
+    }
+
+    public LessonUsage lessons(UUID categoryId, String authorization) {
+        return call("the Learning service", () -> content.get().uri("/api/admin/lessons/categories/{c}/usage", categoryId)
+                .header(HttpHeaders.AUTHORIZATION, authorization).retrieve().body(LessonUsage.class));
+    }
+
+    /** Removes the category's lesson tree in content-service; returns what it held. Safe to repeat. */
+    public LessonUsage purgeLessons(UUID categoryId, String authorization) {
+        return call("the Learning service", () -> content.post().uri("/api/admin/lessons/categories/{c}/purge", categoryId)
+                .header(HttpHeaders.AUTHORIZATION, authorization).retrieve().body(LessonUsage.class));
     }
 
     private static String ids(List<UUID> examIds) {

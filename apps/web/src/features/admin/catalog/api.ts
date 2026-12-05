@@ -252,6 +252,8 @@ export interface CategoryDeletionPreview {
   keptSubjects: string[];
   /** What the AI library files under the category; it stays, without a category. */
   library: { curricula: number; books: number; papers: number; images: number; otherMaterials: number };
+  /** The category's lesson tree in Learning; it is removed with the category (published items block the deletion). */
+  lessons?: { nodes: number; publishedNodes: number };
   /** Empty when the category can be deleted. */
   blockers: string[];
 }
@@ -264,6 +266,7 @@ export interface CategoryDeleted {
   questions: number;
   pictures: number;
   curriculaMoved: number;
+  lessonItemsRemoved?: number;
 }
 
 export const fetchCategoryDeletion = (id: string, signal: AbortSignal) =>

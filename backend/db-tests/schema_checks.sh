@@ -354,4 +354,27 @@ deny knowledge "more than 5 pictures per topic"  "${R} gen_random_uuid(),m.id,v.
 ok   knowledge "a writing request of figures"    "UPDATE generation_request SET mode='FIGURES' WHERE id='$GR2'"
 deny knowledge "an unknown writing mode"         "UPDATE generation_request SET mode='PICTURES' WHERE id='$GR2'"
 
+echo "== content (Learning area)"
+LC=80000000-0000-0000-0000-000000000001; LC2=80000000-0000-0000-0000-000000000002
+LT0=81000000-0000-0000-0000-000000000001; LT1=81000000-0000-0000-0000-000000000002
+LN1=82000000-0000-0000-0000-000000000001; LN2=82000000-0000-0000-0000-000000000002
+NODE="INSERT INTO learning_node (id,category_id,type_id,parent_id,title,slug,position"
+ok   content "turn Learning on for a category"   "INSERT INTO category_learning (category_id) VALUES ('$LC'),('$LC2')"
+deny content "more than 50 free chapters"        "UPDATE category_learning SET free_chapter_count=51 WHERE category_id='$LC'"
+deny content "an unknown display mode"           "UPDATE category_learning SET default_display_mode='GRID' WHERE category_id='$LC'"
+ok   content "two levels"                        "INSERT INTO node_type (id,category_id,depth,parent_type_id,key,name,plural_name,holds_display_settings) VALUES ('$LT0','$LC',0,NULL,'subject','Subject','Subjects',false),('$LT1','$LC',1,'$LT0','chapter','Chapter','Chapters',true)"
+deny content "a lower level without a parent"    "INSERT INTO node_type (id,category_id,depth,key,name,plural_name) VALUES (gen_random_uuid(),'$LC',2,'subtopic','Subtopic','Subtopics')"
+deny content "a top level with a parent"         "INSERT INTO node_type (id,category_id,depth,parent_type_id,key,name,plural_name) VALUES (gen_random_uuid(),'$LC2',0,'$LT0','grade','Grade','Grades')"
+deny content "two chapter levels"                "INSERT INTO node_type (id,category_id,depth,parent_type_id,key,name,plural_name,holds_display_settings) VALUES (gen_random_uuid(),'$LC',2,'$LT1','subtopic','Subtopic','Subtopics',true)"
+deny content "a level key with spaces"           "INSERT INTO node_type (id,category_id,depth,key,name,plural_name) VALUES (gen_random_uuid(),'$LC2',0,'Big level','Big','Bigs')"
+ok   content "a subject and a chapter"           "${NODE}) VALUES ('$LN1','$LC','$LT0',NULL,'Biology','biology',0); ${NODE},external_id) VALUES ('$LN2','$LC','$LT1','$LN1','Cell structure','cell-structure',0,'C01')"
+deny content "the same web name under one parent" "${NODE}) VALUES (gen_random_uuid(),'$LC','$LT1','$LN1','Cells','cell-structure',1)"
+deny content "two top items with one web name"   "${NODE}) VALUES (gen_random_uuid(),'$LC','$LT0',NULL,'Biology again','biology',1)"
+deny content "a canonical id twice in a category" "${NODE},external_id) VALUES (gen_random_uuid(),'$LC','$LT1','$LN1','Other','other',1,'C01')"
+deny content "an unknown state"                  "UPDATE learning_node SET state='LIVE' WHERE id='$LN1'"
+deny content "an item as its own parent"         "UPDATE learning_node SET parent_id=id WHERE id='$LN1'"
+ok   content "deleting the category's Learning removes its tree" "BEGIN; DELETE FROM category_learning WHERE category_id='$LC'; ROLLBACK"
+ok   content "audit insert"                      "INSERT INTO audit_event (id,actor_id,action,target_type) VALUES (gen_random_uuid(),'$U1','LEARNING_SETTINGS_SAVED','CATEGORY')"
+deny content "audit is append-only"              "DELETE FROM audit_event"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

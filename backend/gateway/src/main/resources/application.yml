@@ -44,6 +44,11 @@ spring:
               uri: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
               predicates:
                 - Path=/api/admin/ai/**
+            # Learning area (ADR-021); /api/learning/** stays with learning-service.
+            - id: content
+              uri: ${CONTENT_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/lessons/**,/api/admin/lessons/**
 
 gateway:
   # identity-service's public keys; requests with an invalid token stop here (ADR-004).

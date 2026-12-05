@@ -55,6 +55,7 @@ abstract class CatalogTestSupport {
         registry.add("catalog.services.assessment-url", OTHERS::url);
         registry.add("catalog.services.subscription-url", OTHERS::url);
         registry.add("catalog.services.knowledge-url", OTHERS::url);
+        registry.add("catalog.services.content-url", OTHERS::url);
     }
 
     static final java.nio.file.Path MEDIA_DIR = tempDir();

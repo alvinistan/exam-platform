@@ -1,0 +1,298 @@
+import type { ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
+import { BookOpen, ChevronRight } from 'lucide-react';
+import { Badge, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { ApiError } from '@/lib/api/problem';
+import { useCategories, type Category } from '@/features/exams/api';
+import { levelAt, useLearningCategories, useLearningChapter, useLearningTree, type PublicLevel, type PublicNode } from './api';
+
+function Loading({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-16 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function Page({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-[960px] flex-col gap-6 px-4 py-10 sm:px-8">
+      <title>{`${title} · Leenex Labs`}</title>
+      {children}
+    </div>
+  );
+}
+
+const notFound = (error: unknown) => error instanceof ApiError && error.status === 404;
+
+/** /learn — categories with published lessons (Learning area, ADR-021). */
+export function LearnPage() {
+  const learning = useLearningCategories();
+  const categories = useCategories();
+  const pending = learning.isPending || categories.isPending;
+  const list: Category[] = (learning.data ?? [])
+    .map((l) => categories.data?.find((c) => c.id === l.categoryId))
+    .filter((c): c is Category => c !== undefined);
+
+  return (
+    <Page title="Learn">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-3xl font-extrabold tracking-tight">Learn</h1>
+        <p className="text-muted">Study chapter by chapter, then practise with exam questions.</p>
+      </div>
+      {pending ? (
+        <Loading label="Loading lessons…" />
+      ) : learning.isError || categories.isError ? (
+        <ErrorState
+          title="We couldn’t load the lessons"
+          onRetry={() => {
+            void learning.refetch();
+            void categories.refetch();
+          }}
+        />
+      ) : list.length === 0 ? (
+        <EmptyState icon={BookOpen} title="No lessons yet">
+          <p>Lessons appear here as soon as they are published.</p>
+        </EmptyState>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {list.map((c) => (
+            <li key={c.id}>
+              <Link
+                to={`/learn/${c.slug}`}
+                className="flex h-full items-start justify-between gap-3 rounded-lg border border-border bg-surface p-5 text-ink no-underline hover:border-primary"
+              >
+                <span className="flex flex-col gap-1">
+                  <span className="text-lg font-bold">{c.name}</span>
+                  {c.description && <span className="text-sm text-muted">{c.description}</span>}
+                </span>
+                <ChevronRight aria-hidden="true" className="mt-1 size-5 flex-none text-muted" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Page>
+  );
+}
+
+/** /learn/:categorySlug — the category's published tree down to its chapters. */
+export function LearnCategoryPage() {
+  const { categorySlug = '' } = useParams();
+  const categories = useCategories();
+  const category = categories.data?.find((c) => c.slug === categorySlug);
+  const tree = useLearningTree(category?.id);
+
+  if (categories.isPending || (category && tree.isPending)) {
+    return (
+      <Page title="Learn">
+        <Loading label="Loading chapters…" />
+      </Page>
+    );
+  }
+  if (categories.isError || (tree.isError && !notFound(tree.error))) {
+    return (
+      <Page title="Learn">
+        <ErrorState
+          title="We couldn’t load this category"
+          onRetry={() => void (category ? tree.refetch() : categories.refetch())}
+        />
+      </Page>
+    );
+  }
+  if (!category || !tree.data) {
+    return (
+      <Page title="Not found">
+        <EmptyState icon={BookOpen} title="These lessons aren’t available" headingLevel="h1">
+          <p>
+            <Link to="/learn">See all lessons</Link>
+          </p>
+        </EmptyState>
+      </Page>
+    );
+  }
+
+  const { levels, nodes } = tree.data;
+  const chapterDepth = levels.find((l) => l.chapter)?.depth ?? 0;
+  const chapterLevel = levelAt(levels, chapterDepth);
+  return (
+    <Page title={category.name}>
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span> {category.name}
+      </nav>
+      <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
+      {nodes.length === 0 ? (
+        <EmptyState icon={BookOpen} title="Nothing published yet">
+          <p>Check back soon.</p>
+        </EmptyState>
+      ) : (
+        <TreeList
+          nodes={nodes}
+          parentId={null}
+          levels={levels}
+          chapterDepth={chapterDepth}
+          chapterLink={(n) => `/learn/${category.slug}/chapters/${n.id}`}
+          chapterName={chapterLevel?.pluralName ?? 'Chapters'}
+        />
+      )}
+    </Page>
+  );
+}
+
+/** Items above the chapter level become headed groups; chapters become links. */
+function TreeList({
+  nodes,
+  parentId,
+  levels,
+  chapterDepth,
+  chapterLink,
+  chapterName,
+}: {
+  nodes: PublicNode[];
+  parentId: string | null;
+  levels: PublicLevel[];
+  chapterDepth: number;
+  chapterLink: (n: PublicNode) => string;
+  chapterName: string;
+}) {
+  const children = nodes.filter((n) => n.parentId === parentId);
+  if (children.length === 0) return null;
+  if (children[0]?.depth === chapterDepth) {
+    return (
+      <ol aria-label={chapterName} className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+        {children.map((n, i) => (
+          <li key={n.id}>
+            <Link
+              to={chapterLink(n)}
+              className="flex items-center justify-between gap-3 px-5 py-4 text-ink no-underline hover:bg-surface-2"
+            >
+              <span className="flex items-baseline gap-3">
+                <span className="w-6 flex-none text-right text-sm font-semibold tabular-nums text-muted">{i + 1}</span>
+                <span className="flex flex-col">
+                  <span className="font-semibold">{n.title}</span>
+                  {n.description && <span className="text-sm text-muted">{n.description}</span>}
+                </span>
+              </span>
+              <span className="flex items-center gap-2">
+                {n.free && <Badge tone="free">Free</Badge>}
+                <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  const Heading = parentId === null ? 'h2' : 'h3';
+  return (
+    <div className="flex flex-col gap-6">
+      {children.map((n) => (
+        <section key={n.id} aria-labelledby={`node-${n.id}`} className="flex flex-col gap-3">
+          <div>
+            <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelAt(levels, n.depth)?.name}</p>
+            <Heading id={`node-${n.id}`} className="text-xl font-bold">
+              {n.title}
+            </Heading>
+            {n.description && <p className="text-muted">{n.description}</p>}
+          </div>
+          <TreeList
+            nodes={nodes}
+            parentId={n.id}
+            levels={levels}
+            chapterDepth={chapterDepth}
+            chapterLink={chapterLink}
+            chapterName={chapterName}
+          />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** /learn/:categorySlug/chapters/:chapterId — one chapter and what is published inside it. */
+export function LearnChapterPage() {
+  const { categorySlug = '', chapterId = '' } = useParams();
+  const chapter = useLearningChapter(chapterId);
+  const categories = useCategories();
+  const category = categories.data?.find((c) => c.slug === categorySlug);
+
+  if (chapter.isPending) {
+    return (
+      <Page title="Learn">
+        <Loading label="Loading the chapter…" />
+      </Page>
+    );
+  }
+  if (chapter.isError || (category && category.id !== chapter.data.categoryId)) {
+    return (
+      <Page title="Not found">
+        {chapter.isError && !notFound(chapter.error) ? (
+          <ErrorState title="We couldn’t load this chapter" onRetry={() => void chapter.refetch()} />
+        ) : (
+          <EmptyState icon={BookOpen} title="This chapter isn’t available" headingLevel="h1">
+            <p>
+              <Link to={`/learn/${categorySlug}`}>See the other chapters</Link>
+            </p>
+          </EmptyState>
+        )}
+      </Page>
+    );
+  }
+
+  const { levels, path, nodes } = chapter.data;
+  const ch = chapter.data.chapter;
+  const below = levelAt(levels, ch.depth + 1);
+  return (
+    <Page title={ch.title}>
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span>{' '}
+        <Link to={`/learn/${categorySlug}`}>{category?.name ?? 'Lessons'}</Link>
+        {path.map((p) => (
+          <span key={p.id}>
+            {' '}
+            <span aria-hidden="true">/</span> {p.title}
+          </span>
+        ))}
+      </nav>
+      <div className="flex flex-col gap-2">
+        <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelAt(levels, ch.depth)?.name}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-extrabold tracking-tight">{ch.title}</h1>
+          {ch.free && <Badge tone="free">Free</Badge>}
+        </div>
+        {ch.description && <p className="text-muted">{ch.description}</p>}
+      </div>
+      {below && (
+        <Card className="flex flex-col gap-3 p-5">
+          <h2 className="text-lg font-bold">{below.pluralName}</h2>
+          {nodes.filter((n) => n.parentId === ch.id).length === 0 ? (
+            <p className="text-muted">Nothing published in this {levelAt(levels, ch.depth)?.name.toLowerCase()} yet.</p>
+          ) : (
+            <NestedList nodes={nodes} parentId={ch.id} />
+          )}
+        </Card>
+      )}
+    </Page>
+  );
+}
+
+function NestedList({ nodes, parentId }: { nodes: PublicNode[]; parentId: string }) {
+  const children = nodes.filter((n) => n.parentId === parentId);
+  if (children.length === 0) return null;
+  return (
+    <ol className="ml-5 flex list-decimal flex-col gap-2">
+      {children.map((n) => (
+        <li key={n.id}>
+          <span className="font-semibold">{n.title}</span>
+          {n.description && <span className="block text-sm text-muted">{n.description}</span>}
+          <NestedList nodes={nodes} parentId={n.id} />
+        </li>
+      ))}
+    </ol>
+  );
+}
