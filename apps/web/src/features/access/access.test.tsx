@@ -215,7 +215,7 @@ describe('admin access page', () => {
     await userEvent.type(within(form).getByLabelText('Reason'), 'Scholarship winner');
     await userEvent.click(within(form).getByRole('button', { name: 'Give Premium' }));
     await waitFor(() => expect(granted).toHaveLength(1));
-    expect(granted[0]).toMatchObject({ studentId: 'u1', reason: 'Scholarship winner' });
+    expect(granted[0]).toMatchObject({ studentId: 'u1', reason: 'Scholarship winner', learningScope: 'ALL' });
 
     const table = screen.getByRole('table', { name: 'Premium access' });
     expect(await within(table).findByText('Amaya Perera')).toBeInTheDocument();

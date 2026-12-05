@@ -1,10 +1,21 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { BookOpen, ChevronRight } from 'lucide-react';
-import { Badge, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { BookOpen, ChevronRight, Lock } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories, type Category } from '@/features/exams/api';
-import { levelAt, useLearningCategories, useLearningChapter, useLearningTree, type PublicLevel, type PublicNode } from './api';
+import {
+  levelAt,
+  useCategoryAccess,
+  useLearningCategories,
+  useLearningChapter,
+  useLearningTree,
+  useSubtopicPage,
+  type PublicLevel,
+  type PublicNode,
+} from './api';
+import { LessonView } from './LessonView';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -87,6 +98,9 @@ export function LearnCategoryPage() {
   const categories = useCategories();
   const category = categories.data?.find((c) => c.slug === categorySlug);
   const tree = useLearningTree(category?.id);
+  const { state } = useAuth();
+  const access = useCategoryAccess(category?.id, state.status === 'signedIn');
+  const paidOpen = access.data?.paidChapters === true;
 
   if (categories.isPending || (category && tree.isPending)) {
     return (
@@ -138,6 +152,7 @@ export function LearnCategoryPage() {
           chapterDepth={chapterDepth}
           chapterLink={(n) => `/learn/${category.slug}/chapters/${n.id}`}
           chapterName={chapterLevel?.pluralName ?? 'Chapters'}
+          paidOpen={paidOpen}
         />
       )}
     </Page>
@@ -152,6 +167,7 @@ function TreeList({
   chapterDepth,
   chapterLink,
   chapterName,
+  paidOpen,
 }: {
   nodes: PublicNode[];
   parentId: string | null;
@@ -159,6 +175,8 @@ function TreeList({
   chapterDepth: number;
   chapterLink: (n: PublicNode) => string;
   chapterName: string;
+  /** The student's plan opens paid chapters, so they show no lock. */
+  paidOpen: boolean;
 }) {
   const children = nodes.filter((n) => n.parentId === parentId);
   if (children.length === 0) return null;
@@ -180,6 +198,11 @@ function TreeList({
               </span>
               <span className="flex items-center gap-2">
                 {n.free && <Badge tone="free">Free</Badge>}
+                {!n.free && !paidOpen && (
+                  <Badge tone="premium">
+                    <Lock aria-hidden="true" className="size-3.5" /> With a plan
+                  </Badge>
+                )}
                 <ChevronRight aria-hidden="true" className="size-4 text-muted" />
               </span>
             </Link>
@@ -207,6 +230,7 @@ function TreeList({
             chapterDepth={chapterDepth}
             chapterLink={chapterLink}
             chapterName={chapterName}
+            paidOpen={paidOpen}
           />
         </section>
       ))}
@@ -220,6 +244,8 @@ export function LearnChapterPage() {
   const chapter = useLearningChapter(chapterId);
   const categories = useCategories();
   const category = categories.data?.find((c) => c.slug === categorySlug);
+  const { state } = useAuth();
+  const access = useCategoryAccess(chapter.data?.categoryId, state.status === 'signedIn' && chapter.data?.chapter.free === false);
 
   if (chapter.isPending) {
     return (
@@ -264,6 +290,11 @@ export function LearnChapterPage() {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-extrabold tracking-tight">{ch.title}</h1>
           {ch.free && <Badge tone="free">Free</Badge>}
+          {!ch.free && access.data?.paidChapters !== true && (
+            <Badge tone="premium">
+              <Lock aria-hidden="true" className="size-3.5" /> With a plan
+            </Badge>
+          )}
         </div>
         {ch.description && <p className="text-muted">{ch.description}</p>}
       </div>
@@ -273,7 +304,12 @@ export function LearnChapterPage() {
           {nodes.filter((n) => n.parentId === ch.id).length === 0 ? (
             <p className="text-muted">Nothing published in this {levelAt(levels, ch.depth)?.name.toLowerCase()} yet.</p>
           ) : (
-            <NestedList nodes={nodes} parentId={ch.id} />
+            <NestedList
+              nodes={nodes}
+              parentId={ch.id}
+              pageDepth={levels.find((l) => l.sections)?.depth ?? -1}
+              linkFor={(n) => `/learn/${categorySlug}/chapters/${ch.id}/subtopics/${n.id}`}
+            />
           )}
         </Card>
       )}
@@ -281,18 +317,102 @@ export function LearnChapterPage() {
   );
 }
 
-function NestedList({ nodes, parentId }: { nodes: PublicNode[]; parentId: string }) {
+/** Items inside a chapter; those on the deepest level open their learning page. */
+function NestedList({
+  nodes,
+  parentId,
+  pageDepth,
+  linkFor,
+}: {
+  nodes: PublicNode[];
+  parentId: string;
+  pageDepth: number;
+  linkFor: (n: PublicNode) => string;
+}) {
   const children = nodes.filter((n) => n.parentId === parentId);
   if (children.length === 0) return null;
   return (
     <ol className="ml-5 flex list-decimal flex-col gap-2">
       {children.map((n) => (
         <li key={n.id}>
-          <span className="font-semibold">{n.title}</span>
+          {n.depth === pageDepth ? (
+            <Link to={linkFor(n)} className="font-semibold">
+              {n.title}
+            </Link>
+          ) : (
+            <span className="font-semibold">{n.title}</span>
+          )}
           {n.description && <span className="block text-sm text-muted">{n.description}</span>}
-          <NestedList nodes={nodes} parentId={n.id} />
+          <NestedList nodes={nodes} parentId={n.id} pageDepth={pageDepth} linkFor={linkFor} />
         </li>
       ))}
     </ol>
+  );
+}
+
+/** /learn/:categorySlug/chapters/:chapterId/subtopics/:subtopicId — a subtopic's learning page (signed in). */
+export function LearnSubtopicPage() {
+  const { categorySlug = '', chapterId = '', subtopicId = '' } = useParams();
+  const { state, signIn } = useAuth();
+  const signedIn = state.status === 'signedIn';
+  const page = useSubtopicPage(subtopicId);
+  const categories = useCategories();
+  const category = categories.data?.find((c) => c.slug === categorySlug);
+
+  if (state.status === 'signedOut' || (page.error instanceof ApiError && page.error.status === 401)) {
+    return (
+      <Page title="Sign in to learn">
+        <EmptyState icon={Lock} title="Sign in to read lessons" headingLevel="h1">
+          <p>Lessons are free to read with an account, starting with the first chapter of every subject.</p>
+          <p className="mt-3">
+            <Button onClick={() => signIn()}>Sign in</Button>
+          </p>
+        </EmptyState>
+      </Page>
+    );
+  }
+  if (!signedIn || page.isPending) {
+    return (
+      <Page title="Learn">
+        <Loading label="Loading the lesson…" />
+      </Page>
+    );
+  }
+  if (page.isError || (category && category.id !== page.data.categoryId) || page.data.chapter.id !== chapterId) {
+    return (
+      <Page title="Not found">
+        {page.isError && !notFound(page.error) ? (
+          <ErrorState title="We couldn’t load this lesson" onRetry={() => void page.refetch()} />
+        ) : (
+          <EmptyState icon={BookOpen} title="This lesson isn’t available" headingLevel="h1">
+            <p>
+              <Link to={`/learn/${categorySlug}`}>See the chapters</Link>
+            </p>
+          </EmptyState>
+        )}
+      </Page>
+    );
+  }
+  const data = page.data;
+  return (
+    <Page title={data.subtopic.title}>
+      <LessonView
+        page={data}
+        linkFor={(n) => `/learn/${categorySlug}/chapters/${n.chapterId}/subtopics/${n.id}`}
+        breadcrumb={
+          <nav aria-label="Breadcrumb" className="text-sm text-muted">
+            <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span>{' '}
+            <Link to={`/learn/${categorySlug}`}>{category?.name ?? 'Lessons'}</Link>
+            {data.path.map((p) => (
+              <span key={p.id}>
+                {' '}
+                <span aria-hidden="true">/</span>{' '}
+                {p.id === data.chapter.id ? <Link to={`/learn/${categorySlug}/chapters/${p.id}`}>{p.title}</Link> : p.title}
+              </span>
+            ))}
+          </nav>
+        }
+      />
+    </Page>
   );
 }

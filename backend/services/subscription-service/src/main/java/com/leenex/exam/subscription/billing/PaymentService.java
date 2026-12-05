@@ -137,17 +137,23 @@ public class PaymentService {
      * What was bought, frozen at checkout: activation uses this, never the plan as it is later (an administrator may
      * change the plan while the payment is in flight).
      */
-    public record Snapshot(String scopeType, List<UUID> examIds, Plans.Limits limits, int durationMonths) {
+    public record Snapshot(String scopeType, List<UUID> examIds, Plans.Limits limits, int durationMonths,
+                           Plans.Learning learning) {
 
         static Snapshot of(Plans.Plan plan) {
-            return new Snapshot(plan.scopeType(), plan.examIds(), plan.limits(), plan.durationMonths());
+            return new Snapshot(plan.scopeType(), plan.examIds(), plan.limits(), plan.durationMonths(), plan.learning());
+        }
+
+        /** Checkouts started before Learning Phase 5 have no learning part: they bought none. */
+        Plans.Learning learningOrNone() {
+            return learning == null ? Plans.Learning.NONE : learning;
         }
     }
 
     private Snapshot snapshot(Transaction tx) {
         if (tx.planSnapshot() == null) {
             // Payments made before Phase 11B bought everything, without limits.
-            return new Snapshot("ALL", List.of(), Plans.Limits.UNLIMITED, tx.durationMonths());
+            return new Snapshot("ALL", List.of(), Plans.Limits.UNLIMITED, tx.durationMonths(), Plans.Learning.NONE);
         }
         return json.readValue(tx.planSnapshot(), Snapshot.class);
     }
@@ -274,7 +280,7 @@ public class PaymentService {
         payments.setStatus(tx.id(), "SUCCEEDED", n.paymentRef(), null);
         payments.insertPeriod(periodId, tx.studentId(), tx.planId(), tx.id(), start, end);
         payments.insertSubscriptionEntitlement(UuidV7.generate(), tx.studentId(), periodId, start, end, tx.planName(),
-                bought.scopeType(), bought.examIds(), bought.limits());
+                bought.scopeType(), bought.examIds(), bought.limits(), bought.learningOrNone());
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("subscriptionId", periodId.toString());
         event.put("studentId", tx.studentId().toString());

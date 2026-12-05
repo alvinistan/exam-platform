@@ -352,6 +352,14 @@ function PlanCard({ plan, currency, best, saving }: { plan: PublicPlan; currency
             {plan.scopeType === 'BUNDLE' ? `${line} per subject` : line}
           </li>
         ))}
+        {plan.learning && plan.learning.scope !== 'NONE' && (
+          <li className="flex items-start gap-2">
+            <Check aria-hidden="true" className="mt-0.5 size-4 flex-none text-success" />
+            {plan.learning.scope === 'ALL'
+              ? 'Every lesson in Learn'
+              : `Lessons in ${plan.learning.categoryIds.length} ${plan.learning.categoryIds.length === 1 ? 'category' : 'categories'}`}
+          </li>
+        )}
       </ul>
       {plan.description && <p className="text-[13.5px] text-muted">{plan.description}</p>}
       {price !== null && (

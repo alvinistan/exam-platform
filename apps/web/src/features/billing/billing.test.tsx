@@ -337,6 +337,7 @@ describe('admin plans and payments', () => {
           page: { number: 0, size: 100, totalElements: 3, totalPages: 1 },
         }),
       'GET /api/admin/catalog/categories': () => jsonResponse([{ id: OL, name: 'GCE Ordinary Level', slug: 'ol' }]),
+      'GET /api/admin/lessons/categories': () => jsonResponse([{ categoryId: OL }]),
       'POST /api/admin/billing/plans': ({ body }) => {
         created = body;
         return jsonResponse({ ...adminPlan, id: 'p-new' }, 201);
@@ -367,6 +368,13 @@ describe('admin plans and payments', () => {
     await user.selectOptions(within(dialog).getByLabelText('Mock exams: access'), 'COUNT');
     await user.type(within(dialog).getByLabelText('Mock exams: number of attempts'), '8');
     await user.selectOptions(within(dialog).getByLabelText('Adaptive exams: access'), 'NONE');
+    // Learning: lessons in chosen categories (none by default, D8)
+    expect(within(dialog).getByLabelText('Paid chapters this plan opens')).toHaveValue('NONE');
+    await user.selectOptions(within(dialog).getByLabelText('Paid chapters this plan opens'), 'CATEGORIES');
+    await user.click(within(dialog).getByRole('button', { name: 'Save plan' }));
+    expect(await within(dialog).findByText('Choose at least one category.')).toBeInTheDocument();
+    expect(created).toBeUndefined();
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'GCE Ordinary Level' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save plan' }));
 
     await waitFor(() => expect(created).toBeDefined());
@@ -383,6 +391,8 @@ describe('admin plans and payments', () => {
       adaptiveLimit: 0,
       active: true,
       displayOrder: 0,
+      learningScope: 'CATEGORIES',
+      learningCategoryIds: [OL],
     });
     expect((created as { code: string }).code).toMatch(/^o-l-bundle-6-months-/);
   });

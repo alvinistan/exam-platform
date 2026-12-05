@@ -242,10 +242,16 @@ function SettingsCard({ categoryId, settings }: { categoryId: string; settings: 
   const freeNumber = Number(free);
   const freeError =
     !Number.isInteger(freeNumber) || freeNumber < 0 || freeNumber > 50 ? 'Use a whole number from 0 to 50.' : undefined;
+  const [confirming, setConfirming] = useState(false);
+  const layoutChanged =
+    settings !== null && (mode !== settings.defaultDisplayMode || single !== settings.defaultAccordionSingleOpen);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSaved(false);
-    if (!freeError) save.mutate();
+    if (freeError) return;
+    // changing the default layout changes every chapter that follows it: say how many first
+    if (layoutChanged && settings.inheritingChapters > 0) setConfirming(true);
+    else save.mutate();
   };
 
   return (
@@ -283,6 +289,29 @@ function SettingsCard({ categoryId, settings }: { categoryId: string; settings: 
         />
         <ErrorAlert error={save.error} title="The settings weren’t saved" />
         {saved && <Alert tone="success" title="Settings saved." />}
+        {confirming && settings && (
+          <Dialog
+            open
+            onClose={() => setConfirming(false)}
+            title="Change the default layout?"
+            description={`${settings.inheritingChapters} ${settings.inheritingChapters === 1 ? 'chapter follows' : 'chapters follow'} the default page layout and will change with it. Chapters with their own layout keep it.`}
+            footer={
+              <>
+                <Button variant="secondary" onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => {
+                    setConfirming(false);
+                    save.mutate();
+                  }}
+                >
+                  Change the default
+                </Button>
+              </>
+            }
+          />
+        )}
         <div>
           <Button type="submit" loading={save.isPending}>
             {settings ? 'Save settings' : 'Set up Learning'}
@@ -504,6 +533,15 @@ function TreeCard({ categoryId }: { categoryId: string }) {
                   {n.freeOverride === false && <Badge tone="premium">Needs a plan</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1">
+                  {levels.find((l) => l.depth === n.depth)?.holdsDisplaySettings && (
+                    <Link
+                      className={buttonClasses('ghost', 'sm')}
+                      aria-label={`Page layout of ${n.title}`}
+                      to={`/admin/learning/${categoryId}/chapters/${n.id}/display`}
+                    >
+                      Layout
+                    </Link>
+                  )}
                   {!child && (
                     <Link
                       className={buttonClasses('secondary', 'sm')}

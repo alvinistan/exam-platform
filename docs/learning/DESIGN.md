@@ -448,10 +448,10 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Area | Endpoints (prefix) |
 |---|---|
 | Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
-| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies; Accordion loads on expand, Scroll loads in order) |
+| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies, Phase 7; Accordion loads on expand, Scroll loads in order) |
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
 | Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
-| Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
+| Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` (built, Phase 5) |
 | Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
 | Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
@@ -641,3 +641,33 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
   the file, `SectionCatalog` and the database check equal.
 - **Student pages.** No student endpoint changes yet; the subtopic page with its sections arrives with the display
   settings (Phase 5).
+
+**Phase 5 (display settings, the student page and paid chapters)**
+
+- **Who may ask.** content-service has its own identity client, `content-service`, with scope
+  `billing.learning-access` and secret `CONTENT_SERVICE_CLIENT_SECRET`. Without the secret every paid chapter stays
+  locked (reason `UNAVAILABLE`), as when subscription-service doesn't answer within 2 s.
+- **Decision.** `POST /internal/learning-access-decisions {studentId, categoryId}` answers `{allowed, reason, until}`.
+  The reason is `NO_PLAN` (no active entitlement) or `PLAN_EXCLUDES_LEARNING` (a plan without this category's
+  lessons). content-service asks only for chapters outside the free rule, and on every page; nothing is cached.
+- **Manual grants.** Admin → Access → "Give Premium" now has "Also open every paid chapter in Learn", on by default,
+  because a manual grant already covers every exam. Entitlements made before V8 keep `NONE` (D8).
+- **Which plans.** A plan always covers exams; Learning is an addition to it (`NONE`, `ALL` or `CATEGORIES`). There is
+  no lessons-only plan yet. Pricing shows "Every lesson in Learn" or "Lessons in n categories".
+- **Category access.** `GET /api/lessons/categories/{id}/access` (signed in) lets the category and chapter pages mark
+  paid chapters "With a plan" only for students whose plan doesn't open them.
+- **Locked page.** `access: LOCKED` sends section names and topic titles only; topic descriptions are left out too.
+  The page explains why and links to Plans, or says the plan couldn't be checked.
+- **Topic bodies.** Each topic shows "The lesson for this topic is being written" until documents arrive (Phase 7),
+  rather than invented text.
+- **Display Settings.** The page is `/admin/learning/{category}/chapters/{id}/display`, linked as **Layout** on chapter
+  rows. It has mode cards, accordion choices, the section open at first, the chapter's sections (the same overrides as
+  the tree's dialog), Save, Reset, an unsaved-changes guard and Preview. Changing the category default asks first,
+  saying how many chapters follow it (`inheritingChapters`).
+- **Section open at first.** Accordion only. It must be a section students see in the chapter when saved, and it is
+  dropped (back to the first section) if that section is later hidden or deleted (`ON DELETE SET NULL`).
+- **Preview.** `GET /api/admin/lessons/nodes/{id}/preview` builds the same page from every item of any state, with no
+  access check, shown at `/admin/learning/{category}/items/{id}/preview`.
+- **Student routes.** `/learn/{category}/chapters/{chapter}/subtopics/{subtopic}` (the design's shorter
+  `/learn/:category/:chapter/:subtopic` would clash with the existing chapter route). Previous and next run through
+  every published subtopic of the category in reading order, across chapters.

@@ -36,6 +36,14 @@ platform:
 content:
   # catalog-service, asked whether a category exists before Learning is turned on for it
   catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+  # Learning Phase 5: subscription-service says whether a plan unlocks a category's paid chapters. It is asked with this
+  # service's own token (ADR-005). Without CONTENT_SERVICE_CLIENT_SECRET paid chapters stay locked (fail closed).
+  subscription-url: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
+  service-client:
+    token-uri: ${IDENTITY_TOKEN_URI:http://localhost:8081/oauth2/token}
+    client-id: content-service
+    client-secret: ${CONTENT_SERVICE_CLIENT_SECRET:}
+    timeout: 2s
 
 management:
   endpoints:

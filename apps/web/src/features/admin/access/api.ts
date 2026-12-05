@@ -23,6 +23,8 @@ export interface Entitlement {
   revokedAt: string | null;
   revokedReason: string | null;
   createdAt: string;
+  /** Whether it also opens every category's paid Learn chapters. */
+  learningScope: 'NONE' | 'ALL' | 'CATEGORIES';
 }
 
 export const accessAdminKeys = {
@@ -45,8 +47,11 @@ export function useEntitlements() {
   });
 }
 
-export const grantEntitlement = (studentId: string, endsAt: string, reason: string) =>
-  apiFetch<Entitlement>('/admin/billing/entitlements', { method: 'POST', json: { studentId, endsAt, reason } });
+export const grantEntitlement = (studentId: string, endsAt: string, reason: string, learningScope: 'NONE' | 'ALL') =>
+  apiFetch<Entitlement>('/admin/billing/entitlements', {
+    method: 'POST',
+    json: { studentId, endsAt, reason, learningScope },
+  });
 
 export const revokeEntitlement = (id: string, reason: string) =>
   apiFetch<undefined>(`/admin/billing/entitlements/${id}/revoke`, { method: 'POST', json: { reason } });

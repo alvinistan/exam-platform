@@ -74,6 +74,7 @@ services:
       GUEST_KEEP_FOR: ${GUEST_KEEP_FOR:-7d}
       # Optional: lets knowledge-service send reviewed-ready AI drafts to the question bank (AI extension Phase 9).
       KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
+      CONTENT_SERVICE_CLIENT_SECRET: ${CONTENT_SERVICE_CLIENT_SECRET:-}
 
   catalog-service:
     <<: *service
@@ -189,6 +190,10 @@ services:
       DB_USERNAME: content_svc
       DB_PASSWORD: ${CONTENT_DB_PASSWORD}
       CATALOG_SERVICE_URL: http://catalog-service:8082
+      # Learning Phase 5: paid chapters are checked with subscription-service. Without the secret they stay locked.
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      IDENTITY_TOKEN_URI: http://identity-service:8081/oauth2/token
+      CONTENT_SERVICE_CLIENT_SECRET: ${CONTENT_SERVICE_CLIENT_SECRET:-}
 
   gateway:
     build: { <<: *service-build, args: { MODULE: gateway } }

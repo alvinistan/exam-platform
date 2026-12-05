@@ -1,5 +1,7 @@
 package com.leenex.exam.content.lessons;
 
+import com.leenex.exam.content.display.DisplayService;
+import com.leenex.exam.content.sections.SectionService;
 import com.leenex.exam.content.settings.LearningSettingsService;
 import com.leenex.exam.content.settings.Level;
 import com.leenex.exam.content.tree.Node;
@@ -42,8 +44,35 @@ public class LessonCatalogService {
     public record TreeView(UUID categoryId, List<PublicLevel> levels, List<PublicNode> nodes) {
     }
 
+    /** @param display the chapter's page layout (Scroll or Accordion) */
     public record ChapterView(UUID categoryId, List<PublicLevel> levels, List<PublicNode> path, PublicNode chapter,
-                              List<PublicNode> nodes) {
+                              List<PublicNode> nodes, DisplayService.Display display) {
+    }
+
+    /** @param description left out while the chapter is locked */
+    public record PageTopic(UUID id, String title, String description) {
+    }
+
+    public record PageSection(UUID id, String key, String name, String iconKey, List<PageTopic> topics) {
+    }
+
+    public record Neighbour(UUID id, String title, UUID chapterId) {
+    }
+
+    /**
+     * A subtopic's learning page (DESIGN §4, §7).
+     *
+     * @param access  OPEN, or LOCKED (titles, sections and topic titles only; never bodies)
+     * @param reason  why it is locked: NO_PLAN, PLAN_EXCLUDES_LEARNING or UNAVAILABLE (couldn't check); null if open
+     * @param preview true when an admin previews it (drafts included, no access check)
+     */
+    public record SubtopicPage(UUID categoryId, List<PublicLevel> levels, List<PublicNode> path, PublicNode chapter,
+                               PublicNode subtopic, DisplayService.Display display, String access, String reason,
+                               boolean preview, List<PageSection> sections, Neighbour previous, Neighbour next) {
+    }
+
+    /** Whether the student's plan unlocks this category's paid chapters (free ones are open to every student). */
+    public record CategoryAccess(UUID categoryId, boolean paidChapters, String reason, java.time.OffsetDateTime until) {
     }
 
     private record Visible(List<Level> levels, int freeCount, Map<UUID, Node> byId, List<Node> nodes) {
@@ -51,10 +80,17 @@ public class LessonCatalogService {
 
     private final JdbcClient jdbc;
     private final TreeService tree;
+    private final SectionService sections;
+    private final DisplayService display;
+    private final LearningAccessClient access;
 
-    public LessonCatalogService(JdbcClient jdbc, TreeService tree) {
+    public LessonCatalogService(JdbcClient jdbc, TreeService tree, SectionService sections, DisplayService display,
+                                LearningAccessClient access) {
         this.jdbc = jdbc;
         this.tree = tree;
+        this.sections = sections;
+        this.display = display;
+        this.access = access;
     }
 
     /** Categories with Learning turned on and at least one published top-level item. */
@@ -99,7 +135,107 @@ public class LessonCatalogService {
                 nodes.add(view(n, v, chapterDepth));
             }
         }
-        return new ChapterView(categoryId, levels(v.levels()), path, view(chapter, v, chapterDepth), nodes);
+        DisplayService.Display layout = display.effectiveFor(nodeId);
+        return new ChapterView(categoryId, levels(v.levels()), path, view(chapter, v, chapterDepth), nodes,
+                new DisplayService.Display(layout.mode(), layout.accordionSingleOpen(), null));
+    }
+
+    /**
+     * A published subtopic for a signed-in student. A free chapter is open; any other asks subscription-service, and
+     * stays locked when it can't be asked (fail closed).
+     */
+    public SubtopicPage subtopic(UUID nodeId, UUID studentId) {
+        UUID categoryId = categoryOf(nodeId);
+        Visible v = visible(categoryId);
+        Node n = v.byId().get(nodeId);
+        if (n == null || n.depth() != sectionDepth(v.levels())) {
+            throw notFound();
+        }
+        PublicNode chapter = chapterOf(n, v);
+        String reason = null;
+        if (!Boolean.TRUE.equals(chapter.free())) {
+            LearningAccessClient.Decision d = access.decide(studentId, categoryId);
+            reason = d.allowed() ? null : d.reason();
+        }
+        return page(categoryId, n, v, reason, false);
+    }
+
+    /** What a student would see, for an admin: any state, no access check (Admin → Learning → Preview). */
+    public SubtopicPage preview(UUID nodeId) {
+        UUID categoryId = categoryOf(nodeId);
+        List<Level> levels = LearningSettingsService.levelsOf(jdbc, categoryId);
+        Integer freeCount = jdbc.sql("SELECT free_chapter_count FROM category_learning WHERE category_id = :c")
+                .param("c", categoryId).query(Integer.class).single();
+        Map<UUID, Node> byId = new HashMap<>();
+        List<Node> all = tree.nodesOf(categoryId);
+        all.forEach(x -> byId.put(x.id(), x));
+        Visible v = new Visible(levels, freeCount, byId, readingOrder(all));
+        Node n = byId.get(nodeId);
+        if (levels.isEmpty() || n == null || n.depth() != sectionDepth(levels)) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Preview a " + levels.getLast().name().toLowerCase()
+                    + "; that's where sections and topics are.");
+        }
+        return page(categoryId, n, v, null, true);
+    }
+
+    public CategoryAccess categoryAccess(UUID categoryId, UUID studentId) {
+        visible(categoryId);
+        LearningAccessClient.Decision d = access.decide(studentId, categoryId);
+        return new CategoryAccess(categoryId, d.allowed(), d.reason(), d.until());
+    }
+
+    private SubtopicPage page(UUID categoryId, Node n, Visible v, String lockedReason, boolean preview) {
+        int chapterDepth = chapterDepth(v.levels());
+        List<PublicNode> path = new ArrayList<>();
+        for (UUID p = n.parentId(); p != null; p = v.byId().get(p).parentId()) {
+            path.addFirst(view(v.byId().get(p), v, chapterDepth));
+        }
+        PublicNode chapter = chapterOf(n, v);
+        boolean locked = lockedReason != null;
+        Map<UUID, List<PageTopic>> topics = new HashMap<>();
+        jdbc.sql("""
+                        SELECT id, section_id, title, description FROM section_topic
+                         WHERE node_id = :id AND enabled AND student_visible ORDER BY position""")
+                .param("id", n.id())
+                .query((rs, i) -> topics.computeIfAbsent(rs.getObject("section_id", UUID.class), k -> new ArrayList<>())
+                        .add(new PageTopic(rs.getObject("id", UUID.class), rs.getString("title"),
+                                locked ? null : rs.getString("description"))))
+                .list();
+        List<PageSection> shown = sections.forItem(n.id()).sections().stream()
+                .filter(s -> s.shown() && s.studentVisible())
+                .map(s -> new PageSection(s.sectionId(), s.key(), s.effective().name(), s.iconKey(),
+                        topics.getOrDefault(s.sectionId(), List.of())))
+                .toList();
+        int sectionDepth = sectionDepth(v.levels());
+        List<Node> pages = v.nodes().stream().filter(x -> x.depth() == sectionDepth).toList();
+        int at = pages.indexOf(n);
+        return new SubtopicPage(categoryId, levels(v.levels()), path, chapter,
+                view(n, v, chapterDepth), display.effectiveFor(chapter.id()), locked ? "LOCKED" : "OPEN", lockedReason,
+                preview, shown, at > 0 ? neighbour(pages.get(at - 1), v) : null,
+                at >= 0 && at < pages.size() - 1 ? neighbour(pages.get(at + 1), v) : null);
+    }
+
+    private Neighbour neighbour(Node n, Visible v) {
+        return new Neighbour(n.id(), n.title(), chapterOf(n, v).id());
+    }
+
+    /** The node's ancestor on the chapter level, or the node itself when it is on that level. */
+    private PublicNode chapterOf(Node n, Visible v) {
+        int chapterDepth = chapterDepth(v.levels());
+        Node c = n;
+        while (c.depth() > chapterDepth) {
+            c = v.byId().get(c.parentId());
+        }
+        return view(c, v, chapterDepth);
+    }
+
+    private UUID categoryOf(UUID nodeId) {
+        return jdbc.sql("SELECT category_id FROM learning_node WHERE id = :id").param("id", nodeId)
+                .query(UUID.class).optional().orElseThrow(LessonCatalogService::notFound);
+    }
+
+    private static int sectionDepth(List<Level> levels) {
+        return levels.isEmpty() ? -1 : levels.getLast().depth();
     }
 
     private Visible visible(UUID categoryId) {

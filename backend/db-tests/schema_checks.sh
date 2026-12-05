@@ -117,6 +117,12 @@ ok   billing "activate subscription"      "INSERT INTO subscription (id,student_
 deny billing "one payment can't create two periods" "INSERT INTO subscription (id,student_id,plan_id,transaction_id,status,starts_at,ends_at) VALUES (gen_random_uuid(),'$U1','$P1','$X1','ACTIVE',now(),now()+interval '6 months')"
 deny billing "manual entitlement needs granted_by" "INSERT INTO entitlement (id,student_id,source,starts_at,ends_at) VALUES (gen_random_uuid(),'$U1','MANUAL',now(),now()+interval '1 day')"
 deny billing "revocation needs a reason"  "INSERT INTO entitlement (id,student_id,source,granted_by,starts_at,ends_at,revoked_at) VALUES (gen_random_uuid(),'$U1','MANUAL','$U1',now(),now()+interval '1 day',now())"
+ok   billing "existing plans open no lessons"  "DO \$\$ BEGIN IF (SELECT learning_scope FROM subscription_plan WHERE id='$P1') <> 'NONE' THEN RAISE EXCEPTION 'default'; END IF; END \$\$"
+deny billing "unknown learning scope"         "UPDATE subscription_plan SET learning_scope='SOME' WHERE id='$P1'"
+ok   billing "a plan opens chosen categories" "UPDATE subscription_plan SET learning_scope='CATEGORIES' WHERE id='$P1'; INSERT INTO plan_learning_category (plan_id,category_id) VALUES ('$P1','$U1')"
+deny billing "a category listed twice"        "INSERT INTO plan_learning_category (plan_id,category_id) VALUES ('$P1','$U1')"
+ok   billing "an entitlement keeps its own copy" "INSERT INTO entitlement (id,student_id,source,granted_by,grant_reason,starts_at,ends_at,learning_scope) VALUES ('86000000-0000-0000-0000-000000000001','$U1','MANUAL','$U1','Trial',now(),now()+interval '1 day','CATEGORIES'); INSERT INTO entitlement_learning_category (entitlement_id,category_id) VALUES ('86000000-0000-0000-0000-000000000001','$U1')"
+deny billing "an entitlement's unknown learning scope" "UPDATE entitlement SET learning_scope='SOME' WHERE id='86000000-0000-0000-0000-000000000001'"
 deny billing "sale price needs its dates"  "UPDATE subscription_plan SET sale_price_lkr_minor=300000 WHERE id='$P1'"
 ok   billing "plan on sale"               "UPDATE subscription_plan SET sale_price_lkr_minor=300000, sale_starts_at=now(), sale_ends_at=now()+interval '7 days' WHERE id='$P1'"
 deny billing "code must be capitals"      "INSERT INTO discount_code (id,code,percent_off,starts_at,ends_at) VALUES (gen_random_uuid(),'launch',10,now(),now()+interval '1 day')"
@@ -427,5 +433,17 @@ deny content "a topic in another category's section" "${TP} (gen_random_uuid(),'
 deny content "a topic without a title"           "${TP} (gen_random_uuid(),'$LN2','$LS1','$LC','  ',1)"
 deny content "a section with topics can't be deleted" "DELETE FROM section_definition WHERE id='$LS1'"
 ok   content "deleting an item takes its topics and overrides" "BEGIN; DELETE FROM learning_node WHERE id='$LN2'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM section_topic) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$; ROLLBACK"
+
+echo "== content: display settings (Learning Phase 5)"
+LCD=87000000-0000-0000-0000-000000000001; LND=87000000-0000-0000-0000-000000000002; LTD=87000000-0000-0000-0000-000000000003; LSD=87000000-0000-0000-0000-000000000004
+ok   content "a chapter for layouts"             "INSERT INTO category_learning (category_id) VALUES ('$LCD'); INSERT INTO node_type (id,category_id,depth,key,name,plural_name,holds_display_settings) VALUES ('$LTD','$LCD',0,'chapter','Chapter','Chapters',true); ${NODE}) VALUES ('$LND','$LCD','$LTD',NULL,'Cells','cells',0); ${SD} ('$LSD','$LCD','learn','Learn',0,ARRAY['paragraph'])"
+ok   content "a chapter's own layout"            "INSERT INTO display_setting (node_id,category_id,mode,accordion_single_open,default_expanded_section_id) VALUES ('$LND','$LCD','ACCORDION',true,'$LSD')"
+deny content "one layout row per chapter"        "INSERT INTO display_setting (node_id,category_id,mode) VALUES ('$LND','$LCD','SCROLL')"
+deny content "an unknown layout"                 "UPDATE display_setting SET mode='GRID' WHERE node_id='$LND'"
+deny content "version 0"                         "UPDATE display_setting SET config_version=0 WHERE node_id='$LND'"
+ok   content "null means the category default"  "UPDATE display_setting SET mode=NULL, accordion_single_open=NULL WHERE node_id='$LND'"
+deny content "an open section from another category" "UPDATE display_setting SET default_expanded_section_id='$LS2' WHERE node_id='$LND'"
+ok   content "deleting the open section keeps the row" "BEGIN; DELETE FROM section_definition WHERE id='$LSD'; DO \$\$ BEGIN IF (SELECT default_expanded_section_id FROM display_setting WHERE node_id='$LND') IS NOT NULL THEN RAISE EXCEPTION 'kept'; END IF; END \$\$; ROLLBACK"
+ok   content "deleting the chapter removes its layout" "BEGIN; DELETE FROM learning_node WHERE id='$LND'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM display_setting) THEN RAISE EXCEPTION 'left'; END IF; END \$\$; ROLLBACK"
 
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

@@ -81,13 +81,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [categoryId, levels, path, chapter, nodes]
+                required: [categoryId, levels, path, chapter, nodes, display]
                 properties:
                   categoryId: { type: string, format: uuid }
                   levels: { type: array, items: { $ref: '#/components/schemas/PublicLevel' } }
                   path: { type: array, items: { $ref: '#/components/schemas/PublicNode' } }
                   chapter: { $ref: '#/components/schemas/PublicNode' }
                   nodes: { type: array, items: { $ref: '#/components/schemas/PublicNode' } }
+                  display: { $ref: '#/components/schemas/Display' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/admin/lessons/categories:
     get:
@@ -637,22 +638,50 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/categories/{categoryId}/access:
+    get:
+      tags: [Lessons]
+      operationId: getLearningAccess
+      summary: Whether the signed-in student's plan opens this category's paid chapters
+      description: Asked fresh every time; the first chapter of each subject is free whatever this says.
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      responses:
+        '200':
+          description: The answer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categoryId, paidChapters]
+                properties:
+                  categoryId: { type: string, format: uuid }
+                  paidChapters: { type: boolean }
+                  reason: { oneOf: [{ $ref: '#/components/schemas/LockReason' }, { type: 'null' }] }
+                  until: { type: [string, 'null'], format: date-time }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/lessons/subtopics/{nodeId}:
     get:
-      tags: [Planned]
+      tags: [Lessons]
       operationId: getLessonSubtopic
-      summary: (Phase 5) A subtopic's effective learning sections, topic titles and access
+      summary: A published subtopic's page for a signed-in student
+      description: >-
+        404 unless the subtopic and everything above it are published and the category shows under Learn. A free
+        chapter (inside the category's free count, or marked always free) is open. Any other asks subscription-service
+        (POST /internal/learning-access-decisions, 2 s); when it says no or can't be asked, the page is LOCKED: section
+        names and topic titles only, never descriptions or bodies (fail closed).
       parameters:
         - { $ref: '#/components/parameters/NodeId' }
       responses:
-        '200': { description: Sections after overrides; no bodies. }
+        '200': { description: The page., content: { application/json: { schema: { $ref: '#/components/schemas/SubtopicPage' } } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/lessons/subtopics/{nodeId}/sections/{sectionId}:
     get:
       tags: [Planned]
       operationId: getLessonSectionContent
-      summary: (Phase 5) Published topic bodies of one section; 403 LESSON_LOCKED without access
+      summary: (Phase 7) Published topic bodies of one section; 403 LESSON_LOCKED without access
       parameters:
         - { $ref: '#/components/parameters/NodeId' }
         - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -662,16 +691,67 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/admin/lessons/nodes/{nodeId}/display:
-    put:
-      tags: [Planned]
-      operationId: putDisplaySetting
-      summary: (Phase 5) Save a chapter's Scroll / Accordion setting (presentation only)
+    get:
+      tags: [Admin lessons]
+      operationId: getDisplaySetting
+      summary: A chapter's page layout, what it stores and what applies
       parameters:
         - { $ref: '#/components/parameters/NodeId' }
       responses:
-        '200': { description: Saved. }
+        '200': { description: The layout., content: { application/json: { schema: { $ref: '#/components/schemas/ChapterDisplay' } } } }
+        '400': { description: "The item isn't on the chapter level.", content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin lessons]
+      operationId: putDisplaySetting
+      summary: Save a chapter's layout (presentation only; null fields use the category default)
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [configVersion]
+              properties:
+                mode: { oneOf: [{ $ref: '#/components/schemas/DisplayMode' }, { type: 'null' }] }
+                accordionSingleOpen: { type: [boolean, 'null'] }
+                defaultExpandedSectionId: { type: [string, 'null'], format: uuid, description: 'Accordion only; a section students see in this chapter.' }
+                configVersion: { type: integer, minimum: 0, description: The version you loaded (0 when nothing is stored). }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/ChapterDisplay' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin lessons]
+      operationId: resetDisplaySetting
+      summary: Back to the category's default layout
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200': { description: Reset., content: { application/json: { schema: { $ref: '#/components/schemas/ChapterDisplay' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/nodes/{nodeId}/preview:
+    get:
+      tags: [Admin lessons]
+      operationId: previewSubtopic
+      summary: A subtopic's page as a student would see it, drafts included, no access check
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200': { description: The page (preview true)., content: { application/json: { schema: { $ref: '#/components/schemas/SubtopicPage' } } } }
+        '400': { description: "The item isn't on the deepest level.", content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -701,6 +781,77 @@ components:
       description: The catalogue category id (catalog-service owns categories).
       schema: { type: string, format: uuid }
   schemas:
+    Display:
+      type: object
+      required: [mode, accordionSingleOpen]
+      properties:
+        mode: { $ref: '#/components/schemas/DisplayMode' }
+        accordionSingleOpen: { type: boolean }
+        defaultExpandedSectionId: { type: [string, 'null'], format: uuid, description: 'Accordion: open at first; null = the first section.' }
+    ChapterDisplay:
+      type: object
+      required: [nodeId, categoryId, title, configVersion, categoryDefault, effective]
+      properties:
+        nodeId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        title: { type: string }
+        stored:
+          description: Null when never configured (or reset); null fields follow the category.
+          oneOf:
+            - type: object
+              properties:
+                mode: { oneOf: [{ $ref: '#/components/schemas/DisplayMode' }, { type: 'null' }] }
+                accordionSingleOpen: { type: [boolean, 'null'] }
+                defaultExpandedSectionId: { type: [string, 'null'], format: uuid }
+            - type: 'null'
+        configVersion: { type: integer, description: 0 when nothing is stored. }
+        categoryDefault: { $ref: '#/components/schemas/Display' }
+        effective: { $ref: '#/components/schemas/Display' }
+    LockReason:
+      type: string
+      enum: [NO_PLAN, PLAN_EXCLUDES_LEARNING, UNAVAILABLE]
+      description: "UNAVAILABLE: the plan couldn't be checked, so the page stays locked."
+    SubtopicPage:
+      type: object
+      required: [categoryId, levels, path, chapter, subtopic, display, access, preview, sections]
+      properties:
+        categoryId: { type: string, format: uuid }
+        levels: { type: array, items: { $ref: '#/components/schemas/PublicLevel' } }
+        path: { type: array, description: 'Everything above the subtopic, top first.', items: { $ref: '#/components/schemas/PublicNode' } }
+        chapter: { $ref: '#/components/schemas/PublicNode' }
+        subtopic: { $ref: '#/components/schemas/PublicNode' }
+        display: { $ref: '#/components/schemas/Display' }
+        access: { type: string, enum: [OPEN, LOCKED] }
+        reason: { oneOf: [{ $ref: '#/components/schemas/LockReason' }, { type: 'null' }] }
+        preview: { type: boolean }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [id, key, name, iconKey, topics]
+            properties:
+              id: { type: string, format: uuid }
+              key: { type: string }
+              name: { type: string }
+              iconKey: { type: string }
+              topics:
+                type: array
+                items:
+                  type: object
+                  required: [id, title]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    description: { type: [string, 'null'], description: Left out while locked. }
+        previous: { oneOf: [{ $ref: '#/components/schemas/Neighbour' }, { type: 'null' }] }
+        next: { oneOf: [{ $ref: '#/components/schemas/Neighbour' }, { type: 'null' }] }
+    Neighbour:
+      type: object
+      required: [id, title, chapterId]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        chapterId: { type: string, format: uuid }
     Section:
       type: object
       required: [id, key, name, iconKey, position, enabled, studentVisible, contentTypes, topics, version]
@@ -815,7 +966,7 @@ components:
       description: Students see an item only when it and every item above it are PUBLISHED.
     LearningSettings:
       type: object
-      required: [categoryId, enabled, freeChapterCount, defaultDisplayMode, defaultAccordionSingleOpen, version, levels, nodes, publishedNodes]
+      required: [categoryId, enabled, freeChapterCount, defaultDisplayMode, defaultAccordionSingleOpen, version, levels, nodes, publishedNodes, inheritingChapters]
       properties:
         categoryId: { type: string, format: uuid }
         enabled: { type: boolean }
@@ -826,6 +977,7 @@ components:
         levels: { type: integer }
         nodes: { type: integer }
         publishedNodes: { type: integer }
+        inheritingChapters: { type: integer, description: 'Chapters that follow the default layout, so changing it changes them.' }
     Level:
       type: object
       required: [id, depth, key, name, pluralName, holdsDisplaySettings, holdsSections]

@@ -38,7 +38,7 @@ public class PlanController {
     public record PlanView(UUID id, String name, String description, String scopeType, UUID categoryId,
                            List<ExamRef> exams, int durationMonths, Long priceLkrMinor, Long priceUsdMinor,
                            Plans.Limits limits, Long salePriceLkrMinor, Long salePriceUsdMinor,
-                           java.time.OffsetDateTime saleEndsAt) {
+                           java.time.OffsetDateTime saleEndsAt, Plans.Learning learning) {
     }
 
     /**
@@ -74,7 +74,7 @@ public class PlanController {
                         p.examIds().stream().map(published::get).filter(java.util.Objects::nonNull)
                                 .map(e -> new ExamRef(e.examId(), e.title(), e.slug())).toList(),
                         p.durationMonths(), p.priceLkrMinor(), p.priceUsdMinor(), p.limits(), saleLkr, saleUsd,
-                        saleLkr == null && saleUsd == null ? null : p.sale().endsAt());
+                        saleLkr == null && saleUsd == null ? null : p.sale().endsAt(), p.learning());
     }
 
     private static Long saleIn(Plans.Plan p, String currency, java.time.Instant now) {
