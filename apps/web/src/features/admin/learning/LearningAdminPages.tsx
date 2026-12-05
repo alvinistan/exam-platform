@@ -41,6 +41,7 @@ import {
   type LevelInput,
   type NodeState,
 } from './api';
+import { PackagesCard } from './PackagesCard';
 
 const STATE_LABEL: Record<NodeState, string> = {
   DRAFT: 'Draft',
@@ -195,6 +196,7 @@ export function LearningCategoryPage() {
                   chapterLevel={levels.data.chapterLevel}
                   inUse={levels.data.inUse}
                 />
+                {levels.data.levels.length > 0 && <PackagesCard categoryId={categoryId} levels={levels.data.levels} />}
                 {levels.data.levels.length > 0 && <TreeCard categoryId={categoryId} />}
               </>
             ))}

@@ -34,6 +34,7 @@ public final class FakeCatalog {
     private static final List<Request> REQUESTS = Collections.synchronizedList(new ArrayList<>());
     private static volatile Function<Request, Reply> drafts;
     private static volatile Function<Request, Reply> admin;
+    private static volatile Function<Request, Reply> lessons;
 
     private FakeCatalog() {
     }
@@ -46,6 +47,7 @@ public final class FakeCatalog {
         REQUESTS.clear();
         drafts = null;
         admin = null;
+        lessons = null;
     }
 
     public static List<Request> requests() {
@@ -67,6 +69,18 @@ public final class FakeCatalog {
         admin = reply;
     }
 
+    /**
+     * Replaces the answer of content-service's lesson admin endpoints ({@code /api/admin/lessons/…}), which knowledge
+     * packages call to create chapters and subtopics. By default they answer 200 with nothing created.
+     */
+    public static void answerLessons(Function<Request, Reply> reply) {
+        lessons = reply;
+    }
+
+    public static List<Request> lessons() {
+        return requests().stream().filter(r -> r.path().startsWith("/api/admin/lessons/")).toList();
+    }
+
     public static List<Request> admin(String what) {
         return requests().stream().filter(r -> r.path().equals("/api/admin/catalog/" + what)).toList();
     }
@@ -85,7 +99,8 @@ public final class FakeCatalog {
     private static void handle(HttpExchange ex) throws IOException {
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String path = ex.getRequestURI().getPath();
-        JsonNode json = path.equals("/internal/ai-drafts") || path.startsWith("/api/admin/catalog/") ? JSON.readTree(body) : null;
+        JsonNode json = path.equals("/internal/ai-drafts") || path.startsWith("/api/admin/catalog/")
+                || path.startsWith("/api/admin/lessons/") ? JSON.readTree(body) : null;
         Request r = new Request(path, ex.getRequestHeaders().getFirst("Authorization"), body, json);
         REQUESTS.add(r);
         Reply reply;
@@ -101,6 +116,10 @@ public final class FakeCatalog {
             Reply custom = a == null ? null : a.apply(r);
             reply = custom != null ? custom : new Reply(201, JSON.writeValueAsString(Map.of("id", UUID.randomUUID().toString(),
                     "version", 0)));
+        } else if (path.startsWith("/api/admin/lessons/") && ex.getRequestMethod().equals("POST")) {
+            Function<Request, Reply> l = lessons;
+            Reply custom = l == null ? null : l.apply(r);
+            reply = custom != null ? custom : new Reply(200, "{\"created\": 0, \"retitled\": 0, \"unchanged\": 0}");
         } else {
             reply = new Reply(404, "{}");
         }
