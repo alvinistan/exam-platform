@@ -115,8 +115,6 @@ jobs:
 
     services:
       postgres:
-        # A fresh database, so the Debian-based pgvector image is fine here (production uses
-        # infra/docker/postgres.Dockerfile, which keeps the Alpine base of the existing volume).
         image: pgvector/pgvector:0.8.1-pg16
         env:
           POSTGRES_PASSWORD: ci-only-password
@@ -412,27 +410,34 @@ jobs:
 
           mkdir -p "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
-
           printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
 
           printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-          echo "SSH configuration complete."
+          echo "SSH files configured."
+          echo "Known-host fingerprints:"
+          ssh-keygen -lf "$HOME/.ssh/known_hosts"
 
-      - name: Verify SSH connection
+      - name: Verify SSH host-key match and connection
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
         run: |
           set -euo pipefail
 
+          echo "Checking host-key lookup..."
+          ssh-keygen -F "$EC2_HOST" -f "$HOME/.ssh/known_hosts"
+
+          echo "Testing SSH connection..."
           ssh \
             -i "$HOME/.ssh/id_ed25519" \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
             "$EC2_USER@$EC2_HOST" \
             'echo SSH connection successful'
 
@@ -448,6 +453,7 @@ jobs:
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o BatchMode=yes \
             "$EC2_USER@$EC2_HOST" \
             'bash -s' <<'REMOTE'
 
