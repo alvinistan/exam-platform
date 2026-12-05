@@ -14,7 +14,7 @@ public class EntitlementRepository {
 
     public record EntitlementRow(UUID id, UUID studentId, String source, OffsetDateTime startsAt, OffsetDateTime endsAt,
                                  OffsetDateTime revokedAt, String revokedReason, String grantReason, UUID grantedBy,
-                                 OffsetDateTime createdAt) {
+                                 OffsetDateTime createdAt, String learningScope) {
 
         public String state(Instant now) {
             if (revokedAt != null) {
@@ -28,7 +28,8 @@ public class EntitlementRepository {
     }
 
     private static final String COLUMNS = """
-            id, student_id, source, starts_at, ends_at, revoked_at, revoked_reason, grant_reason, granted_by, created_at
+            id, student_id, source, starts_at, ends_at, revoked_at, revoked_reason, grant_reason, granted_by, created_at,
+            learning_scope
             """;
 
     private final JdbcClient jdbc;
@@ -150,14 +151,39 @@ public class EntitlementRepository {
     }
 
     public void insertManual(UUID id, UUID studentId, OffsetDateTime startsAt, OffsetDateTime endsAt, String reason,
-                             UUID grantedBy) {
+                             UUID grantedBy, String learningScope) {
         jdbc.sql("""
-                INSERT INTO entitlement (id, student_id, source, starts_at, ends_at, grant_reason, granted_by)
-                VALUES (:id, :student, 'MANUAL', :starts, :ends, :reason, :by)
+                INSERT INTO entitlement (id, student_id, source, starts_at, ends_at, grant_reason, granted_by,
+                                         learning_scope)
+                VALUES (:id, :student, 'MANUAL', :starts, :ends, :reason, :by, :learning)
                 """)
                 .param("id", id).param("student", studentId).param("starts", startsAt).param("ends", endsAt)
-                .param("reason", reason).param("by", grantedBy)
+                .param("reason", reason).param("by", grantedBy).param("learning", learningScope)
                 .update();
+    }
+
+    /** Whether the student's Learning access right now covers the category, and whether they hold any plan at all. */
+    public record LearningCoverage(boolean covered, boolean anyActive, OffsetDateTime until) {
+    }
+
+    /**
+     * Learning Phase 5: an active entitlement whose Learning scope is ALL, or CATEGORIES including this category,
+     * unlocks the category's paid chapters. Checked on every request; never cached (FR-SUB-08).
+     */
+    public LearningCoverage learningCoverage(UUID studentId, UUID categoryId, Instant now) {
+        OffsetDateTime at = OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC);
+        return jdbc.sql("""
+                SELECT max(e.ends_at) FILTER (WHERE e.learning_scope = 'ALL'
+                           OR (e.learning_scope = 'CATEGORIES' AND EXISTS (SELECT 1 FROM entitlement_learning_category c
+                               WHERE c.entitlement_id = e.id AND c.category_id = :category))) AS until,
+                       count(*) AS active
+                  FROM entitlement e
+                 WHERE e.student_id = :s AND e.revoked_at IS NULL AND e.starts_at <= :now AND e.ends_at > :now
+                """).param("s", studentId).param("category", categoryId).param("now", at)
+                .query((rs, n) -> {
+                    OffsetDateTime until = rs.getObject("until", OffsetDateTime.class);
+                    return new LearningCoverage(until != null, rs.getInt("active") > 0, until);
+                }).single();
     }
 
     public void revoke(UUID id, String reason) {
@@ -170,6 +196,6 @@ public class EntitlementRepository {
                 rs.getString("source"), rs.getObject("starts_at", OffsetDateTime.class),
                 rs.getObject("ends_at", OffsetDateTime.class), rs.getObject("revoked_at", OffsetDateTime.class),
                 rs.getString("revoked_reason"), rs.getString("grant_reason"), rs.getObject("granted_by", UUID.class),
-                rs.getObject("created_at", OffsetDateTime.class));
+                rs.getObject("created_at", OffsetDateTime.class), rs.getString("learning_scope"));
     }
 }

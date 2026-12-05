@@ -13,6 +13,7 @@ import {
   Skeleton,
   TextAreaField,
   TextField,
+  buttonClasses,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -81,9 +82,14 @@ export function TopicsPage() {
           <p className="text-muted">The topics inside each section. Titles are free text; content comes in a later phase.</p>
         </div>
         {topics.isSuccess && (
-          <Button variant="secondary" onClick={() => setCopying(true)}>
-            <Copy aria-hidden="true" className="size-4" /> Copy topics to…
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClasses('secondary', 'md')} to={`/admin/learning/${categoryId}/items/${nodeId}/preview`}>
+              Preview as a student
+            </Link>
+            <Button variant="secondary" onClick={() => setCopying(true)}>
+              <Copy aria-hidden="true" className="size-4" /> Copy topics to…
+            </Button>
+          </div>
         )}
       </div>
       {notice && <Alert tone="success" title={notice} />}

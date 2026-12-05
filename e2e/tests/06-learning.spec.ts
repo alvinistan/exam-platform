@@ -122,3 +122,82 @@ test('admin configures sections and a subtopic’s topics', async ({ page }) => 
   await page.getByLabel('New topic in Learn').press('Enter');
   await expect(page.getByRole('list', { name: 'Topics in Learn' })).toContainText('Core Explanation');
 });
+
+/**
+ * Learning Phase 5 (DESIGN §3.4, §4): a chapter's page layout is set in its Display Settings; a signed-in student reads
+ * a free chapter's subtopic in that layout, and a paid chapter shows its titles locked with a way to the plans.
+ */
+test('students read a free chapter in its layout; a paid chapter stays locked', async ({ page, browser }) => {
+  const stamp = Date.now().toString(36);
+  const name = `Layout e2e ${stamp}`;
+  await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/learning');
+  const category = await apiJson<{ id: string; slug: string }>(page, 'POST', '/admin/catalog/categories', {
+    name,
+    slug: `layout-e2e-${stamp}`,
+    description: 'Layouts checked by the end-to-end tests',
+    displayOrder: 902,
+  });
+  const c = category.id;
+  await apiJson(page, 'PUT', `/admin/lessons/categories/${c}/settings`, {
+    enabled: true,
+    freeChapterCount: 1,
+    defaultDisplayMode: 'SCROLL',
+    defaultAccordionSingleOpen: false,
+    version: null,
+  });
+  await apiJson(page, 'PUT', `/admin/lessons/categories/${c}/levels`, {
+    levels: [
+      { key: 'subject', name: 'Subject', pluralName: 'Subjects' },
+      { key: 'chapter', name: 'Chapter', pluralName: 'Chapters' },
+      { key: 'subtopic', name: 'Subtopic', pluralName: 'Subtopics' },
+    ],
+    chapterLevel: 'chapter',
+  });
+  type Item = { id: string; title: string; slug: string; version: number };
+  const add = (parentId: string | null, title: string) =>
+    apiJson<Item>(page, 'POST', `/admin/lessons/categories/${c}/nodes`, { parentId, title });
+  const publish = (n: Item) =>
+    apiJson(page, 'PUT', `/admin/lessons/nodes/${n.id}`, {
+      version: n.version,
+      title: n.title,
+      slug: n.slug,
+      description: null,
+      externalId: null,
+      state: 'PUBLISHED',
+      freeOverride: null,
+    });
+  const biology = await add(null, 'Biology');
+  const cells = await add(biology.id, 'Cell structure');
+  const molecules = await add(biology.id, 'Biological molecules');
+  const microscopes = await add(cells.id, 'Microscopes');
+  const foodTests = await add(molecules.id, 'Food tests');
+  for (const n of [biology, cells, molecules, microscopes, foodTests]) await publish(n);
+
+  // the admin gives the free chapter an Accordion layout, one section open at a time
+  await page.goto(`/admin/learning/${c}/chapters/${cells.id}/display`);
+  await page.getByRole('radio', { name: 'Accordion' }).check();
+  await page.getByLabel('Sections open at a time').selectOption('ONE');
+  await page.getByRole('button', { name: 'Save layout' }).click();
+  await expect(page.getByText('Version 1')).toBeVisible();
+
+  const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const studentPage = await student.newPage();
+  await signIn(studentPage, newStudentEmail('reader'), 'E2E Reader');
+  await studentPage.goto(`/learn/${category.slug}/chapters/${cells.id}`);
+  await studentPage.getByRole('link', { name: 'Microscopes' }).click();
+  await expect(studentPage.getByRole('heading', { level: 1, name: 'Microscopes' })).toBeVisible();
+  const learn = studentPage.getByRole('button', { name: /^Learn/ });
+  const memory = studentPage.getByRole('button', { name: /^Memory Booster/ });
+  await expect(learn).toHaveAttribute('aria-expanded', 'true');
+  await memory.click();
+  await expect(memory).toHaveAttribute('aria-expanded', 'true');
+  await expect(learn).toHaveAttribute('aria-expanded', 'false');
+
+  // the paid chapter: titles only, locked, with a way to the plans
+  await studentPage.goto(`/learn/${category.slug}/chapters/${molecules.id}/subtopics/${foodTests.id}`);
+  await expect(studentPage.getByRole('heading', { level: 1, name: 'Food tests' })).toBeVisible();
+  await expect(studentPage.getByText('This chapter is included with a plan')).toBeVisible();
+  await expect(studentPage.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
+  await expect(studentPage.getByRole('navigation', { name: 'Sections' })).toBeAttached(); // Scroll, the category default
+  await student.close();
+});

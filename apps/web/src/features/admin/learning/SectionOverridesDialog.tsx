@@ -48,7 +48,7 @@ export function SectionOverridesDialog({
   );
 }
 
-function OverridesForm({ item, onClose, onSaved }: { item: ItemSections; onClose: () => void; onSaved: () => void }) {
+export function OverridesForm({ item, onClose, onSaved }: { item: ItemSections; onClose: () => void; onSaved: () => void }) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<Row[]>(() =>
     item.sections.map((s) => ({

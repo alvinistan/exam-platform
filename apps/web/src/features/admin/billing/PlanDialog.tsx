@@ -19,6 +19,7 @@ import {
   type AdminPlan,
   type PlanInput,
 } from './api';
+import { LearningFields } from './LearningFields';
 import { LimitFields, ScopeFields } from './ScopeFields';
 import { UNLIMITED_ALL, checkScopeAndLimits, fromLimit, limitsSchema, toLimit } from './scope';
 
@@ -45,12 +46,17 @@ const schema = z
     salePriceUsd: price,
     saleStartsAt: z.string(),
     saleEndsAt: z.string(),
+    learningScope: z.enum(['NONE', 'ALL', 'CATEGORIES']),
+    learningCategoryIds: z.array(z.string()),
   })
   .superRefine((v, ctx) => {
     if (v.priceLkr.trim() === '' && v.priceUsd.trim() === '') {
       ctx.addIssue({ code: 'custom', path: ['priceLkr'], message: 'Set an LKR price, a USD price, or both.' });
     }
     checkScopeAndLimits(v, ctx);
+    if (v.learningScope === 'CATEGORIES' && v.learningCategoryIds.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['learningCategoryIds'], message: 'Choose at least one category.' });
+    }
     if (!v.saleOn) return;
     if (v.salePriceLkr.trim() === '' && v.salePriceUsd.trim() === '') {
       ctx.addIssue({ code: 'custom', path: ['salePriceLkr'], message: 'Set a sale price in at least one currency.' });
@@ -117,6 +123,8 @@ export function PlanDialog({ plan, onClose }: { plan: AdminPlan | null; onClose:
           salePriceUsd: priceText(plan.sale.priceUsdMinor),
           saleStartsAt: toLocalInput(plan.sale.startsAt),
           saleEndsAt: toLocalInput(plan.sale.endsAt),
+          learningScope: plan.learning?.scope ?? 'NONE',
+          learningCategoryIds: plan.learning?.categoryIds ?? [],
         }
       : {
           name: '',
@@ -135,6 +143,8 @@ export function PlanDialog({ plan, onClose }: { plan: AdminPlan | null; onClose:
           salePriceUsd: '',
           saleStartsAt: '',
           saleEndsAt: '',
+          learningScope: 'NONE',
+          learningCategoryIds: [],
         },
   });
   const done = () => {
@@ -162,6 +172,8 @@ export function PlanDialog({ plan, onClose }: { plan: AdminPlan | null; onClose:
         salePriceUsdMinor: v.saleOn ? orNull(v.salePriceUsd) : null,
         saleStartsAt: v.saleOn ? fromLocalInput(v.saleStartsAt) : null,
         saleEndsAt: v.saleOn ? fromLocalInput(v.saleEndsAt) : null,
+        learningScope: v.learningScope,
+        learningCategoryIds: v.learningScope === 'CATEGORIES' ? v.learningCategoryIds : [],
       };
       return plan ? updatePlan(plan, input) : createPlan({ ...input, code: planCode(input.name) });
     },
@@ -173,9 +185,9 @@ export function PlanDialog({ plan, onClose }: { plan: AdminPlan | null; onClose:
   });
 
   const e = form.formState.errors;
-  const [scopeType, categoryId, examIds, limits, saleOn] = useWatch({
+  const [scopeType, categoryId, examIds, limits, saleOn, learningScope, learningCategoryIds] = useWatch({
     control: form.control,
-    name: ['scopeType', 'categoryId', 'examIds', 'limits', 'saleOn'],
+    name: ['scopeType', 'categoryId', 'examIds', 'limits', 'saleOn', 'learningScope', 'learningCategoryIds'],
   });
 
   return (
@@ -258,6 +270,16 @@ export function PlanDialog({ plan, onClose }: { plan: AdminPlan | null; onClose:
           }}
           onChange={(key, value) =>
             form.setValue(`limits.${key}`, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
+          }
+        />
+
+        <LearningFields
+          scope={learningScope}
+          categoryIds={learningCategoryIds}
+          error={e.learningCategoryIds?.message}
+          onScope={(v) => form.setValue('learningScope', v, { shouldDirty: true })}
+          onCategories={(v) =>
+            form.setValue('learningCategoryIds', v, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
           }
         />
 

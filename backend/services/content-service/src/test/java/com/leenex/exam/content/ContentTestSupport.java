@@ -47,6 +47,12 @@ public abstract class ContentTestSupport {
     protected static final Set<UUID> CATALOG = ConcurrentHashMap.newKeySet();
     /** When true the catalogue stub answers 503. */
     protected static volatile boolean catalogDown;
+    /** Students whose plan unlocks paid chapters, per the subscription stub (category id → students). */
+    protected static final Map<UUID, Set<UUID>> PLANS = new ConcurrentHashMap<>();
+    /** When true the subscription stub answers 503. */
+    protected static volatile boolean subscriptionDown;
+    /** Learning access decisions the subscription stub answered. */
+    protected static final java.util.concurrent.atomic.AtomicInteger DECISIONS = new java.util.concurrent.atomic.AtomicInteger();
     static final HttpServer STUB = startStub();
 
     static {
@@ -58,11 +64,15 @@ public abstract class ContentTestSupport {
         String base = "http://127.0.0.1:" + STUB.getAddress().getPort();
         registry.add("platform.security.jwks-uri", () -> base + "/.well-known/jwks.json");
         registry.add("content.catalog-url", () -> base);
+        registry.add("content.subscription-url", () -> base);
+        registry.add("content.service-client.token-uri", () -> base + "/oauth2/token");
+        registry.add("content.service-client.client-secret", () -> "test-secret");
     }
 
     protected static final UUID ADMIN_ID = UUID.randomUUID();
     protected static final String ADMIN = TestTokens.admin(ADMIN_ID);
-    protected static final String STUDENT = TestTokens.student(UUID.randomUUID());
+    protected static final UUID STUDENT_ID = UUID.randomUUID();
+    protected static final String STUDENT = TestTokens.student(STUDENT_ID);
 
     @Autowired
     protected MockMvc mvc;
@@ -76,6 +86,9 @@ public abstract class ContentTestSupport {
         jdbc.update("DELETE FROM category_learning"); // nodes and levels cascade; the audit log is append-only
         CATALOG.clear();
         catalogDown = false;
+        PLANS.clear();
+        subscriptionDown = false;
+        DECISIONS.set(0);
     }
 
     /** A category the catalogue knows, with Learning turned on and the given levels (chapter level named). */
@@ -166,6 +179,23 @@ public abstract class ContentTestSupport {
                 }
                 send(ex, 200, CATALOG.stream().map(id -> "{\"id\":\"" + id + "\",\"name\":\"C\",\"slug\":\"c\"}")
                         .collect(Collectors.joining(",", "[", "]")));
+            });
+            server.createContext("/oauth2/token", ex -> {
+                boolean basic = String.valueOf(ex.getRequestHeaders().getFirst("Authorization")).startsWith("Basic ");
+                send(ex, basic ? 200 : 401, "{\"access_token\":\"service-token\",\"expires_in\":300}");
+            });
+            server.createContext("/internal/learning-access-decisions", ex -> {
+                if (subscriptionDown || !"Bearer service-token".equals(ex.getRequestHeaders().getFirst("Authorization"))) {
+                    send(ex, 503, "{}");
+                    return;
+                }
+                String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                UUID student = UUID.fromString(body.replaceAll(".*\"studentId\":\"([0-9a-f-]+)\".*", "$1"));
+                UUID category = UUID.fromString(body.replaceAll(".*\"categoryId\":\"([0-9a-f-]+)\".*", "$1"));
+                DECISIONS.incrementAndGet();
+                boolean allowed = PLANS.getOrDefault(category, Set.of()).contains(student);
+                send(ex, 200, allowed ? "{\"allowed\":true,\"reason\":null,\"until\":\"2027-01-01T00:00:00Z\"}"
+                        : "{\"allowed\":false,\"reason\":\"NO_PLAN\",\"until\":null}");
             });
             server.start();
             return server;
