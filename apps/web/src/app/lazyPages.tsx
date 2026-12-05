@@ -36,6 +36,19 @@ export const KnowledgeMapPage = lazy(() =>
 export const MaterialSearchPage = lazy(() =>
   import('@/features/admin/ai/SearchPage').then((m) => ({ default: m.SearchPage })),
 );
+export const LearnPage = lazy(() => import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnPage })));
+export const LearnCategoryPage = lazy(() =>
+  import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnCategoryPage })),
+);
+export const LearnChapterPage = lazy(() =>
+  import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnChapterPage })),
+);
+export const LearningListPage = lazy(() =>
+  import('@/features/admin/learning/LearningAdminPages').then((m) => ({ default: m.LearningListPage })),
+);
+export const LearningCategoryPage = lazy(() =>
+  import('@/features/admin/learning/LearningAdminPages').then((m) => ({ default: m.LearningCategoryPage })),
+);
 export const UsersPage = lazy(() => import('@/features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const AdminExamsPage = lazy(() => import('@/features/admin/catalog/ExamsPage').then((m) => ({ default: m.ExamsPage })));
 export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.NewExamPage })));

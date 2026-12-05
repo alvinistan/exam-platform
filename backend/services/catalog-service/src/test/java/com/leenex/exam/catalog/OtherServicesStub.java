@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Stands in for assessment-, subscription- and knowledge-service, which catalog-service asks before deleting a category.
+ * Stands in for assessment-, subscription-, knowledge- and content-service, which catalog-service asks before deleting a category.
  * Tests set the answers; {@link #reset()} goes back to "nothing uses it".
  */
 final class OtherServicesStub {
@@ -20,6 +20,7 @@ final class OtherServicesStub {
     final List<Request> requests = new CopyOnWriteArrayList<>();
     volatile String attempts;
     volatile String billing;
+    volatile String lessons;
     volatile boolean failing;
     private final HttpServer server;
 
@@ -48,6 +49,7 @@ final class OtherServicesStub {
         requests.clear();
         attempts = "[]";
         billing = "{\"exams\": [], \"sold\": []}";
+        lessons = "{\"nodes\": 0, \"publishedNodes\": 0}";
         failing = false;
     }
 
@@ -62,6 +64,8 @@ final class OtherServicesStub {
             body = attempts;
         } else if (path.equals("/api/admin/billing/exam-usage")) {
             body = billing;
+        } else if (path.startsWith("/api/admin/lessons/categories/")) {
+            body = lessons;
         } else if (path.endsWith("/detach")) {
             body = "{\"curricula\": 2}";
         } else if (path.startsWith("/api/admin/ai/categories/")) {

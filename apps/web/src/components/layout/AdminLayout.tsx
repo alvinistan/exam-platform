@@ -11,6 +11,7 @@ import {
   FolderTree,
   Gauge,
   Gift,
+  GraduationCap,
   KeyRound,
   Library,
   Network,
@@ -43,6 +44,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/questions" className={linkClass}>
             <FileQuestion aria-hidden="true" className="size-4" /> Question bank
+          </NavLink>
+          <NavLink to="/admin/learning" className={linkClass}>
+            <GraduationCap aria-hidden="true" className="size-4" /> Learning
           </NavLink>
           <NavLink to="/admin/ai/overview" className={linkClass}>
             <Gauge aria-hidden="true" className="size-4" /> AI overview

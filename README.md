@@ -19,6 +19,8 @@ backend/
     subscription-service/ free policy, plans, payments, access      → database: billing
     knowledge-service/    AI content layer: jobs (Phase 2), RAG,    → database: knowledge (pgvector)
                           generation, validation (docs/ai/)
+    content-service/      Learning area: lesson trees, sections,    → database: content
+                          documents, display settings (docs/learning/)
   db-tests/               schema rule checks run against real PostgreSQL
 contracts/openapi/        one OpenAPI 3.1 contract per service (+ common.yaml)
 infra/

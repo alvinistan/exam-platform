@@ -44,6 +44,7 @@ class CategoryDeletionTests extends CatalogTestSupport {
         expect(transition(pictured, "PUBLISHED"), 200); // frozen: only a category deletion may remove it
         publishedQuestion(own.topicId(), "TRIAL", "A free public question");
         UUID kept = publishedQuestion(shared.topicId(), "MAIN", "A question another exam still uses");
+        OTHERS.lessons = "{\"nodes\": 5, \"publishedNodes\": 0}"; // an unpublished lesson tree goes with the category
         assertThat(Files.exists(MEDIA_DIR.resolve(key))).isTrue();
 
         MockHttpServletResponse preview = expect(adminGet("/api/admin/catalog/categories/" + category + "/deletion"), 200);
@@ -54,9 +55,10 @@ class CategoryDeletionTests extends CatalogTestSupport {
         assertThat((Integer) read(preview, "$.pictures")).isEqualTo(1);
         assertThat((List<String>) read(preview, "$.keptSubjects")).singleElement().asString().contains("also used by");
         assertThat((Integer) read(preview, "$.library.curricula")).isEqualTo(2);
+        assertThat((Integer) read(preview, "$.lessons.nodes")).isEqualTo(5);
         assertThat((List<?>) read(preview, "$.blockers")).isEmpty();
         assertThat(OTHERS.requests).allSatisfy(r -> assertThat(r.authorization()).isEqualTo("Bearer " + ADMIN));
-        assertThat(OTHERS.requests).noneMatch(r -> r.path().endsWith("/detach"));
+        assertThat(OTHERS.requests).noneMatch(r -> r.path().endsWith("/detach") || r.path().endsWith("/purge"));
 
         expect(adminPost("/api/admin/catalog/categories/" + category + "/delete", Map.of("name", "Something else")), 400);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.exam WHERE category_id = ?", Integer.class, category))
@@ -67,6 +69,9 @@ class CategoryDeletionTests extends CatalogTestSupport {
         assertThat((Integer) read(done, "$.exams")).isEqualTo(2);
         assertThat((Integer) read(done, "$.questions")).isEqualTo(2);
         assertThat((Integer) read(done, "$.curriculaMoved")).isEqualTo(2);
+        assertThat((Integer) read(done, "$.lessonItemsRemoved")).isEqualTo(5);
+        assertThat(OTHERS.requests).anyMatch(r -> r.method().equals("POST")
+                && r.path().equals("/api/admin/lessons/categories/" + category + "/purge"));
         assertThat(OTHERS.requests).anyMatch(r -> r.method().equals("POST")
                 && r.path().equals("/api/admin/ai/categories/" + category + "/detach"));
 
@@ -114,6 +119,20 @@ class CategoryDeletionTests extends CatalogTestSupport {
         assertThat((List<String>) read(refused, "$.blockers")).hasSize(3);
         assertThat(OTHERS.requests).noneMatch(r -> r.path().endsWith("/detach"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.exam WHERE id = ?", Integer.class, exam)).isOne();
+    }
+
+    @Test
+    void publishedLessonsStopTheDeletion() throws Exception {
+        UUID category = createCategory();
+        String name = jdbc.queryForObject("SELECT name FROM catalog.exam_category WHERE id = ?", String.class, category);
+        OTHERS.lessons = "{\"nodes\": 4, \"publishedNodes\": 2}";
+        MockHttpServletResponse preview = expect(adminGet("/api/admin/catalog/categories/" + category + "/deletion"), 200);
+        assertThat((List<String>) read(preview, "$.blockers")).singleElement().asString()
+                .contains("2 published lesson items");
+        expect(adminPost("/api/admin/catalog/categories/" + category + "/delete", Map.of("name", name)), 409);
+        assertThat(OTHERS.requests).noneMatch(r -> r.path().endsWith("/purge") || r.path().endsWith("/detach"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog.exam_category WHERE id = ?", Integer.class, category))
+                .isOne();
     }
 
     @Test

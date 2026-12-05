@@ -1,6 +1,6 @@
 # ADR-021: Learning content lives in a new service, content-service
 
-- **Status:** Proposed (Learning area Phase 1, 5 Dec 2026). Amends ADR-007 (adds a Learning access decision).
+- **Status:** Accepted (owner approved 5 Dec 2026; built from Learning Phase 2). Amends ADR-007 (adds a Learning access decision).
 - **Deciders:** Product owner (client), development lead
 
 ## Context

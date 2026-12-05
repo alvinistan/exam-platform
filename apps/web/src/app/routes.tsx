@@ -2,6 +2,11 @@ import { Navigate, type RouteObject } from 'react-router';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
   AiSettingsPage,
+  LearnCategoryPage,
+  LearnChapterPage,
+  LearnPage,
+  LearningCategoryPage,
+  LearningListPage,
   AccessPage,
   AccountPage,
   AdminExamsPage,
@@ -64,6 +69,9 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'exams', element: <CataloguePage /> },
+      { path: 'learn', element: <LearnPage /> },
+      { path: 'learn/:categorySlug', element: <LearnCategoryPage /> },
+      { path: 'learn/:categorySlug/chapters/:chapterId', element: <LearnChapterPage /> },
       { path: 'exams/:slug', element: <ExamPage /> },
       {
         path: 'exams/:slug/start/:mode',
@@ -196,6 +204,8 @@ export const routes: RouteObject[] = [
           { path: 'exams/:examId', element: <ExamSetupIndex /> },
           { path: 'exams/:examId/:step', element: <ExamSetupPage /> },
           { path: 'categories', element: <CategoriesPage /> },
+          { path: 'learning', element: <LearningListPage /> },
+          { path: 'learning/:categoryId', element: <LearningCategoryPage /> },
           { path: 'categories/:categoryId', element: <CategoryWorkspacePage /> },
           { path: 'access', element: <AccessPage /> },
           { path: 'plans', element: <PlansPaymentsPage /> },

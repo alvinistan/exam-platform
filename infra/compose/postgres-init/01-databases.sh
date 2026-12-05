@@ -24,6 +24,8 @@ create_db catalog      catalog_svc      "$CATALOG_DB_PASSWORD"
 create_db assessment   assessment_svc   "$ASSESSMENT_DB_PASSWORD"
 create_db learning     learning_svc     "$LEARNING_DB_PASSWORD"
 create_db knowledge    knowledge_svc    "$KNOWLEDGE_DB_PASSWORD"
+create_db content      content_svc      "$CONTENT_DB_PASSWORD"
+# content (Learning area, ADR-021): existing servers get it from infra/scripts/add-content-database.sh instead.
 # billing stays last: the compose health check waits for it, so every database exists once it's healthy.
 create_db billing      billing_svc      "$BILLING_DB_PASSWORD"
 

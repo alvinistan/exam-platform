@@ -188,7 +188,7 @@ jobs:
       - name: Create temporary test environment
         run: |
           for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
-                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
+                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
                    ASSESSMENT_SERVICE_CLIENT_SECRET KNOWLEDGE_SERVICE_CLIENT_SECRET; do
             echo "$k=$(openssl rand -hex 24)" >> .env
           done
@@ -305,6 +305,10 @@ jobs:
             dockerfile: infra/docker/service.Dockerfile
             module: services/knowledge-service
             extra_apk: tesseract-ocr tesseract-ocr-data-eng fontconfig ttf-dejavu
+
+          - image: content-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/content-service
 
           - image: postgres
             dockerfile: infra/docker/postgres.Dockerfile

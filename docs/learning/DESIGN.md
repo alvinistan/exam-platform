@@ -1,6 +1,6 @@
 # Learning area — architecture and data model (Phase 1)
 
-_Status: proposed, 5 Dec 2026. Decisions: [ADR-021](../adr/ADR-021-learning-content-in-a-new-content-service.md),
+_Status: accepted 5 Dec 2026; Phase 2 built (see §12 for what changed while building). Decisions: [ADR-021](../adr/ADR-021-learning-content-in-a-new-content-service.md),
 [ADR-022](../adr/ADR-022-knowledge-packages-and-a-prompt-store-in-knowledge-service.md). Audit:
 [PHASE_0_AUDIT.md](PHASE_0_AUDIT.md). API draft: [`contracts/openapi/content-service.yaml`](../../contracts/openapi/content-service.yaml)._
 
@@ -45,7 +45,7 @@ flowchart LR
 - **subscription-service** answers Learning access for locked chapters.
 - **catalog-service** stays the owner of categories, exams and exam topics.
 
-Service tokens (ADR-005), new client scopes:
+Service tokens (ADR-005), new client scopes. Category deletion does not need one: catalog calls content-service with the signed-in admin's own token, like the other usage checks.
 
 | Client | Scope | Used for |
 |---|---|---|
@@ -53,9 +53,8 @@ Service tokens (ADR-005), new client scopes:
 | content-service | `knowledge.lesson-output` | reading generation results |
 | content-service | `catalog.internal` | event feed, category/exam topic reads |
 | knowledge-service | `content.tree-import` | creating chapters/subtopics from a package |
-| catalog-service | `content.category-admin` | usage check and purge before deleting a category |
 
-## 3. content-service data model (database `content`, schema `content`)
+## 3. content-service data model (database `content`, schema `public`, as the other single-schema services)
 
 ```mermaid
 erDiagram
@@ -448,11 +447,11 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 
 | Area | Endpoints (prefix) |
 |---|---|
-| Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{slug}` (subjects → chapters, access, progress) |
+| Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
 | Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies; Accordion loads on expand, Scroll loads in order) |
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
-| Admin settings | `GET/PUT /api/admin/lessons/categories/{id}/settings` · CRUD `/api/admin/lessons/categories/{id}/node-types` · CRUD + reorder `/api/admin/lessons/categories/{id}/sections` |
-| Admin tree | CRUD + move/reorder `/api/admin/lessons/nodes` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
+| Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · CRUD + reorder `…/categories/{id}/sections` (Phase 4) |
+| Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `PUT /api/admin/lessons/nodes/{id}/section-overrides` · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
 | Admin topics and documents | CRUD + reorder `/api/admin/lessons/nodes/{id}/topics` · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
 | Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
@@ -524,7 +523,7 @@ same major version as the TipTap packages in use.
 
 | Phase | Service | Migration | Adds |
 |---|---|---|---|
-| 2 | content (new) | V1 | `category_learning`, `node_type`, `learning_node`, `node_exam_topic`, `audit_event`, `outbox_event` |
+| 2 | content (new) | V1 | `category_learning`, `node_type`, `learning_node`, `audit_event` (built) |
 | 2 | — | infra | `infra/scripts/add-content-database.sh`, compose service, gateway route, CI image, db-tests runner entry, identity client `content-service` |
 | 3 | knowledge | V17 | package tables (§5.1) |
 | 4 | content | V2 | `section_definition` (+ the nine global template rows), `section_override`, `section_topic` |
@@ -533,7 +532,7 @@ same major version as the TipTap packages in use.
 | 6 | knowledge | V18 | prompt tables (§5.2) |
 | 7 | content | V4 | `content_document`, `document_version`, `version_event`, `media_asset` (+ volume `contentmedia`) |
 | 8 | knowledge | V19 | `lesson_generation_request` |
-| 10 | content | V5 | `topic_progress`, `bookmark` |
+| 10 | content | V5 | `topic_progress`, `bookmark`, `node_exam_topic`, `outbox_event` (first events) |
 
 Every migration only adds. Each has a db-tests check:
 
@@ -581,3 +580,23 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
 - There is no provider key or budget. Generation is tested with the fake AI only (D6).
 - The Cambridge syllabus PDF is stored as a link, not a file. Licence permission is needed for a paid site.
 - D8 (plans opt in to Learning) and D9 (progress in content-service) need the owner's confirmation.
+
+## 12. Changes made while building
+
+**Phase 2 (content-service)**
+
+- **Levels.** They are saved as one ordered list (`PUT …/levels`), not as individual node-type records. The deepest
+  level always holds the sections. Once the tree has items only names can change, so no item can end up on the wrong
+  level.
+- **Category deletion.** catalog asks with the admin's own token (`GET …/usage`, `POST …/purge`), as it does with
+  assessment, subscription and knowledge. There is no `content.category-admin` scope.
+- **Public catalogue.**
+  - `/api/lessons/categories/{categoryId}` and `/api/lessons/chapters/{id}` are public, like the exam catalogue, so the
+    Learn link and chapter lists work for visitors.
+  - Lesson content (Phase 5) still needs a student sign-in.
+  - The web app resolves category slugs through the catalogue's public category list.
+- **Moved tables.** `node_exam_topic` and `outbox_event` move to the phase that first uses them (V5), so V1 holds no
+  unused tables.
+- **Free flag.** It is computed and returned for chapters now (`free`). Locking paid chapters waits for lesson
+  content (Phase 5).
+
