@@ -450,9 +450,9 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
 | Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies; Accordion loads on expand, Scroll loads in order) |
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
-| Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · CRUD + reorder `…/categories/{id}/sections` (Phase 4) |
-| Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `PUT /api/admin/lessons/nodes/{id}/section-overrides` · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
-| Admin topics and documents | CRUD + reorder `/api/admin/lessons/nodes/{id}/topics` · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
+| Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
+| Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
+| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
 | Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
 | knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompts[/{id}[/versions\|/rollback\|/copy\|/test]]` · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
@@ -618,3 +618,26 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
   category's package is ever searched.
 - **Table changes.** `knowledge_unit.reference_lines` is not stored separately (it stays in `record`).
   `knowledge_link` keeps a `link_id` (for prerequisites, `from>to`) and the full original record.
+
+**Phase 4 (sections and section topics)**
+
+- **Same-category keys.** `section_override` and `section_topic` carry `category_id`, with composite foreign keys to
+  `learning_node (id, category_id)` and `section_definition (id, category_id)`. The database itself refuses a section
+  or topic from another category.
+- **Templates.** Setting up Learning copies the nine templates into the category. V2 does the same for categories set
+  up before it. `POST …/sections/defaults` adds back any default the category is missing, so a deleted default can be
+  restored. Templates are edited only by migration for now.
+- **Keys.** A section's key is fixed once created, because it names the section's prompts (Phase 6).
+- **Deleting.** A section with topics can't be deleted (turn it off instead); its overrides go with it. Deleting a
+  tree item removes its overrides and topics, since nothing is written in topics yet (Phase 7 adds a rule once they
+  hold documents).
+- **Overrides.** They are saved as the whole list for one item. Values equal to what the item inherits are not stored,
+  so the item keeps following later changes above it. They are edited from the tree (**Sections** on any item). The
+  chapter Display Settings screen (Phase 5) will edit the same overrides on the chapter.
+- **Topics.** Each subtopic has an admin page: `/admin/learning/{category}/items/{id}`. `POST …/topics/copy` copies
+  one subtopic's topics to others on the same level (for example the rest of its chapter), skipping titles already in
+  the section. Without it, setting up 67 subtopics would mean typing the same topics 67 times.
+- **Block list.** `contracts/lesson-blocks.json` is created now, because sections already choose from it. A test keeps
+  the file, `SectionCatalog` and the database check equal.
+- **Student pages.** No student endpoint changes yet; the subtopic page with its sections arrives with the display
+  settings (Phase 5).
