@@ -7,6 +7,7 @@ import { formatDuration } from '@/features/exams/format';
 import { QuestionView } from '@/features/questions/QuestionView';
 import { ApiError } from '@/lib/api/problem';
 import { attemptKeys, saveAnswer, submitAttempt, type Attempt, type AttemptQuestion } from './api';
+import { useAttemptChannel } from './channel';
 import { difficultyLabels, levelLabels } from './modes';
 import { Countdown } from './Countdown';
 import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
@@ -20,6 +21,7 @@ import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
  */
 export function StepPlayer({ attempt }: { attempt: Attempt }) {
   const queryClient = useQueryClient();
+  const channel = useAttemptChannel();
   // An Adaptive exam gets each question after the previous answer, so fewer than planned may be here yet.
   const total = Math.max(attempt.plannedCount, attempt.questions.length);
   const adaptive = attempt.mode === 'USER_FRIENDLY';
@@ -36,7 +38,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
     );
 
   const check = useMutation({
-    mutationFn: (selected: string[]) => saveAnswer(attempt.id, question?.position ?? 1, { selected, timeSpentMs: takeTime() }),
+    mutationFn: (selected: string[]) => saveAnswer(attempt.id, question?.position ?? 1, { selected, timeSpentMs: takeTime() }, channel),
     onSuccess: (updated) => {
       replace(updated);
       // The server has chosen the next question from this answer: fetch it.
@@ -49,7 +51,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
     },
   });
   const finish = useMutation({
-    mutationFn: () => submitAttempt(attempt.id),
+    mutationFn: () => submitAttempt(attempt.id, channel),
     onSuccess: (done) => {
       queryClient.setQueryData(attemptKeys.one(attempt.id), done);
       void queryClient.invalidateQueries({ queryKey: attemptKeys.histories() });

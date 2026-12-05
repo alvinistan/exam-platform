@@ -53,8 +53,8 @@ public class AdminUserController {
         if (q != null && q.length() > 100) {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "Search text is too long.");
         }
-        if (role != null && !Set.of("STUDENT", "ADMIN").contains(role)) {
-            throw new ApiException(ProblemCode.VALIDATION_FAILED, "role must be STUDENT or ADMIN.");
+        if (role != null && !Set.of("STUDENT", "ADMIN", "REVIEWER").contains(role)) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "role must be STUDENT, ADMIN or REVIEWER.");
         }
         if (status != null && !Set.of("ACTIVE", "SUSPENDED").contains(status)) {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "status must be ACTIVE or SUSPENDED.");
@@ -98,6 +98,19 @@ public class AdminUserController {
     @DeleteMapping("/{userId}/roles/ADMIN")
     public ResponseEntity<Void> revokeAdmin(@PathVariable UUID userId) {
         users.revokeAdmin(CurrentUser.id(), userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Reviewers check AI-written questions before an administrator publishes them (AI extension Phase 9). */
+    @PutMapping("/{userId}/roles/REVIEWER")
+    public ResponseEntity<Void> grantReviewer(@PathVariable UUID userId) {
+        users.grantReviewer(CurrentUser.id(), userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{userId}/roles/REVIEWER")
+    public ResponseEntity<Void> revokeReviewer(@PathVariable UUID userId) {
+        users.revokeReviewer(CurrentUser.id(), userId);
         return ResponseEntity.noContent().build();
     }
 

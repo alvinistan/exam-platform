@@ -42,5 +42,9 @@ export function useUsers(filters: UserFilters) {
 export const setAdmin = (userId: string, admin: boolean) =>
   apiFetch<undefined>(`/admin/users/${userId}/roles/ADMIN`, { method: admin ? 'PUT' : 'DELETE' });
 
+/** Reviewers check AI-written questions before an administrator publishes them. */
+export const setReviewer = (userId: string, reviewer: boolean) =>
+  apiFetch<undefined>(`/admin/users/${userId}/roles/REVIEWER`, { method: reviewer ? 'PUT' : 'DELETE' });
+
 export const setStatus = (userId: string, status: 'ACTIVE' | 'SUSPENDED', reason: string) =>
   apiFetch<undefined>(`/admin/users/${userId}/status`, { method: 'PUT', json: { status, reason } });

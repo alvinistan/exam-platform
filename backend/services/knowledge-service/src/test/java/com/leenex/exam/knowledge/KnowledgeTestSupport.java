@@ -8,6 +8,8 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +33,8 @@ import org.testcontainers.utility.DockerImageName;
  * The scheduled worker is switched off so tests drive the queue step by step.
  */
 @SpringBootTest(properties = {
+    "knowledge.materials.max-file-size=1MB",
+    "knowledge.documents.ocr.enabled=false",
     "knowledge.jobs.enabled=false",
     "knowledge.jobs.retry-base=0s",
     "knowledge.jobs.max-backoff=0s"})
@@ -50,8 +54,22 @@ public abstract class KnowledgeTestSupport {
         POSTGRES.start();
     }
 
+    /** Uploaded files go to a fresh folder for each test run. */
+    static final Path MATERIALS_DIR = tempDir();
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        registry.add("knowledge.materials.dir", MATERIALS_DIR::toString);
+        // AI providers point at a local stand-in; OpenAI and Gemini are "configured", the compatible one isn't.
+        registry.add("knowledge.catalog.url", FakeCatalog::base);
+        registry.add("knowledge.catalog.token-uri", () -> FakeCatalog.base() + "/oauth2/token");
+        registry.add("knowledge.catalog.client-secret", () -> FakeCatalog.SECRET);
+        registry.add("knowledge.ai.openai.api-key", () -> FakeAi.OPENAI_KEY);
+        registry.add("knowledge.ai.openai.base-url", () -> FakeAi.base("openai"));
+        registry.add("knowledge.ai.gemini.api-key", () -> FakeAi.GEMINI_KEY);
+        registry.add("knowledge.ai.gemini.base-url", () -> FakeAi.base("gemini"));
+        registry.add("knowledge.ai.compatible.api-key", () -> "");
+        registry.add("knowledge.ai.timeout", () -> "5s");
         registry.add("platform.security.jwks-uri",
                 () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/.well-known/jwks.json");
     }
@@ -61,6 +79,35 @@ public abstract class KnowledgeTestSupport {
 
     @Autowired
     protected JdbcTemplate jdbc;
+
+    /**
+     * Empties the material library and everything built on it, children before parents, so every test class starts
+     * clean whatever ran before it.
+     */
+    protected void cleanLibrary() {
+        jdbc.update("DELETE FROM autopilot_run");
+        jdbc.update("DELETE FROM generation_request");
+        jdbc.update("DELETE FROM paper_extraction");
+        jdbc.update("DELETE FROM knowledge_node");
+        jdbc.update("DELETE FROM job");
+        jdbc.update("DELETE FROM image_annotation");
+        jdbc.update("DELETE FROM material_version");
+        jdbc.update("DELETE FROM material");
+        jdbc.update("DELETE FROM curriculum");
+    }
+
+    /** Puts AI settings back to how a new server starts: no models, no task choices, $0 budgets, no usage, no chunks. */
+    protected void resetAi() {
+        FakeAi.reset();
+        FakeCatalog.reset();
+        jdbc.update("DELETE FROM generation_request");
+        jdbc.update("DELETE FROM chunk");
+        jdbc.update("DELETE FROM ai_usage");
+        jdbc.update("DELETE FROM category_setting");
+        jdbc.update("UPDATE ai_task_setting SET model_id = NULL, allow_same_provider = false, version = 0");
+        jdbc.update("UPDATE ai_budget SET limit_usd = 0, version = 0");
+        jdbc.update("DELETE FROM ai_model");
+    }
 
     /** How many times each test handler has run, by job idempotency key. */
     public static final Map<String, AtomicInteger> RUNS = new ConcurrentHashMap<>();
@@ -98,6 +145,17 @@ public abstract class KnowledgeTestSupport {
             });
         }
 
+        /** Waits: comes back later 3 times (as the book autopilot does), then finishes. */
+        @Bean
+        JobHandler waitingHandler() {
+            return handler("TEST_WAITS", ctx -> {
+                if (RUNS.get(ctx.idempotencyKey()).get() <= 3) {
+                    throw new com.leenex.exam.knowledge.jobs.ContinueLater(java.time.Duration.ofMinutes(10));
+                }
+                return "{\"waited\": true}";
+            });
+        }
+
         /** Works in 5 steps, reporting progress and stopping early when cancelled. */
         @Bean
         JobHandler stepsHandler() {
@@ -129,6 +187,14 @@ public abstract class KnowledgeTestSupport {
 
         interface Body {
             String run(JobContext context) throws Exception;
+        }
+    }
+
+    private static Path tempDir() {
+        try {
+            return Files.createTempDirectory("knowledge-materials-");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
         }
     }
 

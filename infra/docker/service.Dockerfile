@@ -14,12 +14,15 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
 
 FROM eclipse-temurin:21-jre-alpine
 ARG MODULE
+# Extra Alpine packages for one service only (knowledge-service: Tesseract OCR and fonts for rendering PDF pages).
+ARG EXTRA_APK=""
 # Pick up Alpine security fixes released after the base image was built.
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+    && if [ -n "$EXTRA_APK" ]; then apk add --no-cache $EXTRA_APK; fi
 LABEL org.opencontainers.image.source="https://github.com/alvinistan/exam-platform" \
       org.opencontainers.image.title="$MODULE"
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
-    && mkdir -p /data/media && chown -R 10001:10001 /data   # writable data folder (catalog-service question images)
+    && mkdir -p /data/media /data/materials && chown -R 10001:10001 /data   # writable data folders (catalog images, knowledge materials)
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app.jar /app/app.jar
 USER 10001:10001

@@ -1,18 +1,17 @@
-import { expect, test } from '@playwright/test';
-import { ADMIN_EMAIL, SAMPLE_TITLE, sampleExam, signIn } from './support';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { ADMIN_EMAIL, SAMPLE_TITLE, apiJson, sampleExam, signIn, upload } from './support';
 
 /**
- * Setup project: the admin creates the sample exam and publishes it through the admin screens. The other journeys
- * use this exam. New exams need no code: the public page and its address come from the catalogue alone.
+ * Setup project: the admin builds the test exam (category, subject, ten topics, 90 imported questions, all three exam
+ * types) through the admin API, then publishes it through the admin screens. The other journeys use this exam. New
+ * exams need no code: the public page and its address come from the catalogue alone.
  */
-test('admin creates the sample exam and publishes it; its public page appears', async ({ page }) => {
+test('admin builds an exam and publishes it; its public page appears', async ({ page }) => {
   await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/exams');
-  await page.goto('/admin/exams');
-  await expect(page.getByRole('heading', { name: 'Exams', level: 1 })).toBeVisible();
+  const examId = await buildExam(page);
 
-  await page.getByRole('button', { name: 'Create sample exam (O/L Science)' }).click();
-  await page.waitForURL(/\/admin\/exams\/[^/]+\/publish$/);
-
+  await page.goto(`/admin/exams/${examId}/publish`);
   await page.getByRole('button', { name: 'Publish exam' }).click();
   const dialog = page.getByRole('dialog', { name: `Publish ${SAMPLE_TITLE}?` });
   await expect(dialog).toBeVisible();
@@ -36,3 +35,75 @@ test('admin creates the sample exam and publishes it; its public page appears', 
     .poll(async () => (await page.request.get(`/api/access/exams?examIds=${exam.id}`)).text(), { timeout: 30_000 })
     .toContain('PRACTICE');
 });
+
+const QUESTIONS = new URL('../fixtures/science-questions.csv', import.meta.url);
+
+/** The exam the journeys use, as a draft with everything ready to publish. */
+async function buildExam(page: Page): Promise<string> {
+  const csv = readFileSync(QUESTIONS, 'utf8');
+  const topics = [...new Set(csv.split(/\r?\n/).slice(1).filter(Boolean).map((line) => line.split(',')[2]))];
+  const suffix = Date.now().toString(36);
+
+  const category = await apiJson<{ id: string }>(page, 'POST', '/admin/catalog/categories', {
+    name: `E2E Sciences ${suffix}`,
+    slug: `e2e-sciences-${suffix}`,
+  });
+  const subject = await apiJson<{ id: string }>(page, 'POST', '/admin/catalog/subjects', { title: 'Science' });
+  const module = await apiJson<{ id: string }>(page, 'POST', '/admin/catalog/modules', {
+    subjectId: subject.id,
+    title: 'Science',
+  });
+  for (const [i, title] of topics.entries()) {
+    await apiJson(page, 'POST', '/admin/catalog/topics', { moduleId: module.id, title, displayOrder: i + 1 });
+  }
+  const exam = await apiJson<{ id: string }>(page, 'POST', '/admin/catalog/exams', {
+    title: SAMPLE_TITLE,
+    slug: `science-revision-${suffix}`,
+    categoryId: category.id,
+    shortDescription: 'Science questions on ten topics, each at Easy, Medium and Hard level.',
+    instructions: 'Read each question carefully.',
+    subjectIds: [subject.id],
+  });
+
+  const report = await upload(page, `/admin/catalog/question-imports?examId=${exam.id}`, {
+    name: 'science-questions.csv',
+    type: 'text/csv',
+    base64: Buffer.from(csv, 'utf8').toString('base64'),
+  });
+  expect(report.status, report.body.slice(0, 500)).toBe(201);
+  const { importId, errors } = JSON.parse(report.body) as { importId: string; errors: unknown[] };
+  expect(errors).toEqual([]);
+  const { createdQuestionIds } = await apiJson<{ createdQuestionIds: string[] }>(
+    page,
+    'POST',
+    `/admin/catalog/question-imports/${importId}/confirm`,
+  );
+  for (const id of createdQuestionIds) {
+    await apiJson(page, 'POST', `/admin/catalog/questions/${id}/transitions`, { to: 'PUBLISHED' });
+  }
+
+  const mode = (extra: Record<string, unknown>) => ({
+    enabled: true,
+    defaultCount: 10,
+    minCount: 1,
+    maxCount: 30,
+    difficultyMix: { simple: 30, medium: 50, hard: 20 },
+    shuffleQuestions: true,
+    shuffleOptions: true,
+    feedbackTiming: 'IMMEDIATE',
+    resultVisibility: 'FULL',
+    negativeMark: 0,
+    allowTopicChoice: true,
+    freeAttempts: 3,
+    ...extra,
+  });
+  await apiJson(page, 'PUT', `/admin/catalog/exams/${exam.id}/modes/PRACTICE`, mode({}));
+  await apiJson(
+    page,
+    'PUT',
+    `/admin/catalog/exams/${exam.id}/modes/MOCK`,
+    mode({ defaultCount: 30, timeLimitSeconds: 3600, feedbackTiming: 'AFTER_SUBMIT', passMarkPct: 50, freeAttempts: 1 }),
+  );
+  await apiJson(page, 'PUT', `/admin/catalog/exams/${exam.id}/modes/USER_FRIENDLY`, mode({ adaptiveEnabled: true }));
+  return exam.id;
+}

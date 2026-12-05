@@ -1,7 +1,46 @@
-# Test report — Phase 14
+# Test report — Phase 14 and the AI extension
 
 Results from GitHub Actions on the Phase 14 pull request (12 Nov 2026). Every pull request runs all of these again;
 the numbers below are from the run that passed.
+
+## AI extension Phase 14 (30 Nov 2026)
+
+From the GitHub Actions run on PR #60 (run 46309859853), after the AI extension Phases 2–13. Every pull request runs
+all of this again.
+
+| Suite | Count | Result |
+| --- | --- | --- |
+| Backend unit and integration tests (real PostgreSQL 16 + pgvector) | 483 in 8 modules, of which knowledge-service 130 | ✅ all pass |
+| Web unit and component tests | 198 in 31 files | ✅ all pass |
+| Database migrations and schema rules (6 databases) | 240 checks | ✅ |
+| OpenAPI contract lint, dependency/secret scan, 9 images built and scanned | — | ✅ |
+| End-to-end journeys (Playwright, whole stack in Docker) | 13, of which 2 new for the AI layer | ✅ |
+| Accessibility (axe-core, WCAG 2.2 A/AA) | 36 screens, of which 9 new in the AI journey (writing request, label editor, material, review question with and without a picture, guest start, question and result) | ✅ no serious or critical problems |
+| Smoke check from outside (`infra/scripts/smoke-check.sh`) | 12 checks | ✅ |
+| Load test of mock exams (20 students, 3 minutes) | 183 mock exams, 2,321 requests, 0% failed | ✅ start p95 372 ms, answer 15 ms, submit 17 ms |
+
+**The AI journey** (`e2e/tests/05-ai-content.spec.ts`) runs the AI layer end to end with a free fake provider that
+speaks the OpenAI API: textbook upload → reading → chapters approved → indexing with embeddings → material search →
+AI writes 4 questions → a model from another provider checks them blind → sent to the Free Public bank → a labelled
+diagram makes 8 picture questions without AI → all 12 reviewed and published → the exam opened to guests → a visitor
+practises with exactly those questions → the AI overview counts the calls at $0. A second test checks access:
+signed-out 401 and student 403 on AI and review endpoints, a reviewer can't publish, one guest visit can't read or
+answer another's attempt, and no answer or explanation is sent before answering.
+
+**Also checked:** a 120 MB textbook upload goes through the gateway without the gateway's memory growing (it streams
+the file; measured locally).
+
+### What the new tests found
+
+| Found by | Problem | Fix |
+| --- | --- | --- |
+| AI journey in Docker | knowledge-service refused any provider address that wasn't https or this machine, so a model running in another container on the same server (for example Ollama) could never be used | `KNOWLEDGE_AI_ALLOW_HTTP_HOSTS` lists such host names; empty by default, so every other address still needs https |
+
+### Not covered automatically (AI)
+
+- Writing and checking with a real provider: the journeys use the fake. With the client's keys and a small budget,
+  write a few questions and review them by hand.
+- Reading real past papers and scanned books (OCR) at full size.
 
 ## What runs on every pull request
 

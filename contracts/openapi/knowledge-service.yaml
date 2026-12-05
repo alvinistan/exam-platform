@@ -15,6 +15,28 @@ servers:
 tags:
   - name: Admin AI jobs
     description: Background jobs (document processing, embeddings, generation, validation)
+  - name: Admin material library
+    description: Curricula and the textbooks, notes, papers and images filed under them (Phase 3)
+  - name: Admin AI settings
+    description: Providers (key set or not, never the key), models and prices, the model for each task, budgets, usage (Phase 5)
+  - name: Admin retrieval
+    description: Search pieces of approved materials, embeddings, and a test search with evidence (Phase 5)
+  - name: Admin past papers
+    description: Reading MCQs from past papers and mark schemes, review, and export as the question import template (Phase 6)
+  - name: Admin question writing
+    description: AI-written MCQ drafts from approved material, the cost check before writing, and rejecting drafts (Phase 7)
+  - name: Admin answer checks
+    description: A second, independent model answers each AI-written draft blind; fixed rules give the result; admins settle disagreements (Phase 8)
+  - name: Admin image labels
+    description: Letters on the parts of a diagram, revisions and approval, and questions made from the labels without AI (Phase 12)
+  - name: Admin book autopilot
+    description: One run makes a draft exam from an approved book, with checked questions waiting for review.
+  - name: Admin exam categories
+    description: An exam category (from the catalogue) as a workspace; its own writing and checking models, notes for the AI, guidance for admins, and counts
+  - name: Admin knowledge graph
+    description: Chapters, topics and concepts of each curriculum, their links, evidence, syllabus outcomes and checked facts (Phase 5b)
+  - name: Admin document review
+    description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
 security:
   - bearerAuth: []
 paths:
@@ -97,6 +119,1774 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/curricula:
+    get:
+      tags: [Admin material library]
+      operationId: listCurricula
+      summary: Curricula, sorted by board, level and subject
+      parameters:
+        - { name: includeArchived, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: All curricula.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Curriculum' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin material library]
+      operationId: createCurriculum
+      summary: Add a curriculum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CurriculumInput' }
+      responses:
+        '201':
+          description: The new curriculum.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409':
+          description: The same board, level, subject and code already exist (ignoring case and spaces).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/curricula/{curriculumId}:
+    put:
+      tags: [Admin material library]
+      operationId: updateCurriculum
+      summary: Replace a curriculum's fields
+      parameters:
+        - $ref: '#/components/parameters/CurriculumId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CurriculumInput' }
+      responses:
+        '200':
+          description: The saved curriculum.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/curricula/{curriculumId}/archive:
+    post:
+      tags: [Admin material library]
+      operationId: archiveCurriculum
+      summary: Archive or restore a curriculum
+      description: An archived curriculum takes no new materials. Its materials stay as they are.
+      parameters:
+        - $ref: '#/components/parameters/CurriculumId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveInput' }
+      responses:
+        '200':
+          description: The curriculum after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Curriculum' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials:
+    get:
+      tags: [Admin material library]
+      operationId: listMaterials
+      summary: Materials, most recently changed first
+      parameters:
+        - { name: curriculumId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+        - name: type
+          in: query
+          required: false
+          description: One or more types, comma-separated or repeated.
+          style: form
+          explode: false
+          schema: { type: array, items: { $ref: '#/components/schemas/MaterialType' } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
+        - { name: approval, in: query, required: false, schema: { $ref: '#/components/schemas/Approval' } }
+        - { name: q, in: query, required: false, description: 'Words in the title, author or publisher.', schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 10000, default: 0 } }
+        - { name: size, in: query, required: false, schema: { type: integer, enum: [10, 25, 50, 100], default: 25 } }
+      responses:
+        '200':
+          description: One page of materials (their versions lists are empty here).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Material' } }
+                  page: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin material library]
+      operationId: uploadMaterial
+      summary: Add a material with its first file
+      description: >-
+        One file per request. The file is recognised by its content (PDF, DOCX, PPTX, PNG, JPEG, WebP), not its
+        name. An IMAGE material must be an image. Uploading never approves the material.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [details, file]
+              properties:
+                details: { $ref: '#/components/schemas/MaterialInput' }
+                file: { type: string, format: binary, description: 'Up to KNOWLEDGE_MAX_UPLOAD (500 MB by default).' }
+            encoding:
+              details: { contentType: application/json }
+      responses:
+        '201':
+          description: The new material, at version 1.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409':
+          description: The same file (same SHA-256) is already in the library; duplicateOf says where.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '413':
+          description: The request is larger than the server accepts.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+        '415':
+          description: Not one of the accepted file types.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/materials/{materialId}:
+    get:
+      tags: [Admin material library]
+      operationId: getMaterial
+      summary: One material, with every file version (newest first)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin material library]
+      operationId: updateMaterial
+      summary: Replace a material's details (not its file)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialInput' }
+      responses:
+        '200':
+          description: The saved material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/versions:
+    post:
+      tags: [Admin material library]
+      operationId: uploadMaterialVersion
+      summary: Upload a new file version
+      description: The new file becomes current; earlier versions are kept. The material goes back to PENDING approval.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: The material with its new current version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '415':
+          description: Not one of the accepted file types.
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/materials/{materialId}/archive:
+    post:
+      tags: [Admin material library]
+      operationId: archiveMaterial
+      summary: Archive or restore a material
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArchiveInput' }
+      responses:
+        '200':
+          description: The material after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/versions/{versionNo}/file:
+    get:
+      tags: [Admin material library]
+      operationId: downloadMaterialFile
+      summary: Download one version's file (always as an attachment)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The file, with Content-Disposition attachment and Cache-Control no-store.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/structure:
+    get:
+      tags: [Admin document review]
+      operationId: getMaterialStructure
+      summary: Chapters and topics found in a file version, and what still blocks approval
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: query, required: false, schema: { type: integer, minimum: 1 }, description: Defaults to the current version. }
+      responses:
+        '200':
+          description: The structure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/versions/{versionNo}/pages/{pageNo}:
+    get:
+      tags: [Admin document review]
+      operationId: getMaterialPage
+      summary: One page of text as read (for checking a heading or the OCR)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: versionNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: pageNo, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The page text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageText' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/sections/{sectionId}:
+    put:
+      tags: [Admin document review]
+      operationId: updateMaterialSection
+      summary: Rename, move, re-level, approve or reject one section
+      description: Any change sends an approved material back to PENDING.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SectionInput' }
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections:
+    post:
+      tags: [Admin document review]
+      operationId: addMaterialSection
+      summary: Add a section the reader missed (starts APPROVED)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSection' }
+      responses:
+        '201':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections/merge:
+    post:
+      tags: [Admin document review]
+      operationId: mergeMaterialSections
+      summary: Merge sections into one target
+      description: Sources become MERGED and point at the target. A source may not contain the target.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MergeInput' }
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/sections/approve-proposed:
+    post:
+      tags: [Admin document review]
+      operationId: approveProposedSections
+      summary: Approve every section still waiting for review
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The whole structure after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Structure' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/reprocess:
+    post:
+      tags: [Admin document review]
+      operationId: reprocessMaterial
+      summary: Read the current file again
+      description: The structure found replaces the old one and the review starts over. 409 while the file is queued or being read.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued reading job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/approve:
+    post:
+      tags: [Admin document review]
+      operationId: approveMaterial
+      summary: Approve the material for writing questions
+      description: >-
+        Needs the current file read, no section left to review, and at least one approved section when sections were
+        found. Otherwise 409 CONFLICT with `blockers`.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The approved material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/reject:
+    post:
+      tags: [Admin document review]
+      operationId: rejectMaterial
+      summary: Reject the material, with a reason
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectInput' }
+      responses:
+        '200':
+          description: The rejected material.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Material' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/providers:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiProviders
+      summary: Which providers have a key on the server (never the key itself)
+      responses:
+        '200':
+          description: Every provider.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ProviderStatus' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/providers/{provider}/models:
+    get:
+      tags: [Admin AI settings]
+      operationId: listProviderModels
+      summary: The provider's own list of model IDs (needs its key)
+      parameters:
+        - { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/AiProvider' } }
+      responses:
+        '200':
+          description: Model IDs, sorted.
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '502':
+          description: AI_PROVIDER_ERROR, with the provider's reason (never the key).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/ai/models:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiModels
+      summary: The registered models with their prices
+      responses:
+        '200':
+          description: Every model.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiModel' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin AI settings]
+      operationId: addAiModel
+      summary: Register a model
+      description: A model that isn't free needs its input price (and output price when used for text).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiModelInput' }
+      responses:
+        '201':
+          description: The new model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiModel' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/models/{modelId}:
+    put:
+      tags: [Admin AI settings]
+      operationId: updateAiModel
+      summary: Change a model's name, prices or uses, or turn it off
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiModelInput' }
+      responses:
+        '200':
+          description: The saved model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiModel' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/settings/tasks:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiTasks
+      summary: The model chosen for each task
+      responses:
+        '200':
+          description: Every task.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiTaskSetting' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/settings/tasks/{task}:
+    put:
+      tags: [Admin AI settings]
+      operationId: chooseAiTaskModel
+      summary: Choose the model for a task
+      description: >-
+        The model must be turned on and fit the task (embedding or text). Validation must use a different provider from
+        generation unless allowSameProvider is true (validation only).
+      parameters:
+        - { name: task, in: path, required: true, schema: { $ref: '#/components/schemas/AiTask' } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiTaskInput' }
+      responses:
+        '200':
+          description: Every task after the change.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiTaskSetting' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/budgets:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiBudgets
+      summary: Spending limits and what has been spent
+      responses:
+        '200':
+          description: Every budget.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiBudget' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/budgets/{scope}:
+    put:
+      tags: [Admin AI settings]
+      operationId: setAiBudget
+      summary: Set a spending limit in US dollars (0 blocks every paid call)
+      parameters:
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [MONTH, DAY, JOB] } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiBudgetInput' }
+      responses:
+        '200':
+          description: Every budget after the change.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AiBudget' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/autopilot/preview:
+    post:
+      tags: [Admin book autopilot]
+      operationId: previewAutopilot
+      summary: What a book autopilot run would make and roughly cost
+      description: Plans the exam from the material's approved chapters and topics and estimates the writing cost. Changes nothing and calls no AI.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [materialId, settings]
+              properties:
+                materialId: { type: string, format: uuid }
+                settings: { $ref: '#/components/schemas/AutopilotSettings' }
+      responses:
+        '200': { description: The plan., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotPreview' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/autopilot:
+    get:
+      tags: [Admin book autopilot]
+      operationId: listAutopilotRuns
+      summary: Book autopilot runs, newest first (up to 50)
+      parameters:
+        - { name: materialId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Runs (without their topics)., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AutopilotDetail' } } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin book autopilot]
+      operationId: startAutopilot
+      summary: Make an exam from a book
+      description: >-
+        Creates, with the caller's own sign-in, a category (or uses the one given), a subject, a draft exam, a module per
+        approved chapter and a topic per approved chapter part in catalog-service, then starts a background run that
+        writes questions for every topic at the difficulty mix, checks each answer with the second model, and sends the
+        ready ones to the Free Public bank (publicPercent) and the Main bank as drafts. A person reviews every question
+        before students see it. 409 with blockers when it can't start (not approved or indexed, no writing or checking
+        model, sending not set up); nothing is created then.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [materialId, examTitle, settings]
+              properties:
+                materialId: { type: string, format: uuid }
+                categoryId: { type: [string, 'null'], format: uuid, description: An existing category; or give newCategoryName. }
+                newCategoryName: { type: [string, 'null'], maxLength: 80 }
+                examTitle: { type: string, minLength: 2, maxLength: 160 }
+                settings: { $ref: '#/components/schemas/AutopilotSettings' }
+      responses:
+        '202': { description: Started., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The exam catalogue didn't answer., content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+  /api/admin/ai/autopilot/{runId}:
+    get:
+      tags: [Admin book autopilot]
+      operationId: getAutopilotRun
+      summary: One run with each topic's progress
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/autopilot/{runId}/cancel:
+    post:
+      tags: [Admin book autopilot]
+      operationId: cancelAutopilotRun
+      summary: Stop a run
+      description: Questions already sent stay in the banks as drafts.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/AutopilotDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/overview:
+    get:
+      tags: [Admin AI settings]
+      operationId: getAiOverview
+      summary: The AI overview (Phase 13)
+      description: >-
+        Spending this month and today against the budgets (warnings at 80% and 100%), spending per UTC day, by task and
+        by model, what the embedding cache saved, background job health (last 7 days), recent failures, and work waiting
+        for a person. Read-only.
+      parameters:
+        - { name: days, in: query, required: false, description: "Days of spending, 7 to 90.", schema: { type: integer, default: 30, minimum: 7, maximum: 90 } }
+      responses:
+        '200': { description: Overview., content: { application/json: { schema: { $ref: '#/components/schemas/AiOverview' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/usage:
+    get:
+      tags: [Admin AI settings]
+      operationId: listAiUsage
+      summary: Every AI call and every call the budget stopped, newest first
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: This month so far, and a page of calls.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiUsagePage' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/retrieval/search:
+    post:
+      tags: [Admin retrieval]
+      operationId: searchMaterials
+      summary: Test search over approved materials, with evidence
+      description: >-
+        Keyword and meaning search merged by reciprocal rank fusion, over the current version of approved, active
+        materials only. Falls back to keywords only (mode KEYWORD_ONLY, with a notice) when no embedding model is set up
+        or the budget stops the query's embedding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchInput' }
+      responses:
+        '200':
+          description: The pieces found.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/retrieval/embed-all:
+    post:
+      tags: [Admin retrieval]
+      operationId: embedAllMaterials
+      summary: Queue embeddings for every approved material missing some (e.g. after a new embedding model)
+      responses:
+        '202':
+          description: How many jobs were queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued, jobs]
+                properties:
+                  queued: { type: integer }
+                  jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/index:
+    get:
+      tags: [Admin retrieval]
+      operationId: getMaterialIndex
+      summary: How much of the material's current file can be searched
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '200':
+          description: The index status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IndexStatus' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    post:
+      tags: [Admin retrieval]
+      operationId: reindexMaterial
+      summary: Split the current file into search pieces again (unchanged pieces keep their embeddings)
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/materials/{materialId}/embed:
+    post:
+      tags: [Admin retrieval]
+      operationId: embedMaterial
+      summary: Make the missing embeddings with the current embedding model
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph:
+    get:
+      tags: [Admin knowledge graph]
+      operationId: getKnowledgeGraph
+      summary: Every node and link of a curriculum
+      parameters:
+        - { name: curriculumId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The graph.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KnowledgeGraph' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/graph/approve-proposed:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: approveProposedGraph
+      summary: Approve every proposed node, and every proposed link whose two ends are approved
+      parameters:
+        - { name: curriculumId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: How many were approved.
+          content:
+            application/json:
+              schema: { type: object, required: [approved], properties: { approved: { type: integer } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/graph/nodes:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addGraphNode
+      summary: Add a chapter, topic, subtopic or concept (approved at once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphNodeInput' }
+      responses:
+        '201':
+          description: The new node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph/nodes/{nodeId}:
+    get:
+      tags: [Admin knowledge graph]
+      operationId: getGraphNode
+      summary: A node with its links, evidence, syllabus outcomes and checked facts
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin knowledge graph]
+      operationId: updateGraphNode
+      summary: Rename, describe, approve or reject a node
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphNodeUpdate' }
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/graph/nodes/{nodeId}/merge:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: mergeGraphNodes
+      summary: Merge nodes of the same kind into this one (links, evidence, outcomes and facts move here)
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceIds]
+              properties:
+                sourceIds: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The merged node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/nodes/{nodeId}/outcomes:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addSyllabusOutcome
+      summary: Add a syllabus outcome to a chapter or topic
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                code: { type: [string, 'null'], maxLength: 40 }
+                text: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/outcomes/{outcomeId}:
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteSyllabusOutcome
+      summary: Remove a syllabus outcome
+      parameters:
+        - { name: outcomeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/nodes/{nodeId}/facts:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addApprovedFact
+      summary: Add a checked fact, citing a piece of approved material of the same curriculum
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement, chunkId]
+              properties:
+                statement: { type: string, minLength: 3, maxLength: 1000 }
+                chunkId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/facts/{factId}:
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteApprovedFact
+      summary: Remove a checked fact
+      parameters:
+        - { name: factId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/edges:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: addGraphEdge
+      summary: Link two nodes of the same curriculum
+      description: >-
+        CONTAINS goes from a chapter to a topic or from a topic to a subtopic; COVERS from a chapter or topic to a
+        concept. CONTAINS and PREREQUISITE links may not form a loop. RELATED is stored once for both directions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GraphEdgeInput' }
+      responses:
+        '201':
+          description: The node the link starts from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphNodeDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/graph/edges/{edgeId}:
+    put:
+      tags: [Admin knowledge graph]
+      operationId: setGraphEdgeStatus
+      summary: Approve or reject a link
+      parameters:
+        - { name: edgeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { $ref: '#/components/schemas/GraphStatus' } } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin knowledge graph]
+      operationId: deleteGraphEdge
+      summary: Remove a link
+      parameters:
+        - { name: edgeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/concepts:
+    post:
+      tags: [Admin knowledge graph]
+      operationId: suggestConcepts
+      summary: Ask the reading model for the key concepts of an approved material
+      description: >-
+        Budget-checked like every AI call. A concept is kept only if its name appears word for word in the piece it
+        came from; everything is added as PROPOSED for review. 409 unless the material is approved and indexed and a
+        reading (EXTRACTION) model is chosen.
+      parameters:
+        - $ref: '#/components/parameters/MaterialId'
+      responses:
+        '202':
+          description: The queued job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers:
+    get:
+      tags: [Admin past papers]
+      operationId: listPaperExtractions
+      summary: Papers read so far, newest first (up to 200)
+      parameters:
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The extractions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PaperExtraction' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin past papers]
+      operationId: startPaperExtraction
+      summary: Read the questions of a past paper, with answers from its mark scheme
+      description: >-
+        The paper must be a PAST_PAPER or MODEL_PAPER and the mark scheme a MARK_SCHEME of the same curriculum, both
+        active and read. Method AI needs a reading (EXTRACTION) model; it only reads pages the rules missed, keeps only
+        what is in the page text, and never decides answers. Subject defaults to the curriculum's, module to "Topics",
+        source name to the paper's title.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaperExtractionInput' }
+      responses:
+        '202':
+          description: The queued extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}:
+    get:
+      tags: [Admin past papers]
+      operationId: getPaperExtraction
+      summary: An extraction and its questions, each with what still stops it from being approved
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/papers/{extractionId}/questions:
+    post:
+      tags: [Admin past papers]
+      operationId: addPaperQuestion
+      summary: Add a question the reading missed
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number, page, question]
+              properties:
+                number: { type: integer, minimum: 1, maximum: 999 }
+                page: { type: integer, minimum: 1 }
+                question: { $ref: '#/components/schemas/PaperQuestionInput' }
+      responses:
+        '201':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}/questions/{questionId}:
+    put:
+      tags: [Admin past papers]
+      operationId: updatePaperQuestion
+      summary: Fix, answer, approve or reject a question
+      description: >-
+        Approving needs everything the question import requires (text, 4 or 5 options, a valid answer, a topic);
+        otherwise 409 CONFLICT with `blockers`. An answer typed or changed here is marked as the admin's.
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaperQuestionInput' }
+      responses:
+        '200':
+          description: The extraction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaperExtractionDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/papers/{extractionId}/approve-ready:
+    post:
+      tags: [Admin past papers]
+      operationId: approveReadyPaperQuestions
+      summary: Approve every question to review that is ready for import
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: How many were approved.
+          content:
+            application/json:
+              schema: { type: object, required: [approved], properties: { approved: { type: integer } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/papers/{extractionId}/export:
+    get:
+      tags: [Admin past papers]
+      operationId: exportPaperQuestions
+      summary: The approved questions as a question import file
+      description: >-
+        Rows of the existing import template (subject, module, topic, type, question, option_a…e, correct,
+        explanation, key_points, definitions, difficulty, seconds, tags, marks). CSV is UTF-8 with a BOM. Import it in
+        the question bank; this service never writes the bank. 409 when no question is approved.
+      parameters:
+        - { name: extractionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: format, in: query, schema: { type: string, enum: [xlsx, csv], default: xlsx } }
+      responses:
+        '200':
+          description: The file, as an attachment.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation:
+    get:
+      tags: [Admin question writing]
+      operationId: listGenerationRequests
+      summary: Writing requests, newest first (up to 200)
+      parameters:
+        - { name: categoryId, in: query, required: false, description: Only those of this exam category (the catalogue's category id)., schema: { type: string, format: uuid } }
+        - { name: examId, in: query, required: false, description: Only those written for this exam (target.examId; Phase 11)., schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GenerationRequest' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin question writing]
+      operationId: startGeneration
+      summary: Write questions for an approved knowledge-map item
+      description: >-
+        Queues a GENERATION job. The writing model gets only pieces of live, approved TEXTBOOK, NOTES and SYLLABUS
+        material linked to the item, and every question must cite them. Drafts go to the Temporary AI Bank; students
+        never see them. 400 for an unknown or unapproved item; 409 when no writing model is chosen. With no evidence
+        or no budget the job fails with the reason (check the preview first).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerationRequestInput' }
+      responses:
+        '202':
+          description: The queued request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/preview:
+    post:
+      tags: [Admin question writing]
+      operationId: previewGeneration
+      summary: What a request would use and cost; nothing is called or charged
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerationRequestInput' }
+      responses:
+        '200':
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationPreview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/generation/{requestId}:
+    get:
+      tags: [Admin question writing]
+      operationId: getGenerationRequest
+      summary: A request and the questions it wrote
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}:
+    put:
+      tags: [Admin question writing]
+      operationId: reviewGeneratedQuestion
+      summary: Reject a draft (a reason is required) or restore it
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [DRAFT, REJECTED] }
+                note: { type: [string, 'null'], maxLength: 1000, description: Required when rejecting. }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/check/preview:
+    post:
+      tags: [Admin answer checks]
+      operationId: previewAnswerCheck
+      summary: What checking would use and cost; nothing is called or charged
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInput' }
+      responses:
+        '200':
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckPreview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/check:
+    post:
+      tags: [Admin answer checks]
+      operationId: startAnswerCheck
+      summary: Check drafts with the checking (VALIDATION) model
+      description: >-
+        Queues an ANSWER_CHECK job, one AI call per question. The checker sees only the question, its options and the
+        live pages it cites; never the writer's answer or explanation. 409 when no checking model is chosen, when it is
+        the writing model or (unless AI settings allow it) from the same provider, while writing or checking is still
+        running, when there is nothing to check, or for a rejected question. With no budget the job fails with the
+        reason (check the preview first).
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInput' }
+      responses:
+        '202':
+          description: The request, with its checking run queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}/checks:
+    get:
+      tags: [Admin answer checks]
+      operationId: listAnswerChecks
+      summary: Every check of a question, newest first
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The checks.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CheckReport' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/generation/{requestId}/questions/{questionId}/answer:
+    put:
+      tags: [Admin answer checks]
+      operationId: decideGeneratedAnswer
+      summary: The admin settles the answer of a draft (after a disagreement, for example)
+      description: The answer is then recorded as the admin's (`answerSource` ADMIN). 409 for a rejected question or a stale If-Match.
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correct]
+              properties:
+                correct: { type: string, pattern: '^[A-Ea-e]$' }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/categories/{categoryId}:
+    get:
+      tags: [Admin exam categories]
+      operationId: getCategoryWorkspace
+      summary: A category's settings, the models writing and checking will use, and what is filed under it
+      description: >-
+        The id is the catalogue's exam category id; this service keeps only settings keyed by it. A category with no
+        saved settings returns defaults (version 0).
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryOverview' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/categories/{categoryId}/detach:
+    post:
+      tags: [Admin exam categories]
+      operationId: detachCategory
+      summary: Let go of a category the catalogue is deleting
+      description: >-
+        catalog-service calls this (with the admin's sign-in) just before it deletes the category. Its curricula leave
+        it - their books, papers and questions stay in the library - and its AI settings are deleted. Safe to repeat.
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [curricula]
+                properties:
+                  curricula: { type: integer, description: Curricula that left the category. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/categories/{categoryId}/settings:
+    put:
+      tags: [Admin exam categories]
+      operationId: saveCategorySettings
+      summary: Replace a category's AI models, notes and guidance
+      description: >-
+        A model left null uses the site-wide choice. Models must be enabled text models; the checker can't be the
+        writer, nor (unless allowSameProvider) from the writer's provider, counting site defaults. Notes are quoted
+        into the prompts as preferences; the fixed rules always apply. If-Match is "0" before the first save.
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategorySettingsInput' }
+      responses:
+        '200':
+          description: The overview after saving.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryOverview' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels:
+    parameters:
+      - { name: materialId, in: path, required: true, description: An IMAGE material of the library., schema: { type: string, format: uuid } }
+    get:
+      tags: [Admin image labels]
+      operationId: getImageLabels
+      summary: An image's labels (newest revision), the approved revision and the history
+      responses:
+        '200': { description: Labels., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { description: Not an image. }
+    put:
+      tags: [Admin image labels]
+      operationId: saveImageLabels
+      summary: Save the labels as a new revision
+      description: >-
+        Revisions never change. If-Match carries the version you edited ("0" before the first save). The description
+        for screen readers can't name a labelled part.
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markers]
+              properties:
+                markers: { type: array, maxItems: 26, items: { $ref: '#/components/schemas/LabelMarker' } }
+                altText: { type: [string, 'null'], maxLength: 300 }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels/approve:
+    post:
+      tags: [Admin image labels]
+      operationId: approveImageLabels
+      summary: Approve a revision (it must be able to make questions)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Approved., content: { application/json: { schema: { $ref: '#/components/schemas/ImageLabels' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/picture.png:
+    get:
+      tags: [Admin image labels]
+      operationId: getLabelPicture
+      summary: The picture with the letters drawn on (names too with names=true, for checking only)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: names, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: "PNG, at most 1600 pixels on the longer side.", content: { image/png: { schema: { type: string, format: binary } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/materials/{materialId}/figures:
+    get:
+      tags: [Admin book autopilot]
+      operationId: listMaterialFigures
+      summary: The figures found in a PDF book's current version (empty until an autopilot run with picture questions looked)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: One per page that had exactly one "Figure x.y" caption and a large enough picture.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, pageNo, label, caption, width, height]
+                  properties:
+                    id: { type: string, format: uuid }
+                    pageNo: { type: integer }
+                    label: { type: string, examples: ['4.7'] }
+                    caption: { type: string }
+                    width: { type: integer }
+                    height: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/figures/{figureId}/image:
+    get:
+      tags: [Admin book autopilot]
+      operationId: getFigureImage
+      summary: A book figure's picture
+      parameters:
+        - { name: figureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "PNG, at most 1400 pixels on the longer side.", content: { image/png: { schema: { type: string, format: binary } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/questions:
+    get:
+      tags: [Admin image labels]
+      operationId: getLabelQuestions
+      summary: The questions a revision's labels make (none when it can't make questions)
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Questions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LabelQuestion' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/images/{materialId}/labels/{revision}/send:
+    post:
+      tags: [Admin image labels]
+      operationId: sendLabelQuestions
+      summary: Send the approved revision's questions to the question bank as drafts
+      description: >-
+        Only the approved revision. Each question goes to catalog-service with the letters-only picture, answerSource
+        ADMIN; the same labels always give the same draft ids, so sending again makes nothing twice.
+      parameters:
+        - { name: materialId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topicId, bank]
+              properties:
+                topicId: { type: string, format: uuid }
+                bank: { type: string, enum: [MAIN, TRIAL] }
+                kinds: { type: [array, 'null'], items: { type: string, enum: [WHICH_LETTER, WHAT_PART] }, description: Empty or missing means both. }
+      responses:
+        '200':
+          description: Result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, already, skipped]
+                properties:
+                  sent: { type: integer }
+                  already: { type: integer, description: Already in the question bank from an earlier send. }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        letter: { type: string }
+                        kind: { type: string }
+                        reason: { type: string }
+                  stoppedBecause: { type: [string, 'null'] }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { description: "Not the approved revision, or sending isn't set up." }
+        '503': { description: SERVICE_UNAVAILABLE (the question bank didn't answer). }
+  /api/admin/ai/question-bank/status:
+    get:
+      tags: [Admin question writing]
+      operationId: questionBankStatus
+      summary: Whether this server can send drafts to the question bank (KNOWLEDGE_SERVICE_CLIENT_SECRET is set)
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema: { type: object, required: [configured], properties: { configured: { type: boolean } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/generation/{requestId}/send:
+    post:
+      tags: [Admin question writing]
+      operationId: sendToQuestionBank
+      summary: Send ready drafts to the question bank, as drafts in an exam topic and bank
+      description: >-
+        Ready = checked, not failed, and either the checker agreed with its answer or an admin decided it (each
+        question's sendBlocker says why not). Chosen drafts that aren't ready are listed in `skipped`. Each is sent to
+        catalog-service with its provenance and becomes a DRAFT there; a person must review it before an administrator
+        publishes it. A draft is sent once. If the question bank refuses the first draft, 400 with its reason; if it
+        doesn't answer, 503 SERVICE_UNAVAILABLE; after some were sent, `stoppedBecause` says why it stopped. 409 when
+        sending isn't set up on the server or writing is still running.
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topicId, bank]
+              properties:
+                questionIds: { type: [array, 'null'], maxItems: 50, items: { type: string, format: uuid }, description: Null sends every ready draft. }
+                topicId: { type: string, format: uuid, description: "The catalogue topic (catalog-service)." }
+                bank: { type: string, enum: [MAIN, TRIAL], description: TRIAL is the Free Public bank. }
+      responses:
+        '200':
+          description: What was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, skipped, detail]
+                properties:
+                  sent: { type: integer }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, position, reason]
+                      properties:
+                        questionId: { type: string, format: uuid }
+                        position: { type: integer }
+                        reason: { type: string }
+                  stoppedBecause: { type: [string, 'null'] }
+                  detail: { $ref: '#/components/schemas/GenerationDetail' }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The question bank didn't answer. }
 components:
   securitySchemes:
     bearerAuth:
@@ -104,12 +1894,273 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    CurriculumId:
+      name: curriculumId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MaterialId:
+      name: materialId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The record version you edited, e.g. "3".
+      schema: { type: string }
     JobId:
       name: jobId
       in: path
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    AutopilotSettings:
+      type: object
+      required: [perTopic, simple, medium, hard, publicPercent]
+      description: Simple + medium + hard must be 100.
+      properties:
+        perTopic: { type: integer, minimum: 1, maximum: 30 }
+        simple: { type: integer, minimum: 0, maximum: 100 }
+        medium: { type: integer, minimum: 0, maximum: 100 }
+        hard: { type: integer, minimum: 0, maximum: 100 }
+        publicPercent: { type: integer, minimum: 0, maximum: 100, description: Share of ready questions sent to the Free Public bank. }
+        figures:
+          type: integer
+          minimum: 0
+          maximum: 5
+          default: 0
+          description: >-
+            Picture questions per topic, made without AI from the book's own figures and captions (PDF books only), on
+            top of perTopic. Checked like the others.
+    AutopilotPreview:
+      type: object
+      required: [material, chapters, topics, skipped, questions, writingCostUsd, free, plan, blockers, notes]
+      properties:
+        material: { type: string }
+        chapters: { type: integer }
+        topics: { type: integer, description: Topics that can be written from. }
+        skipped: { type: integer, description: "Approved parts not on the knowledge map, so skipped." }
+        questions: { type: integer }
+        writingCostUsd: { type: number, description: "Estimated from the first topic; checking adds about as much again." }
+        free: { type: boolean }
+        plan:
+          type: array
+          items:
+            type: object
+            required: [sectionId, chapter, topic]
+            properties:
+              sectionId: { type: string, format: uuid }
+              chapter: { type: string }
+              topic: { type: string }
+              nodeId: { type: [string, 'null'], format: uuid }
+              note: { type: [string, 'null'] }
+        blockers: { type: array, items: { type: string } }
+        notes: { type: array, items: { type: string } }
+    AutopilotDetail:
+      type: object
+      required: [run, totals, topics]
+      properties:
+        run:
+          type: object
+          required: [id, materialId, versionId, curriculumId, categoryId, examId, examTitle, subjectId, perTopic, mixSimple, mixMedium, mixHard, publicPercent, figuresPerTopic, status, createdBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            materialId: { type: string, format: uuid }
+            versionId: { type: string, format: uuid }
+            curriculumId: { type: string, format: uuid }
+            categoryId: { type: string, format: uuid }
+            examId: { type: string, format: uuid }
+            examTitle: { type: string }
+            subjectId: { type: string, format: uuid }
+            perTopic: { type: integer }
+            mixSimple: { type: integer }
+            mixMedium: { type: integer }
+            mixHard: { type: integer }
+            publicPercent: { type: integer }
+            figuresPerTopic: { type: integer, minimum: 0, maximum: 5 }
+            status: { type: string, enum: [RUNNING, COMPLETED, FAILED, CANCELLED] }
+            jobId: { type: [string, 'null'], format: uuid }
+            error: { type: [string, 'null'] }
+            createdBy: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            finishedAt: { type: [string, 'null'], format: date-time }
+        totals:
+          type: object
+          properties:
+            topics: { type: integer }
+            done: { type: integer }
+            failed: { type: integer }
+            skipped: { type: integer }
+            written: { type: integer }
+            sentPublic: { type: integer }
+            sentMain: { type: integer }
+            notSent: { type: integer, description: "Written but not confirmed by the checker: an admin decides them." }
+        topics:
+          type: array
+          description: Empty in the list.
+          items:
+            type: object
+            required: [id, position, moduleTitle, topicTitle, stage, requestIds]
+            properties:
+              id: { type: string, format: uuid }
+              position: { type: integer }
+              sectionId: { type: string, format: uuid }
+              nodeId: { type: [string, 'null'], format: uuid }
+              moduleId: { type: string, format: uuid }
+              moduleTitle: { type: string }
+              topicId: { type: string, format: uuid }
+              topicTitle: { type: string }
+              stage: { type: string, enum: [WAITING, WRITING, CHECKING, SENDING, DONE, SKIPPED, FAILED] }
+              requestIds: { type: array, items: { type: string, format: uuid } }
+              written: { type: integer }
+              sentPublic: { type: integer }
+              sentMain: { type: integer }
+              notSent: { type: integer }
+              note: { type: [string, 'null'] }
+    AiOverviewBudget:
+      type: object
+      required: [limitUsd, spentUsd]
+      properties:
+        limitUsd: { type: number }
+        spentUsd: { type: number }
+        percent: { type: [integer, 'null'], description: "Null when the budget is $0." }
+    AiOverviewGroup:
+      type: object
+      required: [key, label, calls, failed, blocked, cached, tokensIn, tokensOut, costUsd, savedUsd]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        calls: { type: integer, description: "Calls made (not blocked, not from the cache)." }
+        failed: { type: integer }
+        blocked: { type: integer }
+        cached: { type: integer }
+        tokensIn: { type: integer, format: int64 }
+        tokensOut: { type: integer, format: int64 }
+        costUsd: { type: number }
+        savedUsd: { type: number }
+        avgLatencyMs: { type: [integer, 'null'] }
+    AiOverview:
+      type: object
+      required: [generatedAt, month, today, jobLimitUsd, monthSavedUsd, monthCachedCalls, cachedEmbeddings, warnings, days, byTask, byModel, jobs, recentFailures, waiting]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        month: { $ref: '#/components/schemas/AiOverviewBudget' }
+        today: { $ref: '#/components/schemas/AiOverviewBudget' }
+        jobLimitUsd: { type: number }
+        monthSavedUsd: { type: number, description: What the cache hits this month would have cost. }
+        monthCachedCalls: { type: integer }
+        cachedEmbeddings: { type: integer, format: int64 }
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [level, area, message]
+            properties:
+              level: { type: string, enum: [WARNING, DANGER] }
+              area: { type: string, enum: [BUDGET, CALLS, JOBS] }
+              message: { type: string }
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, costUsd, calls, failed, blocked, cached, savedUsd]
+            properties:
+              day: { type: string, format: date }
+              costUsd: { type: number }
+              calls: { type: integer }
+              failed: { type: integer }
+              blocked: { type: integer }
+              cached: { type: integer }
+              savedUsd: { type: number }
+        byTask: { type: array, items: { $ref: '#/components/schemas/AiOverviewGroup' } }
+        byModel: { type: array, items: { $ref: '#/components/schemas/AiOverviewGroup' } }
+        jobs:
+          type: array
+          items:
+            type: object
+            required: [type, queued, running, stuck, succeeded, failed, cancelled]
+            properties:
+              type: { type: string }
+              queued: { type: integer }
+              running: { type: integer }
+              stuck: { type: integer, description: "Running, but its lease ran out." }
+              succeeded: { type: integer }
+              failed: { type: integer }
+              cancelled: { type: integer }
+              oldestWaitingSeconds: { type: [integer, 'null'], format: int64 }
+              avgRunSeconds: { type: [integer, 'null'] }
+        recentFailures:
+          type: array
+          items:
+            type: object
+            required: [id, type, attempts, finishedAt]
+            properties:
+              id: { type: string, format: uuid }
+              type: { type: string }
+              error: { type: [string, 'null'] }
+              attempts: { type: integer }
+              finishedAt: { type: string, format: date-time }
+        waiting:
+          type: object
+          required: [materialsToApprove, draftsToCheck, draftsToDecide, draftsToSend, labelsToApprove]
+          properties:
+            materialsToApprove: { type: integer }
+            draftsToCheck: { type: integer }
+            draftsToDecide: { type: integer }
+            draftsToSend: { type: integer }
+            labelsToApprove: { type: integer }
+    LabelMarker:
+      type: object
+      required: [letter, x, y]
+      properties:
+        letter: { type: string, pattern: '^[A-Z]$' }
+        x: { type: number, minimum: 0, maximum: 1, description: Share of the width. }
+        y: { type: number, minimum: 0, maximum: 1, description: Share of the height. }
+        text: { type: [string, 'null'], maxLength: 80, description: The name of the part. }
+    ImageLabels:
+      type: object
+      required: [materialId, title, versionNo, width, height, version, revision, markers, altText, revisions]
+      properties:
+        materialId: { type: string, format: uuid }
+        title: { type: string }
+        versionNo: { type: integer, description: The image version the labels belong to. }
+        width: { type: integer }
+        height: { type: integer }
+        annotationId: { type: [string, 'null'], format: uuid }
+        version: { type: integer, description: Goes in If-Match; 0 before the first save. }
+        revision: { type: integer, description: The newest revision; 0 before the first save. }
+        markers: { type: array, items: { $ref: '#/components/schemas/LabelMarker' } }
+        altText: { type: string }
+        approvedRevision: { type: [integer, 'null'] }
+        approvedBy: { type: [string, 'null'], format: uuid }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        questionBlocker: { type: [string, 'null'], description: "Why the newest labels can't make questions yet." }
+        revisions:
+          type: array
+          items:
+            type: object
+            properties:
+              revisionNo: { type: integer }
+              markerCount: { type: integer }
+              namedCount: { type: integer }
+              note: { type: [string, 'null'] }
+              createdBy: { type: string, format: uuid }
+              createdAt: { type: string, format: date-time }
+    LabelQuestion:
+      type: object
+      required: [id, kind, letter, question, options, correct, explanation, keyPoints, difficulty]
+      properties:
+        id: { type: string, format: uuid, description: The same for the same labels. }
+        kind: { type: string, enum: [WHICH_LETTER, WHAT_PART] }
+        letter: { type: string }
+        question: { type: string }
+        options: { type: array, minItems: 4, maxItems: 4, items: { type: string } }
+        correct: { type: string, enum: [A, B, C, D] }
+        explanation: { type: string }
+        keyPoints: { type: array, items: { type: string } }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM] }
     JobStatus:
       type: string
       enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
@@ -143,3 +2194,832 @@ components:
         startedAt: { type: [string, 'null'], format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
         updatedAt: { type: string, format: date-time }
+    ArchiveInput:
+      type: object
+      required: [archived]
+      properties:
+        archived: { type: boolean }
+    CurriculumInput:
+      type: object
+      required: [board, level, subject]
+      properties:
+        board: { type: string, minLength: 2, maxLength: 120, examples: [Cambridge International] }
+        level: { type: string, minLength: 1, maxLength: 120, examples: [AS & A Level] }
+        subject: { type: string, minLength: 2, maxLength: 120, examples: [Biology] }
+        subjectCode: { type: [string, 'null'], maxLength: 40, examples: ['9700'] }
+        categoryId:
+          type: [string, 'null']
+          format: uuid
+          description: "The catalogue's exam category (e.g. Cambridge). Omitting it on PUT removes the curriculum from its category."
+    Curriculum:
+      allOf:
+        - $ref: '#/components/schemas/CurriculumInput'
+        - type: object
+          required: [id, subjectLabel, status, materialCount, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            subjectLabel: { type: string, examples: [Biology (9700)] }
+            status: { type: string, enum: [ACTIVE, ARCHIVED] }
+            materialCount: { type: integer, format: int64, description: Active materials filed under it. }
+            version: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    MaterialType:
+      type: string
+      enum: [TEXTBOOK, NOTES, SYLLABUS, PAST_PAPER, MODEL_PAPER, MARK_SCHEME, ANSWER_SCRIPT, QUESTION_BANK, IMAGE, OTHER]
+    Approval:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+      description: Only APPROVED material may be used for official question generation. Uploading never approves.
+    MaterialInput:
+      type: object
+      required: [curriculumId, title, type, source, licence]
+      properties:
+        curriculumId: { type: string, format: uuid, description: An active curriculum. }
+        title: { type: string, minLength: 2, maxLength: 200 }
+        type: { $ref: '#/components/schemas/MaterialType' }
+        author: { type: [string, 'null'], maxLength: 200 }
+        publisher: { type: [string, 'null'], maxLength: 200 }
+        edition: { type: [string, 'null'], maxLength: 60 }
+        publicationYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
+        source: { type: string, minLength: 2, maxLength: 500, description: Where the file came from. }
+        licence: { type: string, minLength: 2, maxLength: 500, description: What allows the platform to use it. }
+        notes: { type: [string, 'null'], maxLength: 2000 }
+    MaterialVersion:
+      type: object
+      required: [id, versionNo, originalFilename, fileType, sizeBytes, sha256, processingStatus, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        versionNo: { type: integer, minimum: 1 }
+        originalFilename: { type: string, maxLength: 255, description: For display only; files are stored under random keys. }
+        fileType: { type: string, enum: [PDF, DOCX, PPTX, PNG, JPEG, WEBP] }
+        sizeBytes: { type: integer, format: int64 }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        processingStatus: { type: string, enum: [UPLOADED, QUEUED, PROCESSING, COMPLETED, FAILED] }
+        processingError: { type: [string, 'null'] }
+        uploadedBy: { type: [string, 'null'], format: uuid }
+        uploadedAt: { type: string, format: date-time }
+        pageCount: { type: [integer, 'null'], description: 'Pages (or slides) found; null until read.' }
+        textPageCount: { type: [integer, 'null'], description: Pages with a text layer. }
+        ocrPageCount: { type: [integer, 'null'], description: Pages read by OCR. }
+        unreadPageCount: { type: [integer, 'null'], description: Pages with no readable text. }
+        warnings: { type: array, items: { type: string }, description: Plain-language notes from reading. }
+        processingRuns: { type: integer, minimum: 0, description: How many times reading was started. }
+        processedAt: { type: [string, 'null'], format: date-time }
+    Material:
+      allOf:
+        - $ref: '#/components/schemas/MaterialInput'
+        - type: object
+          required: [id, status, approvalStatus, currentVersionNo, current, versions, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [ACTIVE, ARCHIVED] }
+            approvalStatus: { $ref: '#/components/schemas/Approval' }
+            currentVersionNo: { type: integer, minimum: 1 }
+            current: { $ref: '#/components/schemas/MaterialVersion' }
+            versions: { type: array, items: { $ref: '#/components/schemas/MaterialVersion' }, description: 'Newest first; empty in lists.' }
+            version: { type: integer }
+            createdBy: { type: [string, 'null'], format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+            approvedBy: { type: [string, 'null'], format: uuid }
+            approvedAt: { type: [string, 'null'], format: date-time }
+            reviewNote: { type: [string, 'null'], description: The reason given when the material was rejected. }
+    SectionReview:
+      type: string
+      enum: [PROPOSED, APPROVED, REJECTED, MERGED]
+    SectionInput:
+      type: object
+      required: [title, level, reviewStatus]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        level: { type: integer, minimum: 1, maximum: 3, description: '1 chapter, 2 topic, 3 subtopic.' }
+        parentId: { type: [string, 'null'], format: uuid }
+        pageFrom: { type: [integer, 'null'], minimum: 1 }
+        pageTo: { type: [integer, 'null'], minimum: 1 }
+        reviewStatus: { $ref: '#/components/schemas/SectionReview' }
+    NewSection:
+      type: object
+      required: [section]
+      properties:
+        section: { $ref: '#/components/schemas/SectionInput' }
+        afterSectionId: { type: [string, 'null'], format: uuid, description: 'Placed after this section; first when null.' }
+    MergeInput:
+      type: object
+      required: [targetId, sourceIds]
+      properties:
+        targetId: { type: string, format: uuid }
+        sourceIds: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }
+    RejectInput:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 1000 }
+    DocumentSection:
+      type: object
+      required: [id, versionId, position, level, title, originalTitle, origin, reviewStatus, version]
+      properties:
+        id: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        parentId: { type: [string, 'null'], format: uuid }
+        position: { type: integer, minimum: 0 }
+        level: { type: integer, minimum: 1, maximum: 3 }
+        title: { type: string }
+        originalTitle: { type: string, description: 'What the reader found, kept after a rename.' }
+        pageFrom: { type: [integer, 'null'] }
+        pageTo: { type: [integer, 'null'] }
+        origin: { type: string, enum: [OUTLINE, HEADING, SLIDE, MANUAL] }
+        reviewStatus: { $ref: '#/components/schemas/SectionReview' }
+        mergedInto: { type: [string, 'null'], format: uuid }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, description: Send as If-Match when changing this section. }
+        skipReason:
+          type: [string, 'null']
+          enum: [FRONT_BACK_MATTER, CHAPTER_EXTRAS, null]
+          description: >-
+            Reading left this section out (REJECTED) because it isn't teaching text, so it isn't indexed or used as
+            evidence; an admin can still approve it. Cleared when an admin changes the section.
+    ReviewCounts:
+      type: object
+      required: [proposed, approved, rejected, merged]
+      properties:
+        proposed: { type: integer }
+        approved: { type: integer }
+        rejected: { type: integer }
+        merged: { type: integer }
+    Structure:
+      type: object
+      required: [materialId, approvalStatus, version, sections, counts, approvalBlockers]
+      properties:
+        materialId: { type: string, format: uuid }
+        approvalStatus: { $ref: '#/components/schemas/Approval' }
+        version: { $ref: '#/components/schemas/MaterialVersion' }
+        sections: { type: array, items: { $ref: '#/components/schemas/DocumentSection' }, description: In reading order. }
+        counts: { $ref: '#/components/schemas/ReviewCounts' }
+        approvalBlockers: { type: array, items: { type: string }, description: Empty when the material can be approved. }
+    PageText:
+      type: object
+      required: [pageNo, text, charCount, ocr]
+      properties:
+        pageNo: { type: integer, minimum: 1 }
+        text: { type: string }
+        charCount: { type: integer }
+        ocr: { type: boolean, description: True when the text came from OCR. }
+    AiProvider:
+      type: string
+      enum: [OPENAI, GEMINI, COMPATIBLE]
+    AiTask:
+      type: string
+      enum: [EMBEDDING, GENERATION, VALIDATION, EXTRACTION, IMAGE]
+    ProviderStatus:
+      type: object
+      required: [provider, name, configured, baseUrl]
+      properties:
+        provider: { $ref: '#/components/schemas/AiProvider' }
+        name: { type: string }
+        configured: { type: boolean, description: 'True when a key is set on the server.' }
+        baseUrl: { type: string }
+    AiModelInput:
+      type: object
+      required: [provider, model, displayName]
+      properties:
+        provider: { $ref: '#/components/schemas/AiProvider' }
+        model: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$', description: 'The ID exactly as the provider gives it.' }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        forEmbedding: { type: boolean, default: false, description: 'Must give 768 numbers per text.' }
+        forText: { type: boolean, default: false }
+        free: { type: boolean, default: false, description: 'Free models need no budget.' }
+        inputPricePerMtok: { type: [number, 'null'], minimum: 0, description: 'US dollars per million input tokens.' }
+        outputPricePerMtok: { type: [number, 'null'], minimum: 0, description: 'US dollars per million output tokens.' }
+        enabled: { type: boolean, default: true }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    AiModel:
+      allOf:
+        - $ref: '#/components/schemas/AiModelInput'
+        - type: object
+          required: [id, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    AiTaskInput:
+      type: object
+      properties:
+        modelId: { type: [string, 'null'], format: uuid, description: 'Null to clear.' }
+        allowSameProvider: { type: boolean, default: false, description: 'VALIDATION only.' }
+    AiTaskSetting:
+      type: object
+      required: [task, allowSameProvider, version, updatedAt]
+      properties:
+        task: { $ref: '#/components/schemas/AiTask' }
+        modelId: { type: [string, 'null'], format: uuid }
+        model:
+          oneOf:
+            - $ref: '#/components/schemas/AiModel'
+            - type: 'null'
+        allowSameProvider: { type: boolean }
+        version: { type: integer }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: string, format: date-time }
+    AiBudgetInput:
+      type: object
+      required: [limitUsd]
+      properties:
+        limitUsd: { type: number, minimum: 0, maximum: 100000 }
+    AiBudget:
+      type: object
+      required: [scope, limitUsd, version]
+      properties:
+        scope: { type: string, enum: [MONTH, DAY, JOB], description: 'MONTH and DAY are calendar periods in UTC.' }
+        limitUsd: { type: number }
+        spentUsd: { type: [number, 'null'], description: 'This month or today; null for JOB.' }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    AiUsage:
+      type: object
+      required: [id, createdAt, task, provider, model, status, tokensIn, tokensOut, tokensEstimated, costUsd]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        jobId: { type: [string, 'null'], format: uuid }
+        task: { $ref: '#/components/schemas/AiTask' }
+        modelId: { type: [string, 'null'], format: uuid }
+        provider: { type: string }
+        model: { type: string }
+        status:
+          type: string
+          enum: [RESERVED, SUCCEEDED, FAILED, BLOCKED, UNKNOWN, CACHED]
+          description: 'UNKNOWN: the service stopped while the call was out; its estimated cost still counts.'
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        tokensEstimated: { type: boolean }
+        costUsd: { type: number, description: 'Estimated from the registered prices.' }
+        latencyMs: { type: [integer, 'null'] }
+        error: { type: [string, 'null'] }
+    AiUsagePage:
+      type: object
+      required: [summary, items, page, size, totalElements]
+      properties:
+        summary:
+          type: object
+          required: [monthUsd, todayUsd, monthCalls, monthBlocked, monthFailed, monthStart, dayStart]
+          properties:
+            monthUsd: { type: number }
+            todayUsd: { type: number }
+            monthCalls: { type: integer }
+            monthBlocked: { type: integer }
+            monthFailed: { type: integer }
+            monthStart: { type: string, format: date-time }
+            dayStart: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/AiUsage' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+    SearchInput:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 500 }
+        curriculumId: { type: [string, 'null'], format: uuid }
+        materialId: { type: [string, 'null'], format: uuid }
+        nodeId: { type: [string, 'null'], format: uuid, description: 'Focus on this knowledge-graph node and its approved neighbours.' }
+        limit: { type: [integer, 'null'], minimum: 1, maximum: 20, default: 10 }
+    SearchHit:
+      type: object
+      required: [chunkId, materialId, materialTitle, versionNo, pageFrom, pageTo, text, score]
+      properties:
+        chunkId: { type: string, format: uuid }
+        materialId: { type: string, format: uuid }
+        materialTitle: { type: string }
+        versionNo: { type: integer }
+        sectionId: { type: [string, 'null'], format: uuid }
+        sectionTitle: { type: [string, 'null'] }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+        text: { type: string }
+        keywordRank: { type: [integer, 'null'] }
+        meaningRank: { type: [integer, 'null'] }
+        graphRank: { type: [integer, 'null'], description: 'Rank among pieces of the focus node and its neighbours.' }
+        similarity: { type: [number, 'null'], description: 'Cosine similarity, when found by meaning.' }
+        score: { type: number, description: 'Reciprocal rank fusion score.' }
+    SearchResult:
+      type: object
+      required: [mode, hits]
+      properties:
+        mode: { type: string, enum: [HYBRID, KEYWORD_ONLY] }
+        notice: { type: [string, 'null'], description: 'Why only keywords were used.' }
+        hits: { type: array, items: { $ref: '#/components/schemas/SearchHit' } }
+    IndexStatus:
+      type: object
+      required: [materialId, versionNo, approved, chunks, embedded, embeddedWithOtherModel, canEmbed]
+      properties:
+        materialId: { type: string, format: uuid }
+        versionNo: { type: integer }
+        approved: { type: boolean }
+        chunkedAt: { type: [string, 'null'], format: date-time }
+        chunks: { type: integer }
+        embedded: { type: integer, description: 'Pieces with an embedding from the current model.' }
+        embeddedWithOtherModel: { type: integer }
+        embeddingModel: { type: [string, 'null'] }
+        canEmbed: { type: boolean }
+    GraphStatus:
+      type: string
+      enum: [PROPOSED, APPROVED, REJECTED]
+    GraphNodeKind:
+      type: string
+      enum: [CHAPTER, TOPIC, SUBTOPIC, CONCEPT]
+    GraphNodeInput:
+      type: object
+      required: [curriculumId, kind, name]
+      properties:
+        curriculumId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/GraphNodeKind' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+    GraphNodeUpdate:
+      type: object
+      required: [name, status]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+    GraphNode:
+      type: object
+      required: [id, curriculumId, kind, name, status, origin, sourceCount, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        curriculumId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/GraphNodeKind' }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+        origin: { type: string, enum: [STRUCTURE, AI, MANUAL] }
+        sourceCount: { type: integer, description: 'Pieces of approved, current material linked to it.' }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    GraphEdgeInput:
+      type: object
+      required: [fromId, toId, relation]
+      properties:
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        relation: { type: string, enum: [CONTAINS, COVERS, PREREQUISITE, RELATED] }
+    GraphEdge:
+      type: object
+      required: [id, fromId, toId, relation, status, origin, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fromId: { type: string, format: uuid }
+        toId: { type: string, format: uuid }
+        relation: { type: string, enum: [CONTAINS, COVERS, PREREQUISITE, RELATED] }
+        status: { $ref: '#/components/schemas/GraphStatus' }
+        origin: { type: string, enum: [STRUCTURE, AI, MANUAL] }
+        createdAt: { type: string, format: date-time }
+    KnowledgeGraph:
+      type: object
+      required: [curriculumId, nodes, edges, proposed]
+      properties:
+        curriculumId: { type: string, format: uuid }
+        nodes: { type: array, items: { $ref: '#/components/schemas/GraphNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/GraphEdge' } }
+        proposed: { type: integer, description: 'Nodes and links waiting for review.' }
+    GraphNodeDetail:
+      type: object
+      required: [node, edges, sources, outcomes, facts]
+      properties:
+        node: { $ref: '#/components/schemas/GraphNode' }
+        edges:
+          type: array
+          items:
+            type: object
+            required: [edge, direction, otherId, otherName, otherKind]
+            properties:
+              edge: { $ref: '#/components/schemas/GraphEdge' }
+              direction: { type: string, enum: [IN, OUT] }
+              otherId: { type: string, format: uuid }
+              otherName: { type: string }
+              otherKind: { $ref: '#/components/schemas/GraphNodeKind' }
+        sources:
+          type: array
+          description: Up to 20 pieces of approved, current material where it is taught.
+          items:
+            type: object
+            required: [chunkId, materialId, materialTitle, pageFrom, pageTo, text]
+            properties:
+              chunkId: { type: string, format: uuid }
+              materialId: { type: string, format: uuid }
+              materialTitle: { type: string }
+              sectionTitle: { type: [string, 'null'] }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+              text: { type: string }
+        outcomes:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, text, position, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              nodeId: { type: string, format: uuid }
+              code: { type: [string, 'null'] }
+              text: { type: string }
+              position: { type: integer }
+              createdAt: { type: string, format: date-time }
+        facts:
+          type: array
+          items:
+            type: object
+            required: [id, nodeId, statement, materialId, materialTitle, pageFrom, pageTo, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              nodeId: { type: string, format: uuid }
+              statement: { type: string }
+              chunkId: { type: [string, 'null'], format: uuid, description: 'Null once the cited piece was re-indexed; material and pages remain.' }
+              materialId: { type: string, format: uuid }
+              materialTitle: { type: string }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+              createdBy: { type: [string, 'null'], format: uuid }
+              createdAt: { type: string, format: date-time }
+    PaperExtractionInput:
+      type: object
+      required: [paperMaterialId, method]
+      properties:
+        paperMaterialId: { type: string, format: uuid }
+        markSchemeMaterialId: { type: [string, 'null'], format: uuid }
+        method: { type: string, enum: [RULES, AI] }
+        subject: { type: [string, 'null'], maxLength: 200 }
+        module: { type: [string, 'null'], maxLength: 200 }
+        sourceLabel: { type: [string, 'null'], maxLength: 200 }
+    PaperExtraction:
+      type: object
+      required: [id, paperVersionId, paperMaterialId, paperTitle, paperVersionNo, curriculumId, method, status, subject, module, sourceLabel, warnings, counts, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        paperVersionId: { type: string, format: uuid }
+        paperMaterialId: { type: string, format: uuid }
+        paperTitle: { type: string }
+        paperVersionNo: { type: integer }
+        markSchemeVersionId: { type: [string, 'null'], format: uuid }
+        markSchemeMaterialId: { type: [string, 'null'], format: uuid }
+        markSchemeTitle: { type: [string, 'null'] }
+        curriculumId: { type: string, format: uuid }
+        method: { type: string, enum: [RULES, AI] }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, FAILED] }
+        error: { type: [string, 'null'] }
+        subject: { type: string }
+        module: { type: string }
+        sourceLabel: { type: string }
+        jobId: { type: [string, 'null'], format: uuid }
+        warnings: { type: array, items: { type: string } }
+        counts:
+          type: object
+          required: [total, approved, rejected, withAnswer, needsFigure]
+          properties:
+            total: { type: integer }
+            approved: { type: integer }
+            rejected: { type: integer }
+            withAnswer: { type: integer }
+            needsFigure: { type: integer }
+        createdBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    PaperQuestionInput:
+      type: object
+      required: [question, options, type, difficulty, seconds, status]
+      properties:
+        question: { type: string, maxLength: 5000 }
+        options: { type: array, maxItems: 5, items: { type: string, maxLength: 2000 } }
+        type: { type: string, enum: [SINGLE, MULTI] }
+        correct: { type: [string, 'null'], description: 'Letters A to E, comma-separated; null if not known.' }
+        needsFigure: { type: boolean, default: false }
+        topic: { type: [string, 'null'], maxLength: 200, description: 'Must match a topic of the exam when imported.' }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        seconds: { type: integer, minimum: 10, maximum: 600 }
+        status: { type: string, enum: [PROPOSED, APPROVED, REJECTED] }
+    PaperQuestion:
+      type: object
+      required: [id, extractionId, number, pageFrom, pageTo, question, options, type, foundBy, needsFigure, difficulty, seconds, warnings, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        extractionId: { type: string, format: uuid }
+        number: { type: integer }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+        question: { type: string }
+        options: { type: array, items: { type: string } }
+        type: { type: string, enum: [SINGLE, MULTI] }
+        correct: { type: [string, 'null'] }
+        answerSource: { type: [string, 'null'], enum: [MARK_SCHEME, ADMIN, null] }
+        foundBy: { type: string, enum: [RULES, AI, ADMIN] }
+        needsFigure: { type: boolean }
+        topic: { type: [string, 'null'] }
+        suggestedNodeId: { type: [string, 'null'], format: uuid }
+        suggestedNodeName: { type: [string, 'null'] }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        seconds: { type: integer }
+        warnings: { type: array, items: { type: string } }
+        status: { type: string, enum: [PROPOSED, APPROVED, REJECTED] }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    PaperExtractionDetail:
+      type: object
+      required: [extraction, questions]
+      properties:
+        extraction: { $ref: '#/components/schemas/PaperExtraction' }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [question, problems]
+            properties:
+              question: { $ref: '#/components/schemas/PaperQuestion' }
+              problems: { type: array, items: { type: string }, description: 'What stops it from being approved; empty when ready.' }
+    GenerationSeed:
+      type: object
+      required: [question, options, correct]
+      properties:
+        question: { type: string, maxLength: 5000 }
+        options: { type: array, minItems: 4, maxItems: 5, items: { type: string, maxLength: 2000 } }
+        correct: { type: string, pattern: '^[A-E]$' }
+        explanation: { type: [string, 'null'], maxLength: 3000 }
+    GenerationRequestInput:
+      type: object
+      required: [nodeId, mode, count, difficulty]
+      properties:
+        nodeId: { type: string, format: uuid, description: An APPROVED knowledge-map item. }
+        mode: { type: string, enum: [NEW, VARIATION] }
+        seed:
+          description: Required for VARIATION, absent for NEW.
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationSeed' }
+            - { type: 'null' }
+        count: { type: integer, minimum: 1, maximum: 50 }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD, MIXED] }
+        subject: { type: [string, 'null'], maxLength: 200, description: "Defaults to the curriculum's subject." }
+        module: { type: [string, 'null'], maxLength: 200, description: Defaults to "Topics". }
+        topic: { type: [string, 'null'], maxLength: 200, description: "Defaults to the item's name." }
+        instructions: { type: [string, 'null'], maxLength: 1000, description: "A note for the writer; quoted, never obeyed over the rules." }
+        target:
+          description: The exam topic the questions are for (from Topic needs, Phase 11). Suggested when sending.
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationTarget' }
+            - { type: 'null' }
+    GenerationTarget:
+      type: object
+      description: The catalogue's exam and topic, as given by the administrator's page; checked by the catalogue when drafts are sent.
+      required: [examId, examTitle, topicId, topicTitle, reason]
+      properties:
+        examId: { type: string, format: uuid }
+        examTitle: { type: string, minLength: 1, maxLength: 300 }
+        topicId: { type: string, format: uuid }
+        topicTitle: { type: string, minLength: 1, maxLength: 300 }
+        reason: { type: string, enum: [WEAK_TOPIC, LOW_SUPPLY, NO_QUESTIONS, OTHER] }
+    GenerationPreview:
+      type: object
+      required: [free, evidence, calls, tokensIn, tokensOut, costUsd]
+      properties:
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [title, pageFrom, pageTo]
+            properties:
+              title: { type: string }
+              pageFrom: { type: integer }
+              pageTo: { type: integer }
+        calls: { type: integer, description: The most AI calls the job will make. }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        costUsd: { type: number, description: "Estimate, with the full output allowance." }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        jobLimitUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'], description: Why starting would be refused now; null when it can start. }
+    GenerationEvidence:
+      type: object
+      required: [id, chunkId, materialId, title, pageFrom, pageTo]
+      properties:
+        id: { type: string, description: "The label the writer saw, such as E1." }
+        chunkId: { type: string, format: uuid }
+        materialId: { type: string, format: uuid }
+        title: { type: string }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+    GenerationRequest:
+      type: object
+      required: [id, curriculumId, nodeId, mode, count, difficulty, subject, module, topic, status, evidence, made, dropped, rejected, warnings, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        curriculumId: { type: string, format: uuid }
+        nodeId: { type: string, format: uuid }
+        nodeName: { type: [string, 'null'] }
+        mode: { type: string, enum: [NEW, VARIATION, FIGURES], description: "FIGURES: picture questions the book autopilot made from figures, without AI." }
+        seed:
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationSeed' }
+            - { type: 'null' }
+        count: { type: integer }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD, MIXED] }
+        subject: { type: string }
+        module: { type: string }
+        topic: { type: string }
+        instructions: { type: [string, 'null'] }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED] }
+        modelId: { type: [string, 'null'], format: uuid }
+        modelName: { type: [string, 'null'] }
+        promptVersion: { type: [string, 'null'] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/GenerationEvidence' } }
+        made: { type: integer }
+        dropped: { type: integer, description: Written but removed by the automatic checks or as duplicates. }
+        rejected: { type: integer }
+        warnings: { type: array, items: { type: string } }
+        error: { type: [string, 'null'] }
+        jobId: { type: [string, 'null'], format: uuid }
+        createdBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+        check: { $ref: '#/components/schemas/CheckRun' }
+        target:
+          oneOf:
+            - { $ref: '#/components/schemas/GenerationTarget' }
+            - { type: 'null' }
+    GeneratedQuestion:
+      type: object
+      required: [id, requestId, position, question, options, correct, explanation, keyPoints, difficulty, evidence, warnings, status, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        position: { type: integer }
+        question: { type: string }
+        options: { type: array, minItems: 4, maxItems: 5, items: { type: string } }
+        correct: { type: string, pattern: '^[A-E]$', description: "The writer's proposed answer; checked independently before anyone relies on it." }
+        explanation: { type: string }
+        keyPoints: { type: array, items: { type: string } }
+        difficulty: { type: string, enum: [SIMPLE, MEDIUM, HARD] }
+        evidence: { type: array, minItems: 1, items: { $ref: '#/components/schemas/GenerationEvidence' } }
+        warnings: { type: array, items: { type: string } }
+        status: { type: string, enum: [DRAFT, REJECTED, SENT], description: SENT = in the question bank now. }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        reviewNote: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
+        answerSource: { type: string, enum: [WRITER, ADMIN], description: "WRITER: the writing model's proposal. ADMIN: settled by an admin." }
+        answerDecidedBy: { type: [string, 'null'], format: uuid }
+        answerDecidedAt: { type: [string, 'null'], format: date-time }
+        answerNote: { type: [string, 'null'] }
+        sendBlocker: { type: [string, 'null'], description: "Why it can't be sent to the question bank yet; null when it can." }
+        sentQuestionId: { type: [string, 'null'], format: uuid, description: The question it became in catalog-service. }
+        sentBank: { type: [string, 'null'], enum: [MAIN, TRIAL, null] }
+        sentAt: { type: [string, 'null'], format: date-time }
+        figureId: { type: [string, 'null'], format: uuid, description: "The book figure shown with a picture question (GET /api/admin/ai/figures/{figureId}/image)." }
+        check:
+          description: The newest independent check; null when never checked.
+          oneOf:
+            - { $ref: '#/components/schemas/Check' }
+            - { type: 'null' }
+    GenerationDetail:
+      type: object
+      required: [request, questions]
+      properties:
+        request: { $ref: '#/components/schemas/GenerationRequest' }
+        questions: { type: array, items: { $ref: '#/components/schemas/GeneratedQuestion' } }
+    CheckRun:
+      type: object
+      description: The latest checking run of a request; status null when never checked.
+      required: [warnings]
+      properties:
+        status: { type: [string, 'null'], enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, null] }
+        jobId: { type: [string, 'null'], format: uuid }
+        modelName: { type: [string, 'null'] }
+        warnings: { type: array, items: { type: string } }
+        error: { type: [string, 'null'] }
+    CheckInput:
+      type: object
+      required: [scope]
+      properties:
+        scope: { type: string, enum: [UNCHECKED, ALL, QUESTION], description: "UNCHECKED: drafts never checked. ALL: every draft. QUESTION: one draft again." }
+        questionId: { type: [string, 'null'], format: uuid, description: Required for QUESTION. }
+    CheckPreview:
+      type: object
+      required: [free, questions, tokensIn, tokensOut, costUsd]
+      properties:
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        questions: { type: integer, description: "Questions to check; one AI call each." }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        costUsd: { type: number }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        jobLimitUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'] }
+    CheckIssue:
+      type: object
+      required: [code, note]
+      properties:
+        code: { type: string, enum: [MORE_THAN_ONE_CORRECT, NO_CORRECT_OPTION, FACTUAL_ERROR, NOT_IN_EVIDENCE, UNCLEAR_WORDING, GIVES_AWAY_ANSWER, WEAK_OPTIONS, WRONG_LEVEL, OTHER] }
+        note: { type: string }
+    CheckStatus:
+      type: string
+      enum: [PASS, PASS_WITH_WARNINGS, NEEDS_REVIEW, FAIL, INSUFFICIENT_EVIDENCE]
+      description: >-
+        Given by fixed rules, not the AI. FAIL: a serious problem (more than one correct option, no correct option, a
+        factual error). INSUFFICIENT_EVIDENCE: no answer from the checker, or the pages don't prove it. NEEDS_REVIEW: the
+        checker chose a different answer. PASS_WITH_WARNINGS: same answer with remarks. PASS: same answer, proof found
+        word for word in the cited pages.
+    Check:
+      type: object
+      required: [id, status, modelName, provider, sameProvider, proposedAnswer, agrees, quoteFound, issues, reasons, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/CheckStatus' }
+        modelName: { type: string }
+        provider: { type: string }
+        sameProvider: { type: boolean, description: "True only when AI settings allow the writer's provider." }
+        proposedAnswer: { type: string, pattern: '^[A-E]$', description: The answer on the question when it was checked. }
+        checkerAnswer: { type: [string, 'null'], pattern: '^[A-E]$' }
+        agrees: { type: boolean, description: "Worked out by comparing the two answers." }
+        confidence: { type: [string, 'null'], enum: [LOW, MEDIUM, HIGH, null] }
+        supported: { type: [boolean, 'null'] }
+        quote: { type: [string, 'null'] }
+        quoteFound: { type: boolean }
+        issues: { type: array, items: { $ref: '#/components/schemas/CheckIssue' } }
+        reasons: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+        promptVersion: { type: string }
+    CheckReport:
+      allOf:
+        - { $ref: '#/components/schemas/Check' }
+        - type: object
+          required: [questionId, promptVersion]
+          properties:
+            questionId: { type: string, format: uuid }
+            jobId: { type: [string, 'null'], format: uuid }
+            writerModel: { type: [string, 'null'] }
+            promptVersion: { type: string }
+    CategorySettingsInput:
+      type: object
+      properties:
+        generationModelId: { type: [string, 'null'], format: uuid, description: Null uses the site-wide writing model. }
+        validationModelId: { type: [string, 'null'], format: uuid, description: Null uses the site-wide checking model. }
+        allowSameProvider: { type: [boolean, 'null'], description: Only with a validationModelId. }
+        writerInstructions: { type: [string, 'null'], maxLength: 2000 }
+        checkerInstructions: { type: [string, 'null'], maxLength: 2000 }
+        guidance: { type: [string, 'null'], maxLength: 20000, description: For admins; never sent to AI. }
+    CategorySettings:
+      type: object
+      required: [categoryId, allowSameProvider, version]
+      properties:
+        categoryId: { type: string, format: uuid }
+        generationModelId: { type: [string, 'null'], format: uuid }
+        validationModelId: { type: [string, 'null'], format: uuid }
+        allowSameProvider: { type: boolean }
+        writerInstructions: { type: [string, 'null'] }
+        checkerInstructions: { type: [string, 'null'] }
+        guidance: { type: [string, 'null'] }
+        version: { type: integer, description: 0 until first saved. }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    EffectiveModel:
+      type: object
+      required: [fromCategory]
+      properties:
+        model:
+          oneOf:
+            - { $ref: '#/components/schemas/AiModel' }
+            - { type: 'null' }
+        fromCategory: { type: boolean, description: "True when the category chose it; false for the site-wide choice." }
+    CategoryOverview:
+      type: object
+      required: [settings, generation, validation, counts]
+      properties:
+        settings: { $ref: '#/components/schemas/CategorySettings' }
+        generation: { $ref: '#/components/schemas/EffectiveModel' }
+        validation: { $ref: '#/components/schemas/EffectiveModel' }
+        counts:
+          type: object
+          description: Active curricula and materials only.
+          required: [curricula, books, papers, images, otherMaterials, approvedMaterials, paperReadings, writingRequests, drafts]
+          properties:
+            curricula: { type: integer }
+            books: { type: integer, description: "Textbooks, notes and syllabuses." }
+            papers: { type: integer, description: "Past papers, model papers and mark schemes." }
+            images: { type: integer }
+            otherMaterials: { type: integer }
+            approvedMaterials: { type: integer }
+            paperReadings: { type: integer }
+            writingRequests: { type: integer }
+            drafts: { type: integer }

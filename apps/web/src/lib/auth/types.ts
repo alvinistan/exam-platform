@@ -1,4 +1,5 @@
-export type Role = 'STUDENT' | 'ADMIN';
+/** REVIEWER: reviews AI-written questions (AI extension Phase 9); not the admin area. */
+export type Role = 'STUDENT' | 'ADMIN' | 'REVIEWER';
 
 /** The signed-in user (identity-service User schema). */
 export interface Me {

@@ -50,6 +50,10 @@ identity:
     learning-service:
       secret: ${LEARNING_SERVICE_CLIENT_SECRET:}
       scopes: catalog.internal
+    # AI extension Phase 9: sends reviewed-ready AI drafts to the question bank (draft only, never published)
+    knowledge-service:
+      secret: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:}
+      scopes: catalog.ai-drafts
 
 management:
   endpoints:

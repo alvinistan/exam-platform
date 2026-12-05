@@ -40,6 +40,7 @@ abstract class CatalogTestSupport {
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
     static final HttpServer JWKS = startJwks();
+    static final OtherServicesStub OTHERS = OtherServicesStub.start();
 
     static {
         POSTGRES.start();
@@ -51,6 +52,9 @@ abstract class CatalogTestSupport {
                 () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/.well-known/jwks.json");
         registry.add("catalog.media.dir", () -> MEDIA_DIR.toString());
         registry.add("catalog.outbox.visible-after", () -> "0s");
+        registry.add("catalog.services.assessment-url", OTHERS::url);
+        registry.add("catalog.services.subscription-url", OTHERS::url);
+        registry.add("catalog.services.knowledge-url", OTHERS::url);
     }
 
     static final java.nio.file.Path MEDIA_DIR = tempDir();
