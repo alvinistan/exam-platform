@@ -164,6 +164,20 @@ public class ExamService {
     }
 
     /** Archived exams disappear from the catalogue; their URL shows "unavailable" and past attempts stay viewable. */
+    /**
+     * Opens or closes the exam to guests (Phase 10). Guests only get the exam's Free Public bank questions, so opening
+     * an exam that has none is allowed (an administrator may add them next) but guests can't start it until then.
+     */
+    @Transactional
+    public AdminExamDetail setGuestAccess(UUID actorId, UUID id, boolean enabled) {
+        ExamRow exam = exams.lock(id).orElseThrow(ExamService::notFound);
+        if (exam.guestAccess() != enabled) {
+            exams.setGuestAccess(id, enabled, actorId);
+            audit.record(actorId, enabled ? "EXAM_GUEST_ACCESS_ON" : "EXAM_GUEST_ACCESS_OFF", "EXAM", id, Map.of());
+        }
+        return adminDetail(find(id));
+    }
+
     @Transactional
     public AdminExamDetail archive(UUID actorId, UUID id) {
         ExamRow exam = exams.lock(id).orElseThrow(ExamService::notFound);
@@ -274,7 +288,7 @@ public class ExamService {
                 e.seoDescription() != null ? e.seoDescription() : e.shortDescription());
         return new ExamDetail(e.id(), e.title(), e.slug(), e.categoryId(), category, e.shortDescription(), null,
                 e.featured(), e.displayOrder(), enabled.stream().map(ModeSettings::mode).toList(), e.instructions(), seo,
-                tree(exams.activeTree(e.id())), enabled.stream().map(PublicModeSettings::of).toList());
+                tree(exams.activeTree(e.id())), enabled.stream().map(PublicModeSettings::of).toList(), e.guestAccess());
     }
 
     static List<SubjectNode> tree(List<TreeRow> rows) {
@@ -299,7 +313,7 @@ public class ExamService {
 
     private ExamSummary summary(ExamRow e) {
         return new ExamSummary(e.id(), e.title(), e.slug(), e.categoryId(), e.shortDescription(), null, e.featured(),
-                e.displayOrder(), modes.enabled(e.id()).stream().map(ModeSettings::mode).toList());
+                e.displayOrder(), modes.enabled(e.id()).stream().map(ModeSettings::mode).toList(), e.guestAccess());
     }
 
     private AdminExam adminView(ExamRow e) {
@@ -307,7 +321,7 @@ public class ExamService {
         return new AdminExam(e.id(), e.title(), e.slug(), e.categoryId(), e.shortDescription(), null, e.featured(),
                 e.displayOrder(), modes.enabled(e.id()).stream().map(ModeSettings::mode).toList(), e.status(),
                 e.publishedAt(), e.updatedAt(), e.version(), counts.publishedMain(), counts.publishedTrial(),
-                counts.topics(), readiness.evaluate(e, counts), counts.draftMain(), counts.subjects());
+                counts.topics(), readiness.evaluate(e, counts), counts.draftMain(), counts.subjects(), e.guestAccess());
     }
 
     private AdminExamDetail adminDetail(ExamRow e) {
@@ -318,7 +332,7 @@ public class ExamService {
                 e.status(), e.publishedAt(), e.updatedAt(), e.version(), counts.publishedMain(), counts.publishedTrial(),
                 counts.topics(), readiness.evaluate(e, counts), counts.draftMain(), counts.subjects(), e.instructions(),
                 e.seoTitle(), e.seoDescription(),
-                exams.subjectIds(e.id()), all);
+                exams.subjectIds(e.id()), all, e.guestAccess());
     }
 
     private ExamRow find(UUID id) {

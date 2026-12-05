@@ -110,6 +110,16 @@ public class AdminExamController {
         return exams.publish(CurrentUser.id(), examId);
     }
 
+    public record GuestAccessInput(@NotNull Boolean enabled) {
+    }
+
+    /** Opens the exam to guests (no sign-in, Free Public bank questions only), or closes it. */
+    @PutMapping("/{examId}/guest-access")
+    public ResponseEntity<AdminExamDetail> guestAccess(@PathVariable UUID examId, @Valid @RequestBody GuestAccessInput input) {
+        AdminExamDetail exam = exams.setGuestAccess(CurrentUser.id(), examId, input.enabled());
+        return ResponseEntity.ok().eTag(Integer.toString(exam.version())).body(exam);
+    }
+
     @PostMapping("/{examId}/archive")
     public AdminExamDetail archive(@PathVariable UUID examId) {
         return exams.archive(CurrentUser.id(), examId);

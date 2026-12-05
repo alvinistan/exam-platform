@@ -25,6 +25,7 @@ import org.springframework.security.web.SecurityFilterChain;
  *   <li>Health probes and the OpenAPI document are public.</li>
  *   <li>{@code /internal/**} needs a service token (role SERVICE); user tokens can never reach it.</li>
  *   <li>{@code /api/admin/**} needs the ADMIN role.</li>
+ *   <li>{@code /api/review/**} needs the ADMIN or REVIEWER role.</li>
  *   <li>Each service's {@link ApiAuthorizationRules} (for example, public catalogue reads).</li>
  *   <li>Everything else needs a valid access token from an active account.</li>
  * </ol>
@@ -62,6 +63,7 @@ public class PlatformSecurityConfiguration {
                 rules.requestMatchers(PUBLIC_PATHS).permitAll();
                 rules.requestMatchers("/internal/**").hasRole(PlatformJwt.ROLE_SERVICE);
                 rules.requestMatchers("/api/admin/**").hasRole(PlatformJwt.ROLE_ADMIN);
+                rules.requestMatchers("/api/review/**").hasAnyRole(PlatformJwt.ROLE_ADMIN, PlatformJwt.ROLE_REVIEWER);
                 serviceRules.forEach(r -> r.configure(rules));
                 rules.anyRequest().authenticated();
             })

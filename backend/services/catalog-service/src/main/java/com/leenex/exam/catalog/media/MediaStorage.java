@@ -11,4 +11,7 @@ public interface MediaStorage {
     void put(String key, byte[] bytes);
 
     Optional<byte[]> get(String key);
+
+    /** Removes the file; nothing happens when it's already gone. */
+    void delete(String key);
 }

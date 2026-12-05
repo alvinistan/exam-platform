@@ -3,12 +3,54 @@ import { lazy } from 'react';
 // Signed-in areas load on demand, so first-time visitors download less.
 export const AccountPage = lazy(() => import('@/features/account/AccountPage').then((m) => ({ default: m.AccountPage })));
 export const AdminLayout = lazy(() => import('@/components/layout/AdminLayout').then((m) => ({ default: m.AdminLayout })));
+export const LibraryPage = lazy(() =>
+  import('@/features/admin/library/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+);
+export const MaterialPage = lazy(() =>
+  import('@/features/admin/library/MaterialPage').then((m) => ({ default: m.MaterialPage })),
+);
+export const AiSettingsPage = lazy(() =>
+  import('@/features/admin/ai/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })),
+);
+export const PapersPage = lazy(() => import('@/features/admin/papers/PapersPage').then((m) => ({ default: m.PapersPage })));
+export const PaperPage = lazy(() => import('@/features/admin/papers/PaperPage').then((m) => ({ default: m.PaperPage })));
+export const AiOverviewPage = lazy(() =>
+  import('@/features/admin/overview/AiOverviewPage').then((m) => ({ default: m.AiOverviewPage })),
+);
+export const AutopilotRunPage = lazy(() =>
+  import('@/features/admin/autopilot/AutopilotRunPage').then((m) => ({ default: m.AutopilotRunPage })),
+);
+export const LabelEditorPage = lazy(() =>
+  import('@/features/admin/images/LabelEditorPage').then((m) => ({ default: m.LabelEditorPage })),
+);
+export const TopicNeedsPage = lazy(() =>
+  import('@/features/admin/needs/TopicNeedsPage').then((m) => ({ default: m.TopicNeedsPage })),
+);
+export const WritingPage = lazy(() => import('@/features/admin/writing/WritingPage').then((m) => ({ default: m.WritingPage })));
+export const WritingRequestPage = lazy(() =>
+  import('@/features/admin/writing/WritingRequestPage').then((m) => ({ default: m.WritingRequestPage })),
+);
+export const KnowledgeMapPage = lazy(() =>
+  import('@/features/admin/ai/KnowledgeMapPage').then((m) => ({ default: m.KnowledgeMapPage })),
+);
+export const MaterialSearchPage = lazy(() =>
+  import('@/features/admin/ai/SearchPage').then((m) => ({ default: m.SearchPage })),
+);
 export const UsersPage = lazy(() => import('@/features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const AdminExamsPage = lazy(() => import('@/features/admin/catalog/ExamsPage').then((m) => ({ default: m.ExamsPage })));
 export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.NewExamPage })));
 export const ExamSetupIndex = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.ExamSetupIndex })));
 export const ExamSetupPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.ExamSetupPage })));
 export const AccessPage = lazy(() => import('@/features/admin/access/AccessPage').then((m) => ({ default: m.AccessPage })));
+export const CategoryWorkspacePage = lazy(() =>
+  import('@/features/admin/categories/CategoryWorkspacePage').then((m) => ({ default: m.CategoryWorkspacePage })),
+);
+export const ReviewQueuePage = lazy(() =>
+  import('@/features/review/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage })),
+);
+export const ReviewQuestionPage = lazy(() =>
+  import('@/features/review/ReviewQuestionPage').then((m) => ({ default: m.ReviewQuestionPage })),
+);
 export const CategoriesPage = lazy(() =>
   import('@/features/admin/catalog/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 );

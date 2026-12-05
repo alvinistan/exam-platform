@@ -7,6 +7,7 @@ import { QuestionView } from '@/features/questions/QuestionView';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import { attemptKeys, saveAnswer, submitAttempt, type Attempt, type AttemptQuestion } from './api';
+import { useAttemptChannel } from './channel';
 import { Countdown } from './Countdown';
 import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
 
@@ -17,6 +18,7 @@ import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
  */
 export function MockPlayer({ attempt }: { attempt: Attempt }) {
   const queryClient = useQueryClient();
+  const channel = useAttemptChannel();
   const total = attempt.questions.length;
   const [index, setIndex] = useState(0);
   const [reviewing, setReviewing] = useState(false);
@@ -37,7 +39,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
         ...(v.selected ? { selected: v.selected } : {}),
         ...(v.flagged !== undefined ? { flagged: v.flagged } : {}),
         timeSpentMs: takeTime(),
-      }),
+      }, channel),
     onMutate: (v) => {
       // Show the choice at once; the server's answer replaces it.
       const current = attempt.questions.find((q) => q.position === v.position);
@@ -56,7 +58,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
     },
   });
   const finish = useMutation({
-    mutationFn: () => submitAttempt(attempt.id),
+    mutationFn: () => submitAttempt(attempt.id, channel),
     onSuccess: (done) => {
       queryClient.setQueryData(attemptKeys.one(attempt.id), done);
       void queryClient.invalidateQueries({ queryKey: attemptKeys.histories() });

@@ -40,6 +40,14 @@ assessment:
     grace: ${ATTEMPT_GRACE:5s}
     abandon-after: ${ATTEMPT_ABANDON_AFTER:24h}
     recently-seen: ${QUESTION_REPEAT_AFTER:7d}
+  # Phase 10: guests (not signed in) on exams an administrator opened to them, Free Public bank questions only.
+  guest:
+    enabled: ${GUEST_EXAMS_ENABLED:true}
+    visit-length: ${GUEST_VISIT_LENGTH:2h}
+    attempts-per-visit: ${GUEST_ATTEMPTS_PER_VISIT:3}
+    max-questions: ${GUEST_MAX_QUESTIONS:20}
+    max-minutes: ${GUEST_MAX_MINUTES:30}
+    keep-for: ${GUEST_KEEP_FOR:7d}
 
 platform:
   security:

@@ -34,6 +34,11 @@ spring:
       max-request-size: 6MB
 
 catalog:
+  # Asked before a category is deleted, with the admin's own sign-in (CategoryDeletion).
+  services:
+    assessment-url: ${ASSESSMENT_SERVICE_URL:http://localhost:8083}
+    subscription-url: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
+    knowledge-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
   media:
     dir: ${CATALOG_MEDIA_DIR:./data/media}
     # Base64, at least 32 bytes. Empty locally: a temporary key is generated (media URLs break on restart).

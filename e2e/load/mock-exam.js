@@ -16,7 +16,7 @@ const DURATION = __ENV.DURATION || '3m';
 const QUESTIONS = Number(__ENV.QUESTIONS || 10);
 // Seconds a student spends on a question; real students take far longer, so this is a heavy load per student.
 const THINK = Number(__ENV.THINK_SECONDS || 2);
-const SAMPLE_TITLE = 'O/L Science Revision (sample)';
+const SAMPLE_TITLE = 'Science Revision (e2e)'; // built and published by e2e/tests/00-admin-publishes-exam.spec.ts
 const RUN = Date.now().toString(36);
 
 const startTime = new Trend('mock_start_ms', true);

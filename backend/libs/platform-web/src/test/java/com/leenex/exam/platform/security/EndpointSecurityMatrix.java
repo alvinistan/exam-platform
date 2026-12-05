@@ -90,7 +90,7 @@ public final class EndpointSecurityMatrix {
                 expect(problems, e, "token from another issuer", mvc.perform(request(e, path, forged)).andReturn()
                         .getResponse().getStatus(), 401);
             }
-            if (e.pattern().startsWith("/api/admin/")) {
+            if (e.pattern().startsWith("/api/admin/") || e.pattern().startsWith("/api/review/")) {
                 expect(problems, e, "student token", mvc.perform(request(e, path, studentToken)).andReturn()
                         .getResponse().getStatus(), 403);
             }

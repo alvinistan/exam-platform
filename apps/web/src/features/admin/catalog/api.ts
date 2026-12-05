@@ -40,6 +40,8 @@ export interface AdminExam {
   /** Main-bank questions in the exam's topics that aren't ready yet (draft or reviewed). */
   draftQuestionCount: number;
   subjectCount: number;
+  /** Open to guests (no sign-in); they only get the exam's Free Public bank questions. */
+  guestAccess: boolean;
 }
 
 export interface ModeSettings {
@@ -209,6 +211,9 @@ export const updateExam = (id: string, version: number, input: ExamInput) =>
 export const publishExam = (id: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/publish`, { method: 'POST' });
 
+export const setGuestAccess = (id: string, enabled: boolean) =>
+  apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/guest-access`, { method: 'PUT', json: { enabled } });
+
 export const archiveExam = (id: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${id}/archive`, { method: 'POST' });
 
@@ -222,9 +227,6 @@ export const linkSubject = (examId: string, input: { subjectId: string } | { tit
 export const unlinkSubject = (examId: string, subjectId: string) =>
   apiFetch<AdminExamDetail>(`/admin/catalog/exams/${examId}/subjects/${subjectId}`, { method: 'DELETE' });
 
-export const createSampleExam = () =>
-  apiFetch<AdminExamDetail>('/admin/catalog/sample-exams/ol-science', { method: 'POST' });
-
 export const configureMode = (examId: string, mode: Mode, input: ModeInput) =>
   apiFetch<ModeSettings>(`/admin/catalog/exams/${examId}/modes/${mode}`, { method: 'PUT', json: input });
 
@@ -236,6 +238,39 @@ export const updateCategory = (id: string, version: number, input: CategoryInput
 
 export const setCategoryArchived = (id: string, archived: boolean) =>
   apiFetch<AdminCategory>(`/admin/catalog/categories/${id}/${archived ? 'archive' : 'restore'}`, { method: 'POST' });
+
+/** What deleting a category would remove, and what stops it (GET …/categories/{id}/deletion). */
+export interface CategoryDeletionPreview {
+  categoryId: string;
+  name: string;
+  exams: { id: string; title: string; status: ExamStatus; attempts: number; students: number }[];
+  subjects: number;
+  topics: number;
+  questions: number;
+  pictures: number;
+  /** Subjects another exam also uses: kept, with their questions. */
+  keptSubjects: string[];
+  /** What the AI library files under the category; it stays, without a category. */
+  library: { curricula: number; books: number; papers: number; images: number; otherMaterials: number };
+  /** Empty when the category can be deleted. */
+  blockers: string[];
+}
+
+export interface CategoryDeleted {
+  name: string;
+  exams: number;
+  subjects: number;
+  topics: number;
+  questions: number;
+  pictures: number;
+  curriculaMoved: number;
+}
+
+export const fetchCategoryDeletion = (id: string, signal: AbortSignal) =>
+  apiFetch<CategoryDeletionPreview>(`/admin/catalog/categories/${id}/deletion`, { signal });
+
+export const deleteCategory = (id: string, name: string) =>
+  apiFetch<CategoryDeleted>(`/admin/catalog/categories/${id}/delete`, { method: 'POST', json: { name } });
 
 export interface SubjectInput {
   title: string;

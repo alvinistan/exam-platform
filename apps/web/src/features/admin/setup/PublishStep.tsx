@@ -1,10 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, GraduationCap, TriangleAlert } from 'lucide-react';
+import { Check, GraduationCap, TriangleAlert, UserRound } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog } from '@/components/ui';
 import { examKeys, modeLabels } from '@/features/exams/api';
-import { archiveExam, catalogKeys, publishExam, useAdminCategories, type AdminExamDetail } from '@/features/admin/catalog/api';
+import {
+  archiveExam,
+  catalogKeys,
+  publishExam,
+  setGuestAccess,
+  useAdminCategories,
+  type AdminExamDetail,
+} from '@/features/admin/catalog/api';
 import { ApiError } from '@/lib/api/problem';
 import { StepHeading } from './SetupShell';
 import { setupPath, setupStatus, stepForIssue } from './steps';
@@ -136,6 +143,8 @@ export function PublishStep({ exam }: { exam: AdminExamDetail }) {
         </div>
       </Card>
 
+      {!archived && <GuestAccessCard exam={exam} />}
+
       {!archived && (
         <Card className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div className="min-w-64 flex-1">
@@ -189,6 +198,60 @@ export function PublishStep({ exam }: { exam: AdminExamDetail }) {
         )}
       </Dialog>
     </div>
+  );
+}
+
+/** Guest exams (Phase 10): people can try the exam without signing in, with Free Public bank questions only. */
+function GuestAccessCard({ exam }: { exam: AdminExamDetail }) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (enabled: boolean) => setGuestAccess(exam.id, enabled),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(catalogKeys.exam(saved.id), saved);
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.exams() });
+      void queryClient.invalidateQueries({ queryKey: examKeys.all });
+    },
+  });
+  const free = exam.trialQuestionCount;
+  return (
+    <Card className="flex flex-col gap-4 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-64 flex-1 gap-3">
+          <span className="grid size-10 flex-none place-items-center rounded-md bg-primary-soft text-primary" aria-hidden="true">
+            <UserRound className="size-5" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h3 className="flex flex-wrap items-center gap-2 font-bold">
+              Guests (no sign-in)
+              <Badge tone={exam.guestAccess ? 'free' : 'neutral'}>{exam.guestAccess ? 'Open to guests' : 'Students only'}</Badge>
+            </h3>
+            <p className="text-[14.5px] text-muted">
+              Let people try this exam before they sign in. Guests only get questions from the <strong>Free Public bank</strong>,
+              never the main bank, and a few attempts per visit. Their results aren’t saved to an account.
+            </p>
+            <p className="text-[14.5px] text-ink-2">
+              <strong>{free}</strong> Free Public {free === 1 ? 'question' : 'questions'} in this exam’s topics.
+            </p>
+          </div>
+        </div>
+        <Button
+          variant={exam.guestAccess ? 'secondary' : 'primary'}
+          loading={change.isPending}
+          onClick={() => change.mutate(!exam.guestAccess)}
+        >
+          {exam.guestAccess ? 'Close to guests' : 'Open to guests'}
+        </Button>
+      </div>
+      {exam.guestAccess && free === 0 && (
+        <Alert tone="warning" title="Guests can’t start it yet">
+          <p>Add questions to the Free Public bank in this exam’s topics (in the question bank, or when sending AI questions).</p>
+        </Alert>
+      )}
+      {exam.guestAccess && exam.status !== 'PUBLISHED' && (
+        <p className="text-[14px] text-muted">Guests can use it once the exam is published.</p>
+      )}
+      {change.isError && <Alert tone="error" title="That didn’t work. Try again." />}
+    </Card>
   );
 }
 

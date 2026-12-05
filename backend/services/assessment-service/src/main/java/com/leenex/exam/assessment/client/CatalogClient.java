@@ -72,14 +72,24 @@ public class CatalogClient {
 
     /** The exam's settings, topics and questions; {@code topicIds} empty means every topic. */
     public Pool pool(UUID examId, Collection<UUID> topicIds) {
+        return pool(examId, topicIds, false);
+    }
+
+    /**
+     * {@code guest}: the exam's Free Public bank questions only, and only if an administrator opened the exam to guests
+     * (otherwise "unavailable").
+     */
+    public Pool pool(UUID examId, Collection<UUID> topicIds, boolean guest) {
         String query = topicIds.isEmpty() ? "" : "?topicIds=" + URLEncoder.encode(
                 topicIds.stream().map(UUID::toString).collect(Collectors.joining(",")), StandardCharsets.UTF_8);
+        String path = guest ? "/internal/guest/exams/" : "/internal/exams/";
         try {
-            return json.treeToValue(http.get(URI.create(base + "/internal/exams/" + examId + "/question-pool" + query)),
-                    Pool.class);
+            return json.treeToValue(http.get(URI.create(base + path + examId + "/question-pool" + query)), Pool.class);
         } catch (InternalHttp.CallFailed e) {
             if (e.failure().status() == 404) {
-                throw new ApiException(ProblemCode.EXAM_UNAVAILABLE, "This exam isn't available at the moment.");
+                throw new ApiException(ProblemCode.EXAM_UNAVAILABLE, guest
+                        ? "This exam isn't open to guests. Sign in to take it."
+                        : "This exam isn't available at the moment.");
             }
             throw InternalHttp.unavailable();
         }
@@ -87,11 +97,17 @@ public class CatalogClient {
 
     /** Display content keyed by version ID. */
     public Map<UUID, Delivered> content(Collection<UUID> versionIds) {
+        return content(versionIds, false);
+    }
+
+    /** {@code guest}: from the Free Public bank. */
+    public Map<UUID, Delivered> content(Collection<UUID> versionIds, boolean guest) {
         if (versionIds.isEmpty()) {
             return Map.of();
         }
         try {
-            JsonNode body = http.post(URI.create(base + "/internal/question-versions"), Map.of("versionIds", versionIds));
+            JsonNode body = http.post(URI.create(base + (guest ? "/internal/guest/question-versions" : "/internal/question-versions")),
+                    Map.of("versionIds", versionIds));
             return Arrays.stream(json.treeToValue(body, Delivered[].class))
                     .collect(Collectors.toMap(Delivered::versionId, d -> d));
         } catch (InternalHttp.CallFailed e) {

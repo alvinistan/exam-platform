@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CircleCheck, CircleMinus, CircleX, Clock, RotateCcw } from 'lucide-react';
-import { Alert, Badge, Card, buttonClasses } from '@/components/ui';
+import { Alert, Badge, Button, Card, buttonClasses } from '@/components/ui';
 import { modeLabels } from '@/features/exams/api';
 import { formatDuration } from '@/features/exams/format';
 import { QuestionView } from '@/features/questions/QuestionView';
 import { cn } from '@/lib/cn';
 import type { Attempt, AttemptQuestion, TopicResult } from './api';
-import { difficultyLabels, startPath } from './modes';
+import { difficultyLabels } from './modes';
+import { useAttemptChannel } from './channel';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { toViewQuestion } from './hooks';
 
 type Filter = 'ALL' | 'INCORRECT' | 'UNANSWERED' | 'CORRECT';
@@ -27,6 +29,8 @@ const WEAK_BELOW = 50;
 
 /** The result of a finished attempt: score, per-topic breakdown, and every question with its answer and explanation. */
 export function ResultView({ attempt }: { attempt: Attempt }) {
+  const channel = useAttemptChannel();
+  const { signIn } = useAuth();
   const result = attempt.result;
   const [filter, setFilter] = useState<Filter>('ALL');
   if (!result) return null;
@@ -110,16 +114,31 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
         </Card>
       </section>
 
+      {channel.guest && (
+        <Alert tone="info" title="You’re trying this as a guest">
+          <p>
+            This result is kept for a few days, on this device only. Sign in to save your progress, see your weak topics
+            over time and get questions chosen for you.
+          </p>
+        </Alert>
+      )}
+
       <div className="flex flex-wrap gap-3">
-        <Link to={startPath(attempt.examSlug, attempt.mode)} className={buttonClasses('primary')}>
+        <Link to={channel.startPath(attempt.examSlug, attempt.mode)} className={buttonClasses('primary')}>
           <RotateCcw aria-hidden="true" className="size-4" /> Another {modeLabels[attempt.mode].toLowerCase()}
         </Link>
         <Link to={`/exams/${attempt.examSlug}`} className={buttonClasses('secondary')}>
           Back to the exam
         </Link>
-        <Link to={`/progress?exam=${attempt.examId}`} className={buttonClasses('ghost')}>
-          My progress
-        </Link>
+        {channel.guest ? (
+          <Button variant="ghost" onClick={() => signIn(`/exams/${attempt.examSlug}`)}>
+            Sign in to save your progress
+          </Button>
+        ) : (
+          <Link to={`/progress?exam=${attempt.examId}`} className={buttonClasses('ghost')}>
+            My progress
+          </Link>
+        )}
       </div>
 
       <section aria-labelledby="review-heading" className="flex flex-col gap-4">
