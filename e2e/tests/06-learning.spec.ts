@@ -70,3 +70,55 @@ test('admin builds a lesson tree; students find it under Learn', async ({ page, 
   expect(preview.lessons).toEqual({ nodes: 3, publishedNodes: 3 });
   expect(preview.blockers.join(' ')).toContain('published lesson item');
 });
+
+/**
+ * Learning Phase 4 (DESIGN §3.3): a new category starts with the default sections as data; a chapter can hide one
+ * for everything inside it, and a subtopic gets its own topics.
+ */
+test('admin configures sections and a subtopic’s topics', async ({ page }) => {
+  const stamp = Date.now().toString(36);
+  const name = `Sections e2e ${stamp}`;
+  await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/learning');
+  await apiJson(page, 'POST', '/admin/catalog/categories', {
+    name,
+    slug: `sections-e2e-${stamp}`,
+    description: 'Sections set up by the end-to-end tests',
+    displayOrder: 901,
+  });
+  await page.goto('/admin/learning');
+  await page.getByRole('link', { name: `Set up Learning for ${name}` }).click();
+  await page.getByRole('button', { name: 'Set up Learning' }).click();
+  await page.getByRole('button', { name: 'Save levels' }).click();
+  await expect(page.getByText('Levels saved.')).toBeVisible();
+
+  const sections = page.getByRole('list', { name: 'Sections' });
+  await expect(sections.getByRole('listitem')).toHaveCount(9);
+  await expect(sections.getByRole('listitem').first()).toContainText('Learn');
+  await expect(sections.getByRole('listitem').last()).toContainText('Mistake Revision');
+
+  for (const [button, dialogName, title] of [
+    ['Add subject', 'Add a subject', 'Biology'],
+    ['Add chapter to Biology', 'Add a chapter', 'Cell structure'],
+    ['Add subtopic to Cell structure', 'Add a subtopic', 'Microscopes'],
+  ] as const) {
+    await page.getByRole('button', { name: button }).click();
+    const dialog = page.getByRole('dialog', { name: dialogName });
+    await dialog.getByLabel('Title').fill(title);
+    await dialog.getByRole('button', { name: 'Add' }).click();
+    await expect(page.getByText(`“${title}” added as a draft.`)).toBeVisible();
+  }
+
+  // the chapter hides Calculation Master for everything inside it
+  await page.getByRole('button', { name: 'Sections in Cell structure' }).click();
+  const overrides = page.getByRole('dialog', { name: 'Sections in “Cell structure”' });
+  await overrides.getByLabel('Show Calculation Master').selectOption('off');
+  await overrides.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Sections in “Cell structure” saved.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Topics of Microscopes' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Microscopes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Calculation Master' }).locator('..')).toContainText('Hidden here');
+  await page.getByLabel('New topic in Learn').fill('Core Explanation');
+  await page.getByLabel('New topic in Learn').press('Enter');
+  await expect(page.getByRole('list', { name: 'Topics in Learn' })).toContainText('Core Explanation');
+});

@@ -1,5 +1,6 @@
 package com.leenex.exam.content.settings;
 
+import com.leenex.exam.content.sections.SectionService;
 import com.leenex.exam.content.support.AuditLog;
 import com.leenex.exam.content.support.CatalogCategories;
 import com.leenex.exam.platform.web.ApiException;
@@ -47,11 +48,13 @@ public class LearningSettingsService {
     private final JdbcClient jdbc;
     private final CatalogCategories catalog;
     private final AuditLog audit;
+    private final SectionService sections;
 
-    public LearningSettingsService(JdbcClient jdbc, CatalogCategories catalog, AuditLog audit) {
+    public LearningSettingsService(JdbcClient jdbc, CatalogCategories catalog, AuditLog audit, SectionService sections) {
         this.jdbc = jdbc;
         this.catalog = catalog;
         this.audit = audit;
+        this.sections = sections;
     }
 
     public List<Settings> list() {
@@ -87,6 +90,8 @@ public class LearningSettingsService {
                     .param("c", categoryId).param("enabled", in.enabled()).param("free", in.freeChapterCount())
                     .param("mode", in.defaultDisplayMode()).param("single", in.defaultAccordionSingleOpen())
                     .param("actor", actor).update();
+            // the category starts with its own copy of the default sections (DESIGN §3.3)
+            sections.copyTemplates(categoryId);
             audit.record(actor, "LEARNING_SETTINGS_CREATED", "CATEGORY", categoryId, summary(in));
             return get(categoryId);
         }

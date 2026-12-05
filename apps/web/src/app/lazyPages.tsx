@@ -103,3 +103,6 @@ export const CheckoutCancelPage = lazy(() =>
   import('@/features/billing/CheckoutResultPage').then((m) => ({ default: m.CheckoutCancelPage })),
 );
 export const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+export const LearningTopicsPage = lazy(() =>
+  import('@/features/admin/learning/TopicsPage').then((m) => ({ default: m.TopicsPage })),
+);
