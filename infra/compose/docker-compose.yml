@@ -64,6 +64,15 @@ services:
       IDENTITY_JWT_SIGNING_KEYS: ${IDENTITY_JWT_SIGNING_KEYS:-}
       SUBSCRIPTION_SERVICE_CLIENT_SECRET: ${SUBSCRIPTION_SERVICE_CLIENT_SECRET:?set SUBSCRIPTION_SERVICE_CLIENT_SECRET in .env}
       ASSESSMENT_SERVICE_CLIENT_SECRET: ${ASSESSMENT_SERVICE_CLIENT_SECRET:?set ASSESSMENT_SERVICE_CLIENT_SECRET in .env}
+      # Guest exams (Phase 10); the defaults apply when these aren't set in .env.
+      GUEST_EXAMS_ENABLED: ${GUEST_EXAMS_ENABLED:-true}
+      GUEST_ATTEMPTS_PER_VISIT: ${GUEST_ATTEMPTS_PER_VISIT:-3}
+      GUEST_MAX_QUESTIONS: ${GUEST_MAX_QUESTIONS:-20}
+      GUEST_MAX_MINUTES: ${GUEST_MAX_MINUTES:-30}
+      GUEST_VISIT_LENGTH: ${GUEST_VISIT_LENGTH:-2h}
+      GUEST_KEEP_FOR: ${GUEST_KEEP_FOR:-7d}
+      # Optional: lets knowledge-service send reviewed-ready AI drafts to the question bank (AI extension Phase 9).
+      KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
 
   catalog-service:
     <<: *service
@@ -76,6 +85,9 @@ services:
       DB_PASSWORD: ${CATALOG_DB_PASSWORD}
       CATALOG_MEDIA_DIR: /data/media
       CATALOG_MEDIA_SIGNING_KEY: ${CATALOG_MEDIA_SIGNING_KEY:-}
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8083
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
     volumes:
       - catalogmedia:/data/media
 
@@ -127,7 +139,12 @@ services:
   # AI content layer (ADR-018). Nothing depends on it: when it is down or busy, exams carry on as normal.
   knowledge-service:
     <<: *service
-    build: { <<: *service-build, args: { MODULE: services/knowledge-service } }
+    # Tesseract reads scanned pages (OCR); fontconfig and DejaVu let PDF pages be drawn as images for it.
+    build:
+      <<: *service-build
+      args:
+        MODULE: services/knowledge-service
+        EXTRA_APK: tesseract-ocr tesseract-ocr-data-eng fontconfig ttf-dejavu
     environment:
       <<: *service-env
       SERVER_PORT: "8086"
@@ -135,6 +152,28 @@ services:
       DB_USERNAME: knowledge_svc
       DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD}
       KNOWLEDGE_JOBS_CONCURRENCY: ${KNOWLEDGE_JOBS_CONCURRENCY:-2}
+      KNOWLEDGE_MATERIALS_DIR: /data/materials
+      KNOWLEDGE_MAX_UPLOAD: ${KNOWLEDGE_MAX_UPLOAD:-500MB}
+      KNOWLEDGE_MAX_REQUEST: ${KNOWLEDGE_MAX_REQUEST:-510MB}
+      KNOWLEDGE_OCR_ENABLED: ${KNOWLEDGE_OCR_ENABLED:-true}
+      KNOWLEDGE_VIRUS_SCAN_ENABLED: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:-false}
+      KNOWLEDGE_OCR_DPI: ${KNOWLEDGE_OCR_DPI:-300}
+      KNOWLEDGE_OCR_MAX_PAGES: ${KNOWLEDGE_OCR_MAX_PAGES:-500}
+      # AI providers (ADR-019). Empty = not configured. Paid calls also need a budget in Admin → AI settings.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_COMPATIBLE_API_KEY: ${AI_COMPATIBLE_API_KEY:-}
+      AI_COMPATIBLE_BASE_URL: ${AI_COMPATIBLE_BASE_URL:-}
+      AI_COMPATIBLE_NAME: ${AI_COMPATIBLE_NAME:-Other (OpenAI-compatible)}
+      # Plain http only for these host names on the server's own Docker network (a self-hosted model). Empty = https only.
+      KNOWLEDGE_AI_ALLOW_HTTP_HOSTS: ${KNOWLEDGE_AI_ALLOW_HTTP_HOSTS:-}
+      # Sending AI drafts to the question bank (Phase 9). Empty = off; the same value as in identity-service.
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      IDENTITY_TOKEN_URI: http://identity-service:8081/oauth2/token
+      KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
+    volumes:
+      # Uploaded textbooks, papers and images. Back this up with the database.
+      - knowledgematerials:/data/materials
 
   gateway:
     build: { <<: *service-build, args: { MODULE: gateway } }
@@ -175,3 +214,4 @@ services:
 volumes:
   pgdata:
   catalogmedia:
+  knowledgematerials:

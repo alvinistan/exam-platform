@@ -95,7 +95,7 @@ function Account({ user }: { user: Me }) {
           <dd className="flex flex-wrap gap-2">
             {user.roles.map((role) => (
               <Badge key={role} tone={role === 'ADMIN' ? 'primary' : 'neutral'}>
-                {role === 'ADMIN' ? 'Administrator' : 'Student'}
+                {role === 'ADMIN' ? 'Administrator' : role === 'REVIEWER' ? 'Reviewer' : 'Student'}
               </Badge>
             ))}
           </dd>

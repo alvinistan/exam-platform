@@ -1,14 +1,17 @@
 import { useId, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Clock, ListOrdered, Lock } from 'lucide-react';
+import { ChevronRight, Clock, ListOrdered, Lock, UserRound } from 'lucide-react';
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { accessKeys, describeModeAccess, useExamAccess } from '@/features/access/api';
 import { modeLabels, useExamBySlug, type ExamDetail, type Mode, type PublicModeSettings } from '@/features/exams/api';
 import { formatDuration } from '@/features/exams/format';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
+import { forgetGuestVisit, guestKeys, guestToken, startGuestVisit, useGuestVisit, type GuestVisit } from '@/features/guest/visit';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { attemptKeys, startAttempt } from './api';
+import { useAttemptChannel } from './channel';
 import { countChoices, minuteChoices, modeFromSlug, startHeading } from './modes';
 
 const intro: Record<Mode, string> = {
@@ -23,6 +26,8 @@ export function StartPage() {
   const { slug = '', mode: modeSlug } = useParams();
   const mode = modeFromSlug(modeSlug);
   const exam = useExamBySlug(slug);
+  const channel = useAttemptChannel();
+  const { signIn } = useAuth();
 
   if (!mode) return <Navigate to={`/exams/${slug}`} replace />;
   if (exam.isPending) {
@@ -38,6 +43,17 @@ export function StartPage() {
   }
   if (exam.isError) {
     return <ErrorState title="We couldn’t load this exam" onRetry={() => void exam.refetch()} />;
+  }
+  if (channel.guest && !exam.data.guestAccess) {
+    return (
+      <EmptyState
+        headingLevel="h1"
+        title="Sign in to take this exam"
+        action={<Button onClick={() => signIn(`/exams/${exam.data.slug}/start/${modeSlug ?? ''}`)}>Sign in</Button>}
+      >
+        <p>{exam.data.title} isn’t open to guests.</p>
+      </EmptyState>
+    );
   }
   const settings = exam.data.modeSettings.find((m) => m.mode === mode);
   if (!settings) {
@@ -62,9 +78,13 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
   const mode = settings.mode;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const access = useExamAccess([exam.id]).data?.[exam.id];
-  const modeAccess = access?.modes.find((m) => m.mode === mode);
+  const channel = useAttemptChannel();
+  const guest = channel.guest;
+  const visit = useGuestVisit(guest).data;
+  const access = useExamAccess(guest ? [] : [exam.id]).data?.[exam.id];
+  const modeAccess = guest ? undefined : access?.modes.find((m) => m.mode === mode);
   const locked = modeAccess?.access === 'LOCKED';
+  const guestUsedUp = guest && !!visit && (!visit.open || visit.attemptsLeft === 0);
 
   const topics = exam.subjects.flatMap((s) => s.modules.flatMap((m) => m.topics.map((t) => ({ ...t, subject: s.title }))));
   // "Practise these topics" on My progress links here with ?topics=…; otherwise every topic starts chosen.
@@ -73,8 +93,12 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
     const asked = (params.get('topics') ?? '').split(',').filter((id) => topics.some((t) => t.id === id));
     return asked.length ? asked : topics.map((t) => t.id);
   });
-  const counts = countChoices(settings.maxCount);
-  const minutes = minuteChoices(mode === 'MOCK' ? settings.timeLimitSeconds : null);
+  // Guests have their own, smaller limits (Phase 10); before a visit starts the server's defaults apply.
+  const maxCount = guest ? Math.min(settings.maxCount, visit?.maxQuestions ?? 20) : settings.maxCount;
+  const counts = countChoices(maxCount);
+  const mockLimit = mode === 'MOCK' ? settings.timeLimitSeconds : null;
+  const guestLimit = (visit?.maxMinutes ?? 30) * 60;
+  const minutes = minuteChoices(guest ? Math.min(mockLimit ?? guestLimit, guestLimit) : mockLimit);
   const [sizeBy, setSizeBy] = useState<'COUNT' | 'TIME'>('COUNT');
   const [count, setCount] = useState(counts.includes(10) ? 10 : (counts[counts.length - 1] ?? 1));
   const [minute, setMinute] = useState(minutes[0] ?? 10);
@@ -83,8 +107,9 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
   const topicsId = useId();
 
   const start = useMutation({
-    mutationFn: () =>
-      startAttempt(
+    mutationFn: async () => {
+      if (guest && !guestToken()) await startGuestVisit();
+      return startAttempt(
         {
           examId: exam.id,
           mode,
@@ -93,12 +118,21 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
           ...(sizeBy === 'COUNT' ? { questionCount: count } : { minutes: minute }),
         },
         key,
-      ),
+        channel,
+      );
+    },
     onSuccess: (attempt) => {
       queryClient.setQueryData(attemptKeys.one(attempt.id), attempt);
-      void queryClient.invalidateQueries({ queryKey: accessKeys.all });
+      void queryClient.invalidateQueries({ queryKey: guest ? guestKeys.visit : accessKeys.all });
       void queryClient.invalidateQueries({ queryKey: attemptKeys.histories() });
-      void navigate(`/attempts/${attempt.id}`);
+      void navigate(channel.attemptPath(attempt.id));
+    },
+    onError: (e) => {
+      // The visit ended or was removed: forget it, so the next Start begins a new one.
+      if (e instanceof ApiError && e.code === 'GUEST_SESSION_INVALID') {
+        forgetGuestVisit();
+        void queryClient.invalidateQueries({ queryKey: guestKeys.visit });
+      }
     },
   });
   const error = start.error instanceof ApiError ? start.error : undefined;
@@ -134,6 +168,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
             <span className="text-ink-2">{describeModeAccess(modeAccess)}</span>
           </p>
         )}
+        {guest && <GuestLine visit={visit} />}
       </header>
 
       <Card className="flex flex-col gap-7 p-5 sm:p-7">
@@ -219,7 +254,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
               value={count}
               onChange={setCount}
               format={(n) => `${n}`}
-              help={`Picked at random from the topics you chose, up to ${settings.maxCount}. Questions you saw this week come last.`}
+              help={`Picked at random from the topics you chose, up to ${maxCount}. Questions you saw this week come last.`}
             />
           ) : (
             <Choices
@@ -256,6 +291,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
         )}
 
         {error && <StartError error={error} examSlug={exam.slug} />}
+        {guestUsedUp && !error && <GuestUsedUp examSlug={exam.slug} />}
         {locked && (
           <Alert tone="premium" title={`You’ve used your free ${modeLabels[mode].toLowerCase()} attempts`}>
             <p>Your past results are kept. Premium gives you unlimited attempts; an administrator can add it to your account.</p>
@@ -266,7 +302,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
           <Link to={`/exams/${exam.slug}`} className="inline-flex min-h-11 items-center font-semibold">
             Cancel
           </Link>
-          <Button size="lg" loading={start.isPending} disabled={locked || noTopics} onClick={() => start.mutate()}>
+          <Button size="lg" loading={start.isPending} disabled={locked || noTopics || guestUsedUp} onClick={() => start.mutate()}>
             Start {modeLabels[mode].toLowerCase()}
           </Button>
         </div>
@@ -312,13 +348,50 @@ function Choices(props: {
   );
 }
 
+function GuestLine({ visit }: { visit: GuestVisit | null | undefined }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-[14.5px]">
+      <Badge tone="free">
+        <UserRound aria-hidden="true" className="size-3.5" /> Guest
+      </Badge>
+      <span className="text-ink-2">
+        {visit && visit.open
+          ? `No sign-in needed. ${visit.attemptsLeft} of ${visit.maxAttempts} free attempts left on this visit.`
+          : 'No sign-in needed. You get a few free attempts, with free questions only.'}
+      </span>
+    </p>
+  );
+}
+
+function GuestUsedUp({ examSlug }: { examSlug: string }) {
+  const { signIn } = useAuth();
+  return (
+    <Alert tone="premium" title="You’ve used this visit’s guest attempts">
+      <p>Sign in for free to keep going: you get free attempts of every exam type, and your progress is saved.</p>
+      <Button size="sm" className="mt-2" onClick={() => signIn(`/exams/${examSlug}`)}>
+        Sign in
+      </Button>
+    </Alert>
+  );
+}
+
 function StartError({ error, examSlug }: { error: ApiError; examSlug: string }) {
+  const channel = useAttemptChannel();
   if (error.code === 'CONFLICT' && error.problem?.attemptId) {
     return (
       <Alert tone="warning" title="You have a mock exam in progress">
         <p>
-          Finish it before starting another. <Link to={`/attempts/${error.problem.attemptId}`}>Continue your mock exam</Link>
+          Finish it before starting another.{' '}
+          <Link to={channel.attemptPath(error.problem.attemptId)}>Continue your mock exam</Link>
         </p>
+      </Alert>
+    );
+  }
+  if (error.code === 'GUEST_LIMIT_REACHED') return <GuestUsedUp examSlug={examSlug} />;
+  if (error.code === 'GUEST_SESSION_INVALID') {
+    return (
+      <Alert tone="warning" title="Your guest visit has ended">
+        <p>Press Start again to begin a new visit, or sign in to keep your results.</p>
       </Alert>
     );
   }

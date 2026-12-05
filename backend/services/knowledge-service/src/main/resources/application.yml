@@ -18,6 +18,13 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+  servlet:
+    multipart:
+      # Uploads are written to disk as they arrive, never held in memory. The service checks the real limit
+      # (knowledge.materials.max-file-size) itself; this framework limit is just above it.
+      max-file-size: ${KNOWLEDGE_MAX_REQUEST:510MB}
+      max-request-size: ${KNOWLEDGE_MAX_REQUEST:510MB}
+      file-size-threshold: 0
   jpa:
     open-in-view: false
     hibernate:
@@ -34,6 +41,55 @@ platform:
     jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
 knowledge:
+  documents:
+    # Longest document read (pages or slides).
+    max-pages: ${KNOWLEDGE_DOCUMENTS_MAX_PAGES:3000}
+    # A page with less text than this has no usable text layer (a scan), so OCR is tried.
+    min-text-chars: 20
+    part-chars: 3000
+    ocr:
+      # OCR needs the tesseract program (installed in the knowledge-service image). Off = scans are reported unread.
+      enabled: ${KNOWLEDGE_OCR_ENABLED:true}
+      command: ${KNOWLEDGE_OCR_COMMAND:tesseract}
+      languages: ${KNOWLEDGE_OCR_LANGUAGES:eng}
+      dpi: ${KNOWLEDGE_OCR_DPI:300}
+      timeout: 90s
+      max-pages: ${KNOWLEDGE_OCR_MAX_PAGES:500}
+  ai:
+    # Provider API keys come only from the environment (.env on the server), never from the database (ADR-019).
+    # A provider without a key is shown as "not configured" and is never called.
+    timeout: ${KNOWLEDGE_AI_TIMEOUT:60s}
+    # Plain http is refused except for this machine and the host names listed here (comma-separated), meant for a
+    # self-hosted model on the server's own private Docker network, e.g. "ollama". Never list an internet host.
+    allow-http-hosts: ${KNOWLEDGE_AI_ALLOW_HTTP_HOSTS:}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    compatible:
+      # Any service that speaks the OpenAI API, e.g. OpenRouter (https://openrouter.ai/api/v1) or a self-hosted model.
+      api-key: ${AI_COMPATIBLE_API_KEY:}
+      base-url: ${AI_COMPATIBLE_BASE_URL:}
+      name: ${AI_COMPATIBLE_NAME:Other (OpenAI-compatible)}
+  catalog:
+    # Where reviewed-ready AI drafts are sent (AI extension Phase 9), with this service's own client (ADR-005).
+    # Without KNOWLEDGE_SERVICE_CLIENT_SECRET, sending to the question bank is off and the screen says so.
+    url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    token-uri: ${IDENTITY_TOKEN_URI:http://localhost:8081/oauth2/token}
+    client-id: knowledge-service
+    client-secret: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:}
+    timeout: 10s
+  virus-scan:
+    # ClamAV (clamd) needs about 1 GB of memory, so it is off until the server has room. See DEPLOYMENT_PHASE_4.md.
+    enabled: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:false}
+    host: ${KNOWLEDGE_CLAMD_HOST:clamav}
+    port: ${KNOWLEDGE_CLAMD_PORT:3310}
+    timeout: 120s
+  materials:
+    dir: ${KNOWLEDGE_MATERIALS_DIR:./data/materials}
+    max-file-size: ${KNOWLEDGE_MAX_UPLOAD:500MB}
   jobs:
     # Background work (OCR, embeddings, AI calls) shares the host with live exams, so it runs slowly on purpose.
     enabled: ${KNOWLEDGE_JOBS_ENABLED:true}

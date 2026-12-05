@@ -3,6 +3,7 @@ import { SearchX } from 'lucide-react';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAttempt } from './api';
+import { useAttemptChannel } from './channel';
 import { MockPlayer } from './MockPlayer';
 import { ResultView } from './ResultView';
 import { StepPlayer } from './StepPlayer';
@@ -14,7 +15,8 @@ import { StepPlayer } from './StepPlayer';
  */
 export function AttemptPage() {
   const { attemptId = '' } = useParams();
-  const attempt = useAttempt(attemptId);
+  const channel = useAttemptChannel();
+  const attempt = useAttempt(attemptId, channel);
 
   if (attempt.isPending) {
     return (
@@ -41,7 +43,7 @@ export function AttemptPage() {
             </Link>
           }
         >
-          <p>It may belong to another account.</p>
+          <p>{channel.guest ? 'It may belong to another guest visit, or the visit was removed.' : 'It may belong to another account.'}</p>
         </EmptyState>
       );
     }

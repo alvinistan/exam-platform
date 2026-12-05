@@ -1,34 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { audit } from './audit';
 import { ADMIN_EMAIL, chooseFirstAnswer, newStudentEmail, sampleExam, signIn } from './support';
 
 /**
- * Automated WCAG 2.2 A/AA checks with axe-core on the main screens, with real data. Serious and critical problems
- * fail the test; the rest are attached to the report. Automated checks find only part of what matters, so keyboard
- * and screen-reader checks by hand are still needed (see docs/testing/test-report.md).
+ * Automated WCAG 2.2 A/AA checks with axe-core on the main screens, with real data (see audit.ts). Pages with ids
+ * made during a journey (a writing request, a review, a label editor, guest pages) are checked in that journey.
  */
-async function audit(page: Page, name: string) {
-  // Wait until loading placeholders are gone; "network idle" never comes on pages that refresh in the background.
-  await page.waitForLoadState('load');
-  await expect(page.locator('[aria-busy="true"], .animate-shimmer')).toHaveCount(0);
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  await test.info().attach(`axe-${name}.json`, {
-    body: JSON.stringify(results.violations, null, 2),
-    contentType: 'application/json',
-  });
-  const blocking = results.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => {
-      const nodes = v.nodes
-        .slice(0, 4)
-        .map(
-          (n) => `\n    ${n.target.join(' ')}: ${n.html.slice(0, 200)}\n      ${(n.failureSummary ?? '').replace(/\n/g, ' ')}`,
-        );
-      return `${v.id} (${v.impact}): ${v.help}${nodes.join('')}`;
-    });
-  expect(blocking, `${name}: accessibility problems`).toEqual([]);
-}
-
 test('public pages', async ({ page }) => {
   const exam = await sampleExam(page);
   for (const [name, path] of [
@@ -89,6 +66,15 @@ test('admin pages', async ({ page }) => {
     ['admin-finance', '/admin/finance'],
     ['admin-payments', '/admin/payments'],
     ['admin-users', '/admin/users'],
+    ['admin-library', '/admin/library'],
+    ['admin-ai-settings', '/admin/ai'],
+    ['admin-material-search', '/admin/ai/search'],
+    ['admin-knowledge-map', '/admin/ai/map'],
+    ['admin-past-papers', '/admin/ai/papers'],
+    ['admin-question-writing', '/admin/ai/writing'],
+    ['review-ai-questions', '/review'],
+    ['topic-needs', '/admin/ai/needs'],
+    ['ai-overview', '/admin/ai/overview'],
   ] as const) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();

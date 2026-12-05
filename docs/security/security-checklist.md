@@ -32,6 +32,21 @@ protects it and which automated test proves it. "Before go-live" lists what can 
 | Logging | ✅ | No tokens, secrets or emails in logs (reviewed); correlation ids on every request | Review |
 | Containers | ✅ | Non-root, read-only, `no-new-privileges`; database not published; gateway and web bound to localhost in Compose | CI image checks |
 
+## AI extension (review of 30 Nov 2026)
+
+| Area | Status | How it's protected | Proved by |
+| --- | --- | --- | --- |
+| AI admin endpoints | ✅ | `/api/admin/ai/**` is ADMIN only in knowledge-service; the gateway routes it but doesn't decide | `EndpointSecurityTests` (knowledge-service: every endpoint); e2e `05-ai-content`: signed-out 401, student 403 |
+| Review queue | ✅ | `/api/review/**`: ADMIN or REVIEWER; publishing is ADMIN only; an AI-written question can't be published without a person's review | catalog `AiReviewTests`; e2e: a reviewer gets 403 on publish and on AI settings |
+| Sending to the question bank | ✅ | Only through `/internal/ai-drafts` with knowledge-service's own client token (scope `catalog.ai-drafts`); off until `KNOWLEDGE_SERVICE_CLIENT_SECRET` is set | catalog `AiReviewTests`; e2e `/api/internal/**` is 404 from outside |
+| Provider keys | ✅ | Only in the server's environment; never stored, returned or logged (the settings page shows "set" or "not set"); provider addresses come from the environment, so no one can point the service at another server from the site | `ProviderAdapterTests`, `AiSettingsAndBudgetTests` |
+| Spending | ✅ | Paid calls blocked until a budget is set; each call's cost is reserved under a lock before it is made; month, day and job limits | `AiSettingsAndBudgetTests`, `RetrievalTests`; AI overview warns at 80% and 100% |
+| Instructions hidden in books (prompt injection) | ✅ | Material, questions and notes are quoted as data, and tags inside them can't close the quote; the rules can't be changed by a book or a note | `GenerationTests`, `CheckTests` |
+| Wrong answers from AI | ✅ | Every answer is checked blind by a model from another provider, with a quote that must be found in the pages; disagreements go to an admin; a person reviews before publishing | `CheckTests`, `VerdictTests`; e2e journey |
+| Uploads | ✅ | Admin only; type checked from the content, not the name; size limit; duplicates refused; downloads always as attachments, never cached; optional virus scan | `MaterialLibraryTests`; a 120 MB upload streamed through the gateway without its memory growing |
+| Guest exams | ✅ | Free Public bank only, read through a database role that can't see the Main bank; the visit token is stored as a SHA-256 hash; each visit sees only its attempts (404 otherwise); limits per visit and per address; nothing about the device kept; deleted after 7 days | assessment `AttemptTests` (guest cases), db-tests; e2e: another visit gets 404, no token 401, no answer before answering |
+| Pictures made from labels | ✅ | Students see letters only; the description for screen readers may not name a labelled part | `LabelTests`; e2e checks the picture and its description |
+
 ## Before go-live (on the real servers)
 
 These can't be done in code. Phase 16 (deployment) walks through each one.
@@ -46,13 +61,18 @@ These can't be done in code. Phase 16 (deployment) walks through each one.
    domain or IP for the API key.
 5. Add the live address to the Google OAuth client's redirect URIs (`https://<domain>/api/auth/google/callback`).
 6. Set `ADMIN_BOOTSTRAP_EMAIL` to the client's admin address, sign in once, then remove it.
-7. Never deploy `docker-compose.e2e.yml` or `docker-compose.db-port.yml`.
+7. Never deploy `docker-compose.e2e.yml` or `docker-compose.db-port.yml` (they start a fake sign-in and a fake AI).
 8. Keep only ports 80 and 443 open to the internet; SSH from known addresses only.
 9. If a load balancer is put in front of Caddy, configure `trusted_proxies` (see ADR-015).
-10. Database backups encrypted and tested by restoring once.
+10. Database backups encrypted and tested by restoring once. Back up the `catalogmedia` and `knowledgematerials`
+    volumes with them.
+11. AI: keys only in `.env`; set a monthly budget the client agrees to; make reviewers; keep `KNOWLEDGE_SERVICE_CLIENT_SECRET`
+    long and random (`upgrade-ai.sh` makes it).
 
 ## Not covered by automated checks
 
 - Penetration test by an independent tester (recommended before taking real payments at scale).
+- AI writing and checking with a real provider: the journeys use a fake provider; try a few requests with the
+  client's keys and a small budget, and review the questions by hand.
 - Manual keyboard and screen-reader checks of the exam screens (axe finds only part of accessibility problems).
 - PayHere live payments and refunds end to end (needs the live account; sandbox flow tested earlier).

@@ -1,6 +1,6 @@
 # ADR-019: Switchable AI providers; paid calls are off until an admin sets a budget
 
-- **Status:** Accepted (AI extension Phase 2, 29 Nov 2026). Implemented in Phase 5.
+- **Status:** Accepted (AI extension Phase 2, 29 Nov 2026). Implemented in Phase 5 (29 Nov 2026).
 - **Deciders:** Product owner (client), development lead
 
 ## Context
@@ -29,8 +29,8 @@ No provider code existed before this extension.
    - extraction;
    - image understanding.
 
-   Changing a provider is a settings change, not a release. A model registry records each model's price per 1,000
-   tokens and whether it is free.
+   Changing a provider is a settings change, not a release. A model registry records each model's price per million
+   tokens (as providers publish them) and whether it is free.
 4. **Validation must use a different provider from generation** by default. An admin can choose to allow a different
    model from the same provider; the validation report records that choice.
 5. **Paid calls are blocked unless a budget allows them.**

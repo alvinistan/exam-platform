@@ -60,6 +60,10 @@ public final class TestTokens {
         return builder().subject(userId.toString()).roles(PlatformJwt.ROLE_STUDENT, PlatformJwt.ROLE_ADMIN).build();
     }
 
+    public static String reviewer(UUID userId) {
+        return builder().subject(userId.toString()).roles(PlatformJwt.ROLE_STUDENT, PlatformJwt.ROLE_REVIEWER).build();
+    }
+
     public static Builder builder() {
         return new Builder();
     }

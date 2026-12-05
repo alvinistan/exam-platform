@@ -18,7 +18,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 /**
  * The platform access-token format (ADR-004) and how every service checks it.
  *
- * <p>Claims: {@code iss}, {@code aud}, {@code sub} (user ID), {@code roles} (STUDENT, ADMIN; SERVICE for service
+ * <p>Claims: {@code iss}, {@code aud}, {@code sub} (user ID), {@code roles} (STUDENT, ADMIN, REVIEWER; SERVICE for service
  * tokens), {@code status} (ACTIVE or SUSPENDED), {@code scope} (service tokens only), {@code iat}, {@code exp},
  * {@code jti}. Signed with ES256 by identity-service.
  */
@@ -29,6 +29,8 @@ public final class PlatformJwt {
     public static final String CLAIM_SCOPE = "scope";
     public static final String ROLE_STUDENT = "STUDENT";
     public static final String ROLE_ADMIN = "ADMIN";
+    /** Reviews AI-written questions (AI extension Phase 9); reaches {@code /api/review/**} only. */
+    public static final String ROLE_REVIEWER = "REVIEWER";
     public static final String ROLE_SERVICE = "SERVICE";
 
     private PlatformJwt() {

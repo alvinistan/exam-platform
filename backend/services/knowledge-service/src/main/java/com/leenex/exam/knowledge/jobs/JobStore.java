@@ -43,7 +43,8 @@ public class JobStore {
                    finished_at = CASE WHEN cancel_requested OR attempts >= max_attempts THEN now() END,
                    last_error = 'The worker stopped before the job finished.',
                    locked_by = NULL, locked_until = NULL, run_after = now(), updated_at = now()
-             WHERE status = 'RUNNING' AND locked_until < now()""";
+             WHERE status = 'RUNNING' AND locked_until < now()
+            RETURNING id, type, payload, status, last_error""";
 
     static final String PROGRESS = """
             UPDATE job
@@ -61,6 +62,14 @@ public class JobStore {
     static final String RETRY_LATER = """
             UPDATE job
                SET status = 'QUEUED', last_error = :error, run_after = now() + make_interval(secs => :delaySeconds),
+                   locked_by = NULL, locked_until = NULL, updated_at = now()
+             WHERE id = :id AND status = 'RUNNING' AND locked_by = :worker""";
+
+    /** A job waiting for other work runs again later; this run doesn't count as an attempt. */
+    static final String CONTINUE_LATER = """
+            UPDATE job
+               SET status = 'QUEUED', attempts = greatest(attempts - 1, 0), last_error = NULL,
+                   run_after = now() + make_interval(secs => :delaySeconds),
                    locked_by = NULL, locked_until = NULL, updated_at = now()
              WHERE id = :id AND status = 'RUNNING' AND locked_by = :worker""";
 
@@ -144,8 +153,15 @@ public class JobStore {
                 .query(Long.class).single();
     }
 
-    int recoverExpiredLeases() {
-        return jdbc.sql(RECOVER_EXPIRED).update();
+    /** A job put back in the queue or ended by lease recovery. */
+    record Recovered(UUID id, String type, String payload, Job.Status status, String error) {
+    }
+
+    List<Recovered> recoverExpiredLeases() {
+        return jdbc.sql(RECOVER_EXPIRED)
+                .query((rs, n) -> new Recovered(rs.getObject("id", UUID.class), rs.getString("type"),
+                        rs.getString("payload"), Job.Status.valueOf(rs.getString("status")), rs.getString("last_error")))
+                .list();
     }
 
     List<Job> claim(String workerId, int limit) {
@@ -187,6 +203,12 @@ public class JobStore {
         return jdbc.sql(RETRY_LATER)
                 .param("id", id).param("worker", workerId).param("error", error)
                 .param("delaySeconds", seconds(delay))
+                .update() == 1;
+    }
+
+    boolean continueLater(UUID id, String workerId, Duration delay) {
+        return jdbc.sql(CONTINUE_LATER)
+                .param("id", id).param("worker", workerId).param("delaySeconds", seconds(delay))
                 .update() == 1;
     }
 

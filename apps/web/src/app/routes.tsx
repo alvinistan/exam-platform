@@ -1,12 +1,16 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
+  AiSettingsPage,
   AccessPage,
   AccountPage,
   AdminExamsPage,
   AdminLayout,
   AttemptPage,
   CategoriesPage,
+  ReviewQueuePage,
+  ReviewQuestionPage,
+  CategoryWorkspacePage,
   CheckoutCancelPage,
   CheckoutPage,
   CheckoutReturnPage,
@@ -18,6 +22,18 @@ import {
   PlansPaymentsPage,
   PromotionsPage,
   FinancePage,
+  LibraryPage,
+  MaterialPage,
+  KnowledgeMapPage,
+  PaperPage,
+  PapersPage,
+  AiOverviewPage,
+  LabelEditorPage,
+  AutopilotRunPage,
+  TopicNeedsPage,
+  WritingPage,
+  WritingRequestPage,
+  MaterialSearchPage,
   PaymentsPage,
   PaymentHistoryPage,
   ReceiptPage,
@@ -36,6 +52,7 @@ import { HomePage } from '@/features/home/HomePage';
 import { PlansPage } from '@/features/billing/PlansPage';
 import { NotFoundPage } from '@/features/NotFoundPage';
 import { RequireAuth, RequireRole } from '@/lib/auth/guards';
+import { GuestArea } from '@/features/guest/GuestArea';
 
 /**
  * Route table. Exams use one dynamic route; there is never a page per exam.
@@ -54,6 +71,23 @@ export const routes: RouteObject[] = [
           <RequireAuth>
             <StartPage />
           </RequireAuth>
+        ),
+      },
+      // Guest exams (Phase 10): no sign-in, exams opened to guests only.
+      {
+        path: 'try/:slug/:mode',
+        element: (
+          <GuestArea start>
+            <StartPage />
+          </GuestArea>
+        ),
+      },
+      {
+        path: 'try/attempts/:attemptId',
+        element: (
+          <GuestArea>
+            <AttemptPage />
+          </GuestArea>
         ),
       },
       {
@@ -133,6 +167,22 @@ export const routes: RouteObject[] = [
         ),
       },
       {
+        path: 'review',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <ReviewQueuePage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'review/:questionId',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <ReviewQuestionPage />
+          </RequireRole>
+        ),
+      },
+      {
         path: 'admin',
         element: (
           <RequireRole role="ADMIN">
@@ -146,6 +196,7 @@ export const routes: RouteObject[] = [
           { path: 'exams/:examId', element: <ExamSetupIndex /> },
           { path: 'exams/:examId/:step', element: <ExamSetupPage /> },
           { path: 'categories', element: <CategoriesPage /> },
+          { path: 'categories/:categoryId', element: <CategoryWorkspacePage /> },
           { path: 'access', element: <AccessPage /> },
           { path: 'plans', element: <PlansPaymentsPage /> },
           { path: 'promotions', element: <PromotionsPage /> },
@@ -156,6 +207,19 @@ export const routes: RouteObject[] = [
           { path: 'questions/new', element: <QuestionEditorPage /> },
           { path: 'questions/import', element: <QuestionImportPage /> },
           { path: 'questions/:questionId', element: <QuestionEditorPage /> },
+          { path: 'library', element: <LibraryPage /> },
+          { path: 'library/:materialId', element: <MaterialPage /> },
+          { path: 'ai', element: <AiSettingsPage /> },
+          { path: 'ai/search', element: <MaterialSearchPage /> },
+          { path: 'ai/map', element: <KnowledgeMapPage /> },
+          { path: 'ai/papers', element: <PapersPage /> },
+          { path: 'ai/papers/:extractionId', element: <PaperPage /> },
+          { path: 'ai/overview', element: <AiOverviewPage /> },
+          { path: 'ai/needs', element: <TopicNeedsPage /> },
+          { path: 'ai/images/:materialId', element: <LabelEditorPage /> },
+          { path: 'ai/autopilot/:runId', element: <AutopilotRunPage /> },
+          { path: 'ai/writing', element: <WritingPage /> },
+          { path: 'ai/writing/:requestId', element: <WritingRequestPage /> },
           { path: 'users', element: <UsersPage /> },
         ],
       },

@@ -205,7 +205,7 @@ paths:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
         - { name: q, in: query, description: Name or email contains, schema: { type: string, maxLength: 100 } }
-        - { name: role, in: query, schema: { type: string, enum: [STUDENT, ADMIN] } }
+        - { name: role, in: query, schema: { type: string, enum: [STUDENT, ADMIN, REVIEWER] } }
         - { name: status, in: query, schema: { type: string, enum: [ACTIVE, SUSPENDED] } }
       responses:
         '200':
@@ -284,11 +284,12 @@ paths:
   /api/admin/users/{userId}/roles/{role}:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: role, in: path, required: true, schema: { type: string, enum: [ADMIN] } }
+      - { name: role, in: path, required: true, schema: { type: string, enum: [ADMIN, REVIEWER] } }
     put:
       tags: [Admin users]
       operationId: grantRole
-      summary: Grant the admin role
+      summary: Grant the admin or reviewer role
+      description: Reviewers check AI-written questions (/api/review/**); they can't use the admin area.
       responses:
         '204': { description: Granted (audited). }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
@@ -297,7 +298,7 @@ paths:
     delete:
       tags: [Admin users]
       operationId: revokeRole
-      summary: Revoke the admin role
+      summary: Revoke the admin or reviewer role
       description: An administrator cannot revoke their own admin role, and the last active administrator cannot be demoted.
       responses:
         '204': { description: Revoked (audited). }
@@ -411,7 +412,7 @@ components:
         photoUrl: { type: [string, 'null'], format: uri }
         roles:
           type: array
-          items: { type: string, enum: [STUDENT, ADMIN] }
+          items: { type: string, enum: [STUDENT, ADMIN, REVIEWER] }
         status: { type: string, enum: [ACTIVE, SUSPENDED] }
         preferences: { type: object }
         createdAt: { type: string, format: date-time }

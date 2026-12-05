@@ -290,6 +290,43 @@ paths:
               schema: { type: object, required: [result], properties: { result: { type: string } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/billing/exam-usage:
+    get:
+      tags: [Admin billing]
+      operationId: getExamUsage
+      summary: Students who used or bought given exams, and plans or offers that include them
+      description: catalog-service asks before deleting a category; any entry stops the deletion.
+      parameters:
+        - { name: examIds, in: query, required: false, style: form, explode: false, schema: { type: array, maxItems: 500, items: { type: string, format: uuid } } }
+        - { name: categoryId, in: query, required: false, schema: { type: string, format: uuid }, description: Also lists plans and offers grouped under it. }
+      responses:
+        '200':
+          description: Usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exams, sold]
+                properties:
+                  exams:
+                    type: array
+                    items:
+                      type: object
+                      required: [examId, students]
+                      properties:
+                        examId: { type: string, format: uuid }
+                        students: { type: integer }
+                  sold:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, id, name]
+                      properties:
+                        kind: { type: string, enum: [PLAN, OFFER] }
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/billing/free-attempts:
     get:
       tags: [Admin billing]

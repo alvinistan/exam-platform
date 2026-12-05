@@ -1,5 +1,260 @@
 # Changelog
 
+## Clean-up
+
+- **The "Create sample exam (O/L Science)" button is gone**, with its endpoint
+  (`POST /api/admin/catalog/sample-exams/ol-science`). Exams come from your own content or the book autopilot. Sample
+  exams made earlier are ordinary exams: archive them, or delete their category (below).
+- **Delete a category with everything in it** (Admin → Categories → Delete): exams, the subjects only they use,
+  topics, questions in both banks, pictures and imports. Refused while an exam is published, has attempts, was used or
+  bought by a student, or is in a plan or offer (owner's decision: nothing a student did or paid for is lost). Shows
+  what would be deleted and kept first; the name must be typed. The AI library keeps the category's books, without a
+  category. Catalog migration V8; new endpoints in catalog, assessment, subscription and knowledge.
+- The browser tests now build their own test exam ("Science Revision (e2e)") from `e2e/fixtures/science-questions.csv`.
+
+## Book autopilot
+
+- **Make an exam from a book with one start** (Material library → a book → Make an exam from this book):
+  - creates the category (or uses one), subject, draft exam, a module per chapter and a topic per chapter part
+  - writes questions for every topic at your mix of Simple, Medium and Hard
+  - checks every answer with the second model
+  - sends the ready ones to the Free Public bank (your share) and the Main bank
+  - every question still waits for review, and the exam stays a draft until you publish it
+- Preview first: topics, number of questions, estimated cost, and anything that stops it.
+- Run page with progress per topic, totals, stop, and links to the review queue and the exam.
+- **Picture questions from the book's own figures** (0–5 per topic, default 2): a figure with its caption becomes
+  "Which description matches Figure 4.7?", with the picture shown, made without AI and checked by the second model.
+  Reviewers see the picture in the writing request; the bank question keeps it and the tag "book figures".
+- Fixes found on the test book: a caption ends at the next caption, at its "(credit: …)" note or after three
+  sentences, instead of running on into the body text; a photo too big for the question bank's 2 MB limit is kept
+  as a JPEG (29 of the test book's 784 figures); a question the bank refuses no longer fails its whole topic.
+- Knowledge migrations V15–V16, catalog migration V7. Guide: `docs/ai/AUTOPILOT_GUIDE.md`; deployment:
+  `docs/ai/DEPLOYMENT_AUTOPILOT.md`.
+
+## Whole-book test (Biology 2e) and the fixes it led to
+
+- Tested a 1,475-page, 401 MB textbook through upload, reading, indexing, embeddings, search, writing and checking
+  (report: `docs/ai/BOOK_TEST_BIOLOGY_2E.md`).
+- **Uploads up to 500 MB** (was 200 MB).
+- **Reading leaves out parts that aren't teaching text** (chapter outline, key terms, summary, the book's own
+  questions; contents, preface, index, appendices, answer keys), with the reason shown, and their pages aren't
+  indexed. An admin can still approve them. Search found the right section in the top 3 for 10 of 10 test questions
+  (9 before), with 22% fewer pieces to embed. Knowledge migration V14.
+- **A service that can't be reached now gives 503 "Service unavailable"** with Retry-After, instead of 500.
+
+## AI extension Phase 14 — full testing and one-go deployment
+
+- **AI journey on the whole stack:** a textbook becomes checked, reviewed questions that a visitor practises, with a
+  free fake AI provider (`e2e/fake-ai`) started only by the e2e compose file. Accessibility checks on 9 more screens.
+  Access checks for students, reviewers and guests.
+- **Found and fixed:** a self-hosted model on the server's own network could never be used (https only).
+  `KNOWLEDGE_AI_ALLOW_HTTP_HOSTS` allows plain http for the hosts listed there; empty by default.
+- **Deployment:** `infra/scripts/upgrade-ai.sh` upgrades a pre-AI server to everything in one go (checks, secrets made
+  on the server, backup, build, pgvector database, start, smoke check); `infra/scripts/smoke-check.sh` checks a site
+  from outside and runs in CI. Guide `docs/ai/DEPLOYMENT_AI.md`.
+- Test report and security checklist updated with the CI results.
+
+## AI extension Phase 13 — monitoring and costs
+
+- **Admin → AI overview:** spending this month and today against the budgets, with warnings at 80% and 100%;
+  spending per day (7, 30 or 90 days, with a table view); costs by task and model; background job health with "Try
+  again"; recent failures; and work waiting for a person. Refreshes every minute.
+- **Embedding cache:** a piece of text already turned into a search vector is not paid for again (for example a new
+  edition of a book). Shown as "From cache (free)" with the money saved. Writing and answer checks are never cached.
+- **Cleanup:** usage records after 400 days, unused cache entries after 180 days.
+- Migration knowledge V13. Database tests (240), contracts, guide `docs/ai/AI_OVERVIEW_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_13.md`.
+
+## AI extension Phase 12 — labelled diagrams
+
+- **Label a diagram:** in a category's Image library, put letters on the parts of a picture and name them. Every save
+  is a revision; an administrator approves one.
+- **Questions from labels, without AI:** each named part gives "which letter shows the …?" and "what is the part
+  labelled …?". Students see the picture with letters only. Sent to the question bank as drafts tagged "image
+  labels", reviewed by a person, published by an administrator; sending twice makes nothing twice.
+- The review page shows a question's picture. Migrations knowledge V12 and catalog V6. Database tests (231),
+  contracts, guide `docs/ai/IMAGE_LABELS_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_12.md`.
+
+## AI extension Phase 11 — topic needs (adaptive learning feeds AI writing)
+
+- **Admin → Topic needs:** for a published exam, the topics that need questions: no questions yet, students
+  struggle, or too few questions for students' levels. Shows students at each level and published questions per
+  difficulty. Counts only; guests never count. Fixed, documented rules; no AI decides.
+- **Write questions** opens AI writing filled in for that topic (the exam's category curricula, the matching
+  knowledge-map topic, difficulty, count). The request remembers the exam topic; the Send dialog suggests it.
+- Migration knowledge V11. Database tests (220), contracts, guide `docs/ai/TOPIC_NEEDS_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_11.md`.
+
+## AI extension Phase 10 — guest exams
+
+- **Try it free, no sign-in:** administrators can open a published exam to guests (exam setup, step 5). Guests get
+  only the exam's **Free Public bank** questions, read through a database role that can't see the Main bank.
+- A guest **visit** lasts 2 hours and allows 3 attempts of up to 20 questions or 30 minutes; all settings. Nothing
+  about the device or address is stored; visits and their results are deleted after 7 days.
+- The same exam flow, players and results as students, with an invitation to sign in. Guest attempts never touch a
+  student's free attempts or progress.
+- Gateway limits per address on starting visits and guest attempts.
+- Migrations catalog V5 and assessment V4. Database tests (216), contracts, guide `docs/ai/GUEST_EXAMS_GUIDE.md`,
+  deployment notes `docs/ai/DEPLOYMENT_PHASE_10.md`.
+
+## AI extension Phase 9 — review and publishing
+
+- **Send to the question bank:** on an AI writing request, **Send ready questions** sends drafts the check agreed
+  with (or whose answer an admin decided) to one exam topic, in the **Main** or **Free Public** bank. They arrive as
+  drafts marked "ai written", with where they came from. Sending again never makes a question twice.
+- **New role: Reviewer.** Admins grant it on the Users page. Reviewers see only **Review AI questions**.
+- **Review AI questions:** each question with its cited pages, models and check. **Approve**, **Send back** (with a
+  note; an admin edits it) or **Reject**. Every decision is recorded.
+- **Publishing needs a review:** an AI-written question can't be published from draft or while sent back; only an
+  admin publishes, and only after approval.
+- knowledge-service talks to catalog-service with its own service token (new optional `.env` value
+  `KNOWLEDGE_SERVICE_CLIENT_SECRET`).
+- Migrations identity V3, catalog V4, knowledge V10. Database tests (204); the database test runner now applies
+  migrations in version order. Contracts, guides `docs/ai/REVIEW_GUIDE.md` and AI writing guide section 5a,
+  deployment notes `docs/ai/DEPLOYMENT_PHASE_9.md`.
+
+## Exam categories as workspaces
+
+- **Admin → Categories → Open** a category (for example Cambridge, Edexcel, Local Examinations, School
+  Examinations) to work on everything for it in one place: Overview, Curricula, Books and notes, Past papers, Image
+  library, AI writing, and AI and instructions. The categories are the ones students already browse; none are built in.
+- Curricula now belong to a category; moving a curriculum moves its books, papers, images and AI writing with it.
+- **AI models per category:** a category can choose its own models for writing and checking questions; otherwise the
+  site-wide choice is used. The checker still can't be the writer, nor its provider unless allowed. Budgets stay
+  site-wide.
+- **Instructions for the AI per category** (for writing and for checking), added to every request as preferences;
+  the fixed rules always apply. Prompt versions `generate-mcq-v2` and `check-mcq-v2`.
+- **Guidance for admins** per category, shown on its overview and never sent to AI.
+- Image library: upload and preview a category's images (labelling comes in a later phase).
+- Migration knowledge V9 (`curriculum.category_id`, `category_setting`). Database tests (189), contract, guide
+  `docs/ai/CATEGORY_WORKSPACE_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_CATEGORIES.md`.
+
+## AI extension Phase 8 — independent answer checks
+
+- On each AI writing request: **Check answers**. A second AI model (the **Checking questions** model in AI settings)
+  answers every draft **without seeing the proposed answer**, using only the pages the question cites, and quotes the
+  words that prove its answer.
+- The checker can't be the writing model, and must come from another provider unless AI settings allow the same one.
+- **Fixed rules, not AI, give the result:** agrees, agrees with remarks, answers differ, failed (more than one correct
+  option, no correct option, or a factual error), or not enough evidence. The quote must be found word for word in the
+  pages for a clean pass.
+- **Answers differ:** the checker's option is shown; an admin decides the answer, with a note. Check one question or
+  all of them again; every check is kept.
+- Cost check before starting; paid calls stay blocked while the budget is $0; a check can be stopped.
+- Migration V8 (`validation_report`, answer decision on drafts, checking run on requests). Database tests (183),
+  contract, AI writing guide section 5, deployment notes `docs/ai/DEPLOYMENT_PHASE_8.md`.
+
+## AI extension Phase 7 — AI question writing
+
+- **Admin → AI question writing** (new): AI writes multiple-choice questions for one approved knowledge-map item,
+  either new questions or variations of a question you give, 1–50 at a time, with a difficulty or a mix.
+- Written only from approved textbooks, notes and syllabuses linked to the item (never past papers). Every question
+  cites the pages it came from.
+- **Cost check first:** model, pages, calls, tokens and estimated cost against the budgets. Nothing is sent until you
+  start; paid calls stay blocked while the budget is $0.
+- Fixed prompt with the material quoted as data, so text in a book can't instruct the AI. Automatic rule checks drop
+  bad questions (wrong option count, duplicates, "all/none of the above", needs a picture, no evidence, copies of the
+  seed) and warn when the answer isn't clearly in the cited pages.
+- Drafts stay in the **Temporary AI Bank**; students never see them. Admins can reject (with a reason) or restore.
+  Independent checking (Phase 8) and review into the question bank (Phase 9) come next.
+- Migration V7 (`generation_request`, `generated_question`). Database tests (172), contract, admin guide
+  `docs/ai/AI_WRITING_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_7.md`.
+
+## AI extension Phase 6 — past papers
+
+- **Admin → Past papers** (new): read the multiple-choice questions of a past paper, with the answers from its mark
+  scheme, check them, and download them as a **question import file** (Excel or CSV, the existing template).
+- Free rule-based reading: questions numbered in order, options A–E or (1)–(5) on separate lines or one line;
+  diagram questions flagged "needs a figure"; missing question numbers listed.
+- Optional AI reading only for pages the rules missed (reading model, budget-checked). Kept only when the words are
+  in the paper. **AI never decides correct answers**: they come from the mark scheme or the admin.
+- Topics suggested from the curriculum's approved textbooks (keyword search and the knowledge map, no AI).
+- Approval checks the import rules (text, 4–5 options, valid answer, topic), so approved questions import without
+  errors. A shared sample file is checked by both services' tests.
+- The question bank is unchanged until the admin imports the file; imported questions arrive as drafts.
+- Migration V6 (`paper_extraction`, `extracted_question`). Database tests, contract, admin guide
+  `docs/ai/PAST_PAPERS_GUIDE.md`, deployment notes `docs/ai/DEPLOYMENT_PHASE_6.md`.
+
+## AI extension Phase 5b — knowledge map
+
+- **Admin → Knowledge map** (new): the chapters, topics and concepts of each curriculum, how they connect, where each
+  is taught, syllabus outcomes and checked facts.
+- Approved materials add their approved chapters and topics automatically (no AI). The same chapter in two books
+  becomes one entry, with evidence from both.
+- **Suggest concepts** (optional, uses the reading model and the budget): a concept is kept only if the book contains
+  it word for word, and waits for approval. The book text is treated as data, never as instructions.
+- Links: contains, covers, must be learned before, related; loops are refused. Merge duplicates.
+- Checked facts must cite approved material of the same curriculum.
+- **Material search** can focus on a topic: its pieces, and those of its subtopics, concepts and prerequisites, rank
+  higher.
+- Migration V5 (`knowledge_node`, `knowledge_edge`, `node_source`, `syllabus_outcome`, `approved_fact`). Database tests,
+  contract, admin guide `docs/ai/KNOWLEDGE_MAP_GUIDE.md`.
+- Materials approved before this release: click **Index again** once to put them on the map.
+
+## AI extension Phase 5 — AI settings, budgets and search over approved materials
+
+- **AI providers** (ADR-019): OpenAI, Google Gemini, and any service that speaks the OpenAI API (e.g. OpenRouter).
+  Keys only in `.env` (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `AI_COMPATIBLE_*`); the admin screen shows only
+  "Key set / Not configured".
+- **Admin → AI settings** (new):
+  - models with their prices (USD per million tokens) or marked free, picked from the provider's own list;
+  - the model for each task (embeddings, reading past papers, writing, checking, images); checking must use a
+    different provider from writing unless allowed;
+  - budgets per month, day and job, **$0 by default, so paid calls are blocked until you set one**;
+  - every AI call with tokens, estimated cost and result, including calls the budget stopped.
+- **Every AI call is checked first**: the cost is estimated and reserved against the budgets before it is sent, then
+  the real use is recorded. Free models need no budget; when a free quota runs out, work waits; it never switches to
+  a paid model.
+- **Approved materials become searchable** (`INDEXING` job, no AI): pieces of about 1,200 characters inside one
+  approved chapter or topic, with pages. With an embedding model, an `EMBEDDING` job adds 768-number embeddings
+  (pgvector). Pieces that didn't change keep their embeddings when indexed again.
+- **Admin → Material search** (new): keyword and meaning search merged by rank, over approved, current, active
+  materials only, showing the material, chapter, pages and text of each piece. Keyword-only, with the reason, when no
+  embedding model is set up or the budget stops it. A **Search index** card on each approved material.
+- Migration V4 (`ai_model`, `ai_task_setting`, `ai_budget`, `ai_usage`, `chunk`); new error code `AI_PROVIDER_ERROR`
+  (502). Database tests, contract, admin guide `docs/ai/AI_SETTINGS_GUIDE.md`, deployment notes
+  `docs/ai/DEPLOYMENT_PHASE_5.md`.
+- Not done yet: the knowledge graph (Phase 5b). No real provider was called during development (no keys); the
+  adapters are tested against a stand-in that answers like the real APIs.
+
+## AI extension Phase 4 — reading documents and approving materials
+
+- **Every upload is read in the background** (a `DOCUMENT_PROCESSING` job per version):
+  - PDF text page by page, with the bookmarks as chapters and topics (PDFBox);
+  - Word Heading 1–3 styles, PowerPoint slide titles (POI);
+  - scanned pages and images read by **Tesseract OCR**, only where there is no text layer;
+  - headings such as "Chapter 3" or "2.1 Enzymes" found in the text when there are no bookmarks or styles.
+- Password-protected, damaged or too-long files fail at once with a plain reason. Page counts, OCR counts and
+  warnings are shown.
+- **Review screen** on each material: approve, reject, rename, re-level, move, merge or add chapters and topics; read
+  any page's text; read the file again.
+- **Material approval:** only when the current file is read and nothing is left to review. The screen lists what
+  still blocks it. Rejecting needs a reason. A new version, re-reading or a structure change removes the approval.
+- **Optional ClamAV virus scan** of uploads, off by default (`KNOWLEDGE_VIRUS_SCAN_ENABLED`).
+- Jobs that give up or are cancelled now tell their handler, so a cancelled reading shows as failed, not stuck.
+- Database migration V3 (`document_page`, `document_section`, approval columns), with database tests.
+- API under `/api/admin/ai/materials/{id}` (`structure`, `sections`, `reprocess`, `approve`, `reject`) in
+  `contracts/openapi/knowledge-service.yaml`. Deployment notes: `docs/ai/DEPLOYMENT_PHASE_4.md`.
+- Not done yet: approved chapters and topics are not turned into catalog topics (needs client confirmation).
+
+## AI extension Phase 3 — material library
+
+- **Admin → Material library** (new): curricula (exam board, level, subject, code), and the textbooks, notes, past
+  papers, mark schemes and images filed under them.
+  - Several files can be uploaded at once; each becomes its own material.
+  - Every material needs a **source** and a **licence** (client decision D5).
+- **Files are checked by content**, not by name: PDF, Word (.docx), PowerPoint (.pptx), PNG, JPEG, WebP, up to 200 MB.
+  - Uploads are streamed to disk and named by random keys.
+  - The same file can't be uploaded twice; the database enforces it too.
+- **Versions:** a corrected scan or new edition is a new version and becomes current. Old versions are kept and can
+  be downloaded. A new version needs approval again.
+- **Archive and restore** for curricula and materials.
+- **Uploading never approves anything.** Reading and approving documents come in Phase 4.
+- API: `/api/admin/ai/curricula`, `/api/admin/ai/materials` (in `contracts/openapi/knowledge-service.yaml`).
+- Database tests cover the new rules. The accessibility checks include the library page. There is an admin guide
+  (`docs/ai/MATERIAL_LIBRARY_GUIDE.md`) and deployment notes (`docs/ai/DEPLOYMENT_PHASE_3.md`, with the new
+  `knowledgematerials` volume to back up).
+
 ## AI extension Phase 2 — foundation for the AI content layer
 
 - **Decisions recorded:**

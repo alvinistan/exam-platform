@@ -60,6 +60,10 @@ public class CatalogFeedPoller {
                         """).param("id", event.id()).param("s", SOURCE).update() == 1;
                 if (fresh && EXAM_EVENTS.contains(event.type())) {
                     apply(event);
+                } else if (fresh && "ExamDeleted".equals(event.type())) {
+                    // only exams no student used or bought are deleted (catalog asks first); forget it here too
+                    jdbc.sql("DELETE FROM exam_view WHERE exam_id = :id")
+                            .param("id", UUID.fromString(event.payload().get("examId").asString())).update();
                 }
             }
             jdbc.sql("""

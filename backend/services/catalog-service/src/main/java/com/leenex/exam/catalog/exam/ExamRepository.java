@@ -18,7 +18,8 @@ public class ExamRepository {
 
     private static final String SELECT = """
             SELECT e.id, e.category_id, e.title, e.slug, e.short_description, e.instructions, e.seo_title,
-                   e.seo_description, e.display_order, e.featured, e.status, e.published_at, e.updated_at, e.version
+                   e.seo_description, e.display_order, e.featured, e.status, e.published_at, e.updated_at, e.version,
+                   e.guest_access
             FROM catalog.exam e
             """;
 
@@ -102,6 +103,14 @@ public class ExamRepository {
                 """)
                 .param("id", id).param("status", status).param("order", displayOrder).param("actor", actorId)
                 .update();
+    }
+
+    /** Opens or closes the exam to guests (people who have not signed in). */
+    public void setGuestAccess(UUID id, boolean enabled, UUID actorId) {
+        jdbc.sql("""
+                UPDATE catalog.exam SET guest_access = :on, updated_by = :actor, updated_at = now(), version = version + 1
+                WHERE id = :id
+                """).param("id", id).param("on", enabled).param("actor", actorId).update();
     }
 
     /** Bumps the version after a change to the exam's subjects or modes, so open editors see it changed. */
@@ -256,6 +265,7 @@ public class ExamRepository {
                 rs.getString("slug"), rs.getString("short_description"), rs.getString("instructions"),
                 rs.getString("seo_title"), rs.getString("seo_description"), (Integer) rs.getObject("display_order"),
                 rs.getBoolean("featured"), rs.getString("status"), rs.getObject("published_at", OffsetDateTime.class),
-                rs.getObject("updated_at", OffsetDateTime.class), rs.getInt("version"));
+                rs.getObject("updated_at", OffsetDateTime.class), rs.getInt("version"),
+                rs.getBoolean("guest_access"));
     }
 }
