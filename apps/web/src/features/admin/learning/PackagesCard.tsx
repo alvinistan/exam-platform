@@ -19,6 +19,7 @@ import {
   type PackageReport,
   type TreeImported,
 } from './packagesApi';
+import { importPackagePrompts, promptKeys } from './promptsApi';
 
 const CODE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const KIND_LABEL = { WITHIN_CHAPTER: 'Same chapter', CROSS_CHAPTER: 'Other chapter', PREREQUISITE: 'Prerequisite' } as const;
@@ -273,6 +274,7 @@ function ActivePackage({ categoryId, pkg, levels }: { categoryId: string; pkg: K
         {pkg.name}, version {pkg.version}
       </h3>
       <TreeImport categoryId={categoryId} pkg={pkg} levels={levels} />
+      <PromptImport pkg={pkg} />
       <div>
         <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
@@ -463,6 +465,51 @@ function TreeImport({ categoryId, pkg, levels }: { categoryId: string; pkg: Know
       )}
       {run.isError && (
         <Alert tone="error" title="Nothing was created">
+          <p>{message(run.error)}</p>
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+/** Turns the package's prompt files into prompts: P01 with its page briefs, and the P02 ones (off until their framework arrives). */
+function PromptImport({ pkg }: { pkg: KnowledgePackage }) {
+  const queryClient = useQueryClient();
+  const run = useMutation({
+    mutationFn: () => importPackagePrompts(pkg.id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: promptKeys.all }),
+  });
+  const r = run.data;
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
+      <p className="text-[15px]">
+        Import the package’s prompts. The P01 Learn prompt comes with a brief for each subtopic. The P02 Memory Booster prompts
+        arrive turned off: they need the P02 master framework, which isn’t in the package. Running it again only adds a version
+        where the package text changed.
+      </p>
+      <div>
+        <Button variant="secondary" loading={run.isPending} onClick={() => run.mutate()}>
+          Import prompts
+        </Button>
+      </div>
+      {r && (
+        <Alert tone="success" title="Prompts imported.">
+          <p>
+            {r.created} new, {r.updated} updated, {r.unchanged} unchanged; briefs: {r.briefsCreated} new, {r.briefsUpdated}{' '}
+            updated, {r.briefsUnchanged} unchanged.
+          </p>
+          {r.skipped.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-[13px]">
+              {r.skipped.slice(0, 10).map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+              {r.skipped.length > 10 && <li>and {r.skipped.length - 10} more</li>}
+            </ul>
+          )}
+        </Alert>
+      )}
+      {run.isError && (
+        <Alert tone="error" title="No prompts were imported">
           <p>{message(run.error)}</p>
         </Alert>
       )}

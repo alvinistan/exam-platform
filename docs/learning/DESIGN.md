@@ -366,8 +366,8 @@ report lists every problem.
 
 | Table | Key columns |
 |---|---|
-| `prompt` | `id`, `section_key`, `key` (slug, for example `core-explanation`), `name`, `description`, `scope_level` (`GLOBAL`, `CATEGORY`, `CURRICULUM`, `QUALIFICATION`, `SUBJECT`, `CHAPTER`, `SUBTOPIC`), `category_id`, `scope_ref` (package id, qualification code or node id, depending on level), `enabled`, `status` (`ACTIVE`, `ARCHIVED`), `current_version_id`, `copied_from_id` |
-| `prompt_version` | `prompt_id`, `number`, `system_instruction`, `user_template`, `variables jsonb`, `output_format` (`LESSON_BLOCKS`, `JSON`), `output_schema jsonb`, `model_id` (null = the category's GENERATION model), `params jsonb` (`temperature`, `max_output_tokens`), `max_output_chars`, `knowledge_scope` (`TARGET_SUBTOPIC`, `WITHIN_CHAPTER`, `CROSS_CHAPTER`, `SYLLABUS_SYNTHESIS`), `qualification_filter`, `note`, `created_by/at`; immutable |
+| `prompt` | `id`, `section_key`, `key` (slug, for example `core-explanation`), `name`, `description`, `scope_level` (`GLOBAL`, `CATEGORY`, `CURRICULUM`, `QUALIFICATION`, `SUBJECT`, `CHAPTER`, `SUBTOPIC`), `category_id`, `scope_ref` (package **code**, qualification code or node id, depending on level), `enabled`, `status` (`ACTIVE`, `ARCHIVED`), `current_version_id`, `copied_from_id`, `source` (`ADMIN`, `PACKAGE`), `source_package_code` |
+| `prompt_version` | `prompt_id`, `number`, `system_instruction`, `user_template`, `variables text[]`, `output_format` (`LESSON_BLOCKS`, `JSON`), `output_schema jsonb`, `model_id` (null = the category's GENERATION model), `temperature`, `max_output_tokens`, `max_output_chars`, `knowledge_scope` (`TARGET_SUBTOPIC`, `WITHIN_CHAPTER`, `CROSS_CHAPTER`, `SYLLABUS_SYNTHESIS`), `qualification_filter`, `note`, `created_by/at`; immutable |
 | `prompt_brief` | `prompt_id`, `node_external_id` (`C01-S02`), `text` — the 67 P01 page prompts |
 
 Rules:
@@ -455,7 +455,7 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
 | Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
-| knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompts[/{id}[/versions\|/rollback\|/copy\|/test]]` · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
+| knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompt-variables` · `/api/admin/ai/prompts[/resolve\|/{id}[/versions[/{v}]\|/rollback\|/archive\|/restore\|/copy\|/briefs[/{externalId}]\|/preview]]` · `POST /api/admin/ai/packages/{id}/prompts` (built, Phase 6) · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
 | Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
 
 Errors use the shared Problem type. New codes:
@@ -671,3 +671,49 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
 - **Student routes.** `/learn/{category}/chapters/{chapter}/subtopics/{subtopic}` (the design's shorter
   `/learn/:category/:chapter/:subtopic` would clash with the existing chapter route). Previous and next run through
   every published subtopic of the category in reading order, across chapters.
+
+**Phase 6 (the prompt store)**
+
+- **Package reference.** A CURRICULUM prompt's `scope_ref` is the package **code** (`cambridge-biology-9700`), not a
+  package id, so it keeps applying when a new version of the package is activated. It matches the category's active
+  package.
+- **Columns, not `params`.** Temperature and max output tokens are columns with database checks, and `variables` is a
+  `text[]` of the whitelisted names the texts use.
+- **History.** knowledge-service has no audit table. The immutable versions (with `created_by`, `created_at` and an
+  optional note) are the prompt's history; settings changes record `updated_by`. A database trigger refuses any update
+  to a version.
+- **Variables.** The whitelist is `subject_title`, `chapter_id`, `chapter_title`, `subtopic_id`, `subtopic_title`,
+  `section_name`, `topic_title`, `topic_description`, `qualification`, `brief`, `objectives`, `level_limits` and
+  `evidence`. Unknown `{{names}}` are refused on save. Rendering is plain substitution, with no expressions, and values
+  are never rendered again, so a value containing `{{…}}` stays text.
+- **Briefs.** Briefs are editable and not versioned: they are per-subtopic data used through `{{brief}}`, and they may
+  not contain `{{`. The generation request (Phase 8) records the brief text it used.
+- **Turning on.** A prompt can be turned on only when it is active and its current version has a system instruction.
+  An archived prompt is always off.
+- **Customise.** Customise copies the current version and the briefs to a strictly narrower scope in the same
+  category, and records `copied_from_id`. The original is never edited.
+- **Checks against content.** The section must exist in the category, and a SUBJECT, CHAPTER or SUBTOPIC scope must
+  point at an item of that level. Both are asked of content-service with the admin's own token, so the checks follow
+  content-service's rules.
+- **Deleting.** Nothing references prompts yet, so any prompt can be deleted for now. Phases 7–8 add the references
+  (generation requests and document versions) that turn delete into archive-only.
+- **Package import.** `POST /api/admin/ai/packages/{id}/prompts` reads the package's own files and is safe to repeat:
+  a new version is added only where the text changed.
+  - **P01** becomes one CATEGORY prompt (`learn` / `learn-page`). Its shared prompt is the system instruction,
+    unchanged. The user template asks for the subtopic with `{{subtopic_id}}`, `{{brief}}`, `{{objectives}}`,
+    `{{level_limits}}` and `{{evidence}}`. The 67 `### Cxx-Syy · Title` blocks become briefs.
+  - The shared prompt's request for "student preview + JSON + editorial note" is imported as written. Phase 8 adds
+    the lesson-block output contract that the generator actually enforces.
+  - **P02:** each file becomes a SUBTOPIC prompt (`memory-booster` / `memory-booster-page`) with no system
+    instruction, so it is **off** until the P02 master framework v3.0 is supplied (decision D7). Files whose subtopic
+    isn't in the lesson tree yet are listed as skipped; import the tree first.
+- **Preview.** It renders a version for one subtopic with the values known now (titles, ids, brief, objectives from the
+  active package, level limits). `{{evidence}}` and the section topic are shown as placeholders; they are filled at
+  generation (Phase 8).
+- **Screens.**
+  - `/admin/learning/{category}/prompts?section=key` shows each section's prompts grouped by key, and "Which prompt
+    applies" for a subtopic and qualification.
+  - `/admin/learning/{category}/prompts/{id}` has settings, versions with "Use version n", the new-version editor,
+    briefs, preview, Customise, Archive and Delete.
+  - Links reach them from the category page, from each section row, and through "Import prompts" on the package
+    card.

@@ -1,7 +1,20 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CheckboxField, Dialog, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CheckboxField,
+  Dialog,
+  ErrorState,
+  SelectField,
+  Skeleton,
+  TextField,
+  buttonClasses,
+} from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { SectionIcon } from '@/features/learning/SectionIcon';
 import {
@@ -113,6 +126,13 @@ export function SectionsCard({ categoryId }: { categoryId: string }) {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">
+                <Link
+                  className={buttonClasses('ghost', 'sm')}
+                  aria-label={`Prompts of ${s.name}`}
+                  to={`/admin/learning/${categoryId}/prompts?section=${s.key}`}
+                >
+                  Prompts
+                </Link>
                 <Button size="sm" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => setDialog({ section: s })}>
                   Edit
                 </Button>

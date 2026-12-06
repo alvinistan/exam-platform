@@ -1,5 +1,28 @@
 # Changelog
 
+## Learning area — Phase 6 (the prompt store)
+
+- **Prompts for each section.** Admin → Learning → *category* → **Prompts** (or **Prompts** on a section).
+  - Each section has its own prompts, grouped by key.
+  - A prompt applies to every category, the category, the knowledge package, a qualification (AS or A Level), a
+    subject, a chapter or a subtopic. For each key, the most specific prompt that is on applies.
+  - "Which prompt applies" shows the result for any subtopic, and the prompts it replaces.
+- **Versions.** Each save makes a new version that never changes afterwards. "Use version n" goes back to an older one.
+- **Safe templates.** Only whitelisted `{{variables}}` are allowed (shown beside the editor). Unknown ones are refused
+  before saving. Values are filled in as plain text.
+- **Settings per version.** Output format (lesson blocks, or JSON with a schema), knowledge used, qualification,
+  temperature, output limits.
+- **Briefs and preview.** Per-subtopic briefs fill `{{brief}}`. Preview renders a prompt for any subtopic.
+- **Customise.** Copies a prompt to a narrower scope without changing the original. Prompts can also be archived,
+  restored and deleted.
+- **Import prompts from the package.**
+  - The Cambridge P01 Learn prompt arrives with its 67 subtopic briefs.
+  - The 27 P02 Memory Booster prompts arrive turned off until their master framework is supplied.
+  - Repeating the import only adds versions where the package text changed.
+- knowledge-service V18 (`prompt`, `prompt_version`, `prompt_brief`); 26 schema checks, contract updates, tests
+  against the real package.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_6.md` (no new secrets).
+
 ## Learning area — Phase 5 (page layouts, lesson pages and paid chapters)
 
 - **Lesson pages for students.** A subtopic opens from its chapter page and shows its sections and topics. Signed-in

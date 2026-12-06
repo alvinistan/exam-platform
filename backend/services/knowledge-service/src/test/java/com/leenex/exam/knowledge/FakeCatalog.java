@@ -99,8 +99,8 @@ public final class FakeCatalog {
     private static void handle(HttpExchange ex) throws IOException {
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String path = ex.getRequestURI().getPath();
-        JsonNode json = path.equals("/internal/ai-drafts") || path.startsWith("/api/admin/catalog/")
-                || path.startsWith("/api/admin/lessons/") ? JSON.readTree(body) : null;
+        JsonNode json = !body.isBlank() && (path.equals("/internal/ai-drafts") || path.startsWith("/api/admin/catalog/")
+                || path.startsWith("/api/admin/lessons/")) ? JSON.readTree(body) : null;
         Request r = new Request(path, ex.getRequestHeaders().getFirst("Authorization"), body, json);
         REQUESTS.add(r);
         Reply reply;
@@ -116,10 +116,11 @@ public final class FakeCatalog {
             Reply custom = a == null ? null : a.apply(r);
             reply = custom != null ? custom : new Reply(201, JSON.writeValueAsString(Map.of("id", UUID.randomUUID().toString(),
                     "version", 0)));
-        } else if (path.startsWith("/api/admin/lessons/") && ex.getRequestMethod().equals("POST")) {
+        } else if (path.startsWith("/api/admin/lessons/")) {
             Function<Request, Reply> l = lessons;
             Reply custom = l == null ? null : l.apply(r);
-            reply = custom != null ? custom : new Reply(200, "{\"created\": 0, \"retitled\": 0, \"unchanged\": 0}");
+            reply = custom != null ? custom : ex.getRequestMethod().equals("POST")
+                    ? new Reply(200, "{\"created\": 0, \"retitled\": 0, \"unchanged\": 0}") : new Reply(404, "{}");
         } else {
             reply = new Reply(404, "{}");
         }

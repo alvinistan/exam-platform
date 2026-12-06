@@ -39,6 +39,10 @@ tags:
     description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
   - name: Admin knowledge packages
     description: Approved knowledge packages for the Learning area (Learning Phase 3, ADR-022), each checked in full on import
+  - name: Admin prompts
+    description: >-
+      Each learning section's prompts, their scopes, immutable versions, per-subtopic briefs and previews (Learning
+      Phase 6, ADR-022 §4). Prompt text is untrusted: only whitelisted variables are filled, as plain text.
 security:
   - bearerAuth: []
 paths:
@@ -2015,6 +2019,322 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompt-variables:
+    get:
+      tags: [Admin prompts]
+      operationId: listPromptVariables
+      summary: The variables a prompt may use, written {{name}}
+      responses:
+        '200':
+          description: The whitelist.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [name, description]
+                  properties:
+                    name: { type: string, examples: [subtopic_id] }
+                    description: { type: string }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/prompts:
+    get:
+      tags: [Admin prompts]
+      operationId: listPrompts
+      summary: A category's prompts and the global ones, optionally for one section
+      parameters:
+        - { name: categoryId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionKey, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: archived, in: query, description: Include archived prompts., schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: The prompts, by key and then from the broadest scope.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PromptSummary' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin prompts]
+      operationId: createPrompt
+      summary: Create a prompt with its first version
+      description: >-
+        The section must exist in the category and a node scope must point at an item of the right level of its tree
+        (checked with content-service using the admin's token). A prompt whose version has no system instruction is
+        saved off.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PromptCreate' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/prompts/resolve:
+    get:
+      tags: [Admin prompts]
+      operationId: resolvePrompts
+      summary: Which prompt of each key applies to a request
+      description: >-
+        Most specific first: subtopic, chapter, subject (nearest), qualification, package (the category's active one),
+        category, every category. Prompts that are off or archived never apply; matching ones that lose are listed too.
+      parameters:
+        - { name: categoryId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionKey, in: query, required: true, schema: { type: string, maxLength: 40 } }
+        - { name: nodeId, in: query, schema: { type: string, format: uuid } }
+        - { name: qualification, in: query, schema: { $ref: '#/components/schemas/Qualification' } }
+      responses:
+        '200': { description: The resolution., content: { application/json: { schema: { $ref: '#/components/schemas/PromptResolution' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/prompts/{promptId}:
+    get:
+      tags: [Admin prompts]
+      operationId: getPrompt
+      summary: A prompt with its current version and the list of versions
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      responses:
+        '200': { description: The prompt., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin prompts]
+      operationId: updatePrompt
+      summary: Rename, describe, or turn a prompt on or off
+      description: Turning on needs an active prompt whose current version has a system instruction.
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, version]
+              properties:
+                name: { type: string, maxLength: 120 }
+                description: { type: [string, 'null'], maxLength: 1000 }
+                enabled: { type: [boolean, 'null'] }
+                version: { type: integer, description: The record version you edited. }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin prompts]
+      operationId: deletePrompt
+      summary: Delete a prompt with its versions and briefs
+      description: A prompt that generated content can only be archived.
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/prompts/{promptId}/versions:
+    post:
+      tags: [Admin prompts]
+      operationId: addPromptVersion
+      summary: Save a new version; it becomes current
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PromptVersionInput' } } }
+      responses:
+        '201': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/versions/{versionId}:
+    get:
+      tags: [Admin prompts]
+      operationId: getPromptVersion
+      summary: One version in full
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The version., content: { application/json: { schema: { $ref: '#/components/schemas/PromptVersion' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/rollback:
+    post:
+      tags: [Admin prompts]
+      operationId: rollbackPrompt
+      summary: Make an older version current (versions never change)
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [versionId], properties: { versionId: { type: string, format: uuid } } }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/archive:
+    post:
+      tags: [Admin prompts]
+      operationId: archivePrompt
+      summary: Archive a prompt; it is turned off and no longer applies
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      responses:
+        '200': { description: Archived., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/restore:
+    post:
+      tags: [Admin prompts]
+      operationId: restorePrompt
+      summary: Restore an archived prompt (it stays off)
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      responses:
+        '200': { description: Restored., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/prompts/{promptId}/copy:
+    post:
+      tags: [Admin prompts]
+      operationId: copyPrompt
+      summary: Customise a prompt for a narrower scope
+      description: >-
+        Copies the current version and the briefs into a new prompt at a narrower scope in the same category. The
+        original doesn't change.
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopeLevel]
+              properties:
+                scopeLevel: { $ref: '#/components/schemas/PromptScope' }
+                categoryId: { type: [string, 'null'], format: uuid }
+                scopeRef: { type: [string, 'null'], maxLength: 60 }
+      responses:
+        '201': { description: The copy., content: { application/json: { schema: { $ref: '#/components/schemas/PromptDetail' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/prompts/{promptId}/briefs:
+    get:
+      tags: [Admin prompts]
+      operationId: listPromptBriefs
+      summary: The prompt's per-subtopic briefs
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      responses:
+        '200':
+          description: The briefs, by canonical id.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PromptBrief' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/briefs/{externalId}:
+    put:
+      tags: [Admin prompts]
+      operationId: savePromptBrief
+      summary: Add or replace the brief for one subtopic (no {{variables}} allowed)
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+        - { name: externalId, in: path, required: true, schema: { type: string, maxLength: 60, examples: [C01-S02] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 20000 } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/PromptBrief' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    delete:
+      tags: [Admin prompts]
+      operationId: deletePromptBrief
+      summary: Remove the brief for one subtopic
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+        - { name: externalId, in: path, required: true, schema: { type: string, maxLength: 60 } }
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/prompts/{promptId}/preview:
+    post:
+      tags: [Admin prompts]
+      operationId: previewPrompt
+      summary: Render a version for one subtopic
+      description: >-
+        Fills the variables known before generation (titles, ids, brief, objectives, level limits). The evidence and
+        the section topic are filled when a lesson is generated and appear as placeholders.
+      parameters:
+        - { $ref: '#/components/parameters/PromptId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nodeId]
+              properties:
+                versionId: { type: [string, 'null'], format: uuid, description: The current version when omitted. }
+                categoryId: { type: [string, 'null'], format: uuid, description: Needed for a global prompt. }
+                nodeId: { type: string, format: uuid }
+                qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+      responses:
+        '200': { description: The rendered texts., content: { application/json: { schema: { $ref: '#/components/schemas/PromptPreview' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/packages/{packageId}/prompts:
+    post:
+      tags: [Admin knowledge packages, Admin prompts]
+      operationId: importKnowledgePackagePrompts
+      summary: Turn the package's prompt files into prompts
+      description: >-
+        P01 becomes a category prompt with a brief per subtopic; each P02 file becomes a subtopic prompt that is off
+        until the P02 framework is supplied. Subtopics not in the lesson tree are skipped. Safe to repeat: a new
+        version is added only where the text changed.
+      parameters:
+        - { $ref: '#/components/parameters/PackageId' }
+      responses:
+        '200': { description: Imported., content: { application/json: { schema: { $ref: '#/components/schemas/PromptsImported' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: The Learning service didn't answer. }
 components:
   securitySchemes:
     bearerAuth:
@@ -2022,6 +2342,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    PromptId:
+      name: promptId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PackageId:
       name: packageId
       in: path
@@ -2049,6 +2374,141 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    PromptScope:
+      type: string
+      enum: [GLOBAL, CATEGORY, CURRICULUM, QUALIFICATION, SUBJECT, CHAPTER, SUBTOPIC]
+    Qualification:
+      type: string
+      enum: [AS, A_LEVEL]
+    PromptSummary:
+      type: object
+      required: [id, sectionKey, key, name, description, scopeLevel, categoryId, scopeRef, enabled, status, source, sourcePackageCode,
+                 currentVersionId, currentVersion, versions, briefs, copiedFromId, ready, version, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        sectionKey: { type: string, examples: [learn] }
+        key: { type: string, examples: [learn-page] }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        scopeLevel: { $ref: '#/components/schemas/PromptScope' }
+        categoryId: { type: [string, 'null'], format: uuid }
+        scopeRef: { type: [string, 'null'], description: 'A package code, AS / A_LEVEL, or a lesson tree item id, by scope.' }
+        enabled: { type: boolean }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        source: { type: string, enum: [ADMIN, PACKAGE] }
+        sourcePackageCode: { type: [string, 'null'] }
+        currentVersionId: { type: string, format: uuid }
+        currentVersion: { type: integer }
+        versions: { type: integer }
+        briefs: { type: integer }
+        copiedFromId: { type: [string, 'null'], format: uuid }
+        ready: { type: boolean, description: False while the current version has no system instruction. }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    PromptVersionInput:
+      type: object
+      required: [userTemplate]
+      properties:
+        systemInstruction: { type: [string, 'null'], maxLength: 50000 }
+        userTemplate: { type: string, maxLength: 50000 }
+        outputFormat: { type: string, enum: [LESSON_BLOCKS, JSON], default: LESSON_BLOCKS }
+        outputSchema: { description: 'A JSON Schema object; required for JSON output, absent otherwise. Only local $ref.' }
+        modelId: { type: [string, 'null'], format: uuid, description: "Null uses the category's generation model." }
+        temperature: { type: [number, 'null'], minimum: 0, maximum: 2 }
+        maxOutputTokens: { type: [integer, 'null'], minimum: 256, maximum: 32000 }
+        maxOutputChars: { type: [integer, 'null'], minimum: 1000, maximum: 200000 }
+        knowledgeScope: { type: string, enum: [TARGET_SUBTOPIC, WITHIN_CHAPTER, CROSS_CHAPTER, SYLLABUS_SYNTHESIS], default: TARGET_SUBTOPIC }
+        qualificationFilter: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+        note: { type: [string, 'null'], maxLength: 1000 }
+    PromptVersion:
+      allOf:
+        - { $ref: '#/components/schemas/PromptVersionInput' }
+        - type: object
+          required: [id, number, variables, createdBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer, minimum: 1 }
+            variables: { type: array, items: { type: string }, description: The whitelisted variables the texts use. }
+            createdBy: { type: [string, 'null'], format: uuid }
+            createdAt: { type: string, format: date-time }
+    PromptCreate:
+      type: object
+      required: [sectionKey, key, name, scopeLevel, version]
+      properties:
+        sectionKey: { type: string, maxLength: 40 }
+        key: { type: string, maxLength: 60, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        name: { type: string, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 1000 }
+        scopeLevel: { $ref: '#/components/schemas/PromptScope' }
+        categoryId: { type: [string, 'null'], format: uuid, description: Required except for GLOBAL. }
+        scopeRef: { type: [string, 'null'], maxLength: 60, description: Required except for GLOBAL and CATEGORY. }
+        enabled: { type: [boolean, 'null'] }
+        version: { $ref: '#/components/schemas/PromptVersionInput' }
+    PromptDetail:
+      type: object
+      required: [prompt, current, versions]
+      properties:
+        prompt: { $ref: '#/components/schemas/PromptSummary' }
+        current: { $ref: '#/components/schemas/PromptVersion' }
+        versions:
+          type: array
+          items:
+            type: object
+            required: [id, number, note, createdBy, createdAt, current]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: integer }
+              note: { type: [string, 'null'] }
+              createdBy: { type: [string, 'null'], format: uuid }
+              createdAt: { type: string, format: date-time }
+              current: { type: boolean }
+    PromptBrief:
+      type: object
+      required: [nodeExternalId, text, updatedAt]
+      properties:
+        nodeExternalId: { type: string, examples: [C01-S02] }
+        text: { type: string }
+        updatedAt: { type: string, format: date-time }
+    PromptResolution:
+      type: object
+      required: [categoryId, sectionKey, nodeId, qualification, prompts]
+      properties:
+        categoryId: { type: string, format: uuid }
+        sectionKey: { type: string }
+        nodeId: { type: [string, 'null'], format: uuid }
+        qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+        prompts:
+          type: array
+          items:
+            type: object
+            required: [key, chosen, overridden]
+            properties:
+              key: { type: string }
+              chosen: { oneOf: [{ $ref: '#/components/schemas/PromptSummary' }, { type: 'null' }] }
+              overridden: { type: array, items: { $ref: '#/components/schemas/PromptSummary' } }
+    PromptPreview:
+      type: object
+      required: [promptId, versionNumber, system, user, values, filledAtGeneration]
+      properties:
+        promptId: { type: string, format: uuid }
+        versionNumber: { type: integer }
+        system: { type: [string, 'null'] }
+        user: { type: string }
+        values: { type: object, additionalProperties: { type: string } }
+        filledAtGeneration: { type: array, items: { type: string }, examples: [[evidence, topic_title]] }
+    PromptsImported:
+      type: object
+      required: [packageCode, packageVersion, created, updated, unchanged, briefsCreated, briefsUpdated, briefsUnchanged, skipped]
+      properties:
+        packageCode: { type: string }
+        packageVersion: { type: string }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        briefsCreated: { type: integer }
+        briefsUpdated: { type: integer }
+        briefsUnchanged: { type: integer }
+        skipped: { type: array, items: { type: string } }
     KnowledgePackage:
       type: object
       required: [id, categoryId, code, name, version, status, chapters, subtopics, knowledgeUnits, importedBy, importedAt, activatedAt]
