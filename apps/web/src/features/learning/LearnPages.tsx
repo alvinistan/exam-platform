@@ -398,6 +398,7 @@ export function LearnSubtopicPage() {
     <Page title={data.subtopic.title}>
       <LessonView
         page={data}
+        sectionPath={(sectionId) => `/lessons/subtopics/${data.subtopic.id}/sections/${sectionId}`}
         linkFor={(n) => `/learn/${categorySlug}/chapters/${n.chapterId}/subtopics/${n.id}`}
         breadcrumb={
           <nav aria-label="Breadcrumb" className="text-sm text-muted">

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSONContent } from '@tiptap/react';
 import { apiFetch } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/problem';
 
 /** Block allowlist keys (contracts/lesson-blocks.json). */
 export type BlockKey =
@@ -82,6 +83,8 @@ export interface VersionEvent {
 export interface LessonDocument {
   id: string;
   draft: DocumentVersion | null;
+  /** The version in review, or approved and waiting to be published. */
+  pending: DocumentVersion | null;
   published: VersionHeader | null;
   versions: VersionHeader[];
   events: VersionEvent[];
@@ -132,6 +135,8 @@ export interface TopicState {
   documentId: string | null;
   draftNumber: number | null;
   draftValidation: ValidationStatus | null;
+  pendingNumber: number | null;
+  pendingStatus: 'IN_REVIEW' | 'APPROVED' | null;
   publishedNumber: number | null;
   updatedAt: string | null;
 }
@@ -346,3 +351,34 @@ export const applyGeneratedOutput = (
     method: 'POST',
     json: { requestId, mode, editVersion },
   });
+
+// --- review and publication (Learning Phase 9) ---------------------------------------------------------------------
+
+const note = (text: string | null | undefined) => (text && text.trim() ? { note: text.trim() } : {});
+
+/** Sends the draft for review; editVersion must be the draft's current one. */
+export const submitDraft = (documentId: string, editVersion: number, text?: string) =>
+  apiFetch<TopicDocument>(`/admin/lessons/documents/${documentId}/submit`, {
+    method: 'POST',
+    json: note(text),
+    headers: { 'If-Match': `"${editVersion}"` },
+  });
+
+export const publishVersion = (documentId: string, number: number, text?: string) =>
+  apiFetch<TopicDocument>(`/admin/lessons/documents/${documentId}/versions/${number}/publish`, {
+    method: 'POST',
+    json: note(text),
+  });
+
+/** Puts a version published before (replaced or archived) back in front of students. */
+export const rollBackVersion = (documentId: string, number: number, text?: string) =>
+  apiFetch<TopicDocument>(`/admin/lessons/documents/${documentId}/versions/${number}/rollback`, {
+    method: 'POST',
+    json: note(text),
+  });
+
+export const unpublish = (documentId: string, text: string) =>
+  apiFetch<TopicDocument>(`/admin/lessons/documents/${documentId}/unpublish`, { method: 'POST', json: note(text) });
+
+/** The files a publish was refused for. */
+export const mediaProblems = (error: unknown) => (error instanceof ApiError ? (error.problem?.mediaProblems ?? []) : []);

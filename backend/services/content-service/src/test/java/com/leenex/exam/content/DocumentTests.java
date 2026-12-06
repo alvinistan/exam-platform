@@ -227,8 +227,10 @@ class DocumentTests extends ContentTestSupport {
         String documentId = tree(call(post("/api/admin/lessons/topics/" + t.topicId() + "/draft"), ADMIN, null, 201))
                 .get("document").get("id").asString();
         save(documentId, 0, doc(paragraph("Version one.")), 200);
-        // Phase 9 will publish through the API; here the database is set as publishing will leave it
-        jdbc.update("UPDATE document_version SET status = 'PUBLISHED' WHERE document_id = ?::uuid", documentId);
+        // through review to published (Learning Phase 9)
+        call(post("/api/admin/lessons/documents/" + documentId + "/submit").header("If-Match", "\"1\""), ADMIN, null, 200);
+        call(post("/api/review/lessons/documents/" + documentId + "/versions/1/approve"), ADMIN, null, 200);
+        call(post("/api/admin/lessons/documents/" + documentId + "/versions/1/publish"), ADMIN, null, 200);
 
         assertThatThrownBy(() -> jdbc.update("UPDATE document_version SET body = '{\"type\":\"doc\"}' WHERE document_id = ?::uuid",
                 documentId)).hasMessageContaining("cannot change");

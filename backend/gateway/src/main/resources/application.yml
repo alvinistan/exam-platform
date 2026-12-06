@@ -23,6 +23,12 @@ spring:
               uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/auth/**,/api/users/**,/api/admin/users/**,/.well-known/jwks.json
+            # Learning Phase 9: reviewing lessons (ADMIN or REVIEWER). Listed before catalog, whose /api/review/** would
+            # otherwise match first.
+            - id: content-review
+              uri: ${CONTENT_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/review/lessons/**
             - id: catalog
               uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
               predicates:

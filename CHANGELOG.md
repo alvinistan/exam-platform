@@ -1,5 +1,26 @@
 # Changelog
 
+## Learning area — Phase 9 (review and publication)
+
+- **Send for review.** A saved draft goes to review from the Content Studio. It is checked again first; a draft with
+  problems, or an empty one, stays a draft.
+- **Review lessons.** Reviewers and admins have **Review lessons** in the account menu.
+  - Read the lesson as students will, see what changed since the published version, and where any AI output came
+    from.
+  - **Approve**, **Send back** with a note (it becomes a draft again, with the note shown to the author), or
+    **Reject** with a reason (final).
+- **Publish.** Admins publish approved versions from the studio or the review screen. Publishing waits until every
+  file the lesson uses has known rights and is checked, and lists the ones that aren't.
+- **Put back and unpublish.** A replaced or archived version can be put back in front of students; a published lesson
+  can be unpublished with a reason.
+- **Students read lessons.** Published lessons now appear under their topics, with equations, pictures, downloads
+  and practice questions to try. Paid chapters stay locked; nothing of their lessons is sent. The admin preview shows
+  the newest version of each topic, labelled.
+- One version at a time: while a version is in review or approved, a new draft waits.
+- content-service V5 (allowed moves, one version in progress); gateway route for `/api/review/lessons/**`; 9 schema
+  checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_9.md` (no new secrets).
+
 ## Learning area — Phase 8 (writing lessons with AI)
 
 - **Write with AI** in the Content Studio, for the topic that is open.

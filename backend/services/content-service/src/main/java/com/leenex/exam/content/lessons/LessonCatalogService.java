@@ -1,6 +1,7 @@
 package com.leenex.exam.content.lessons;
 
 import com.leenex.exam.content.display.DisplayService;
+import com.leenex.exam.content.media.LessonMediaService;
 import com.leenex.exam.content.sections.SectionService;
 import com.leenex.exam.content.settings.LearningSettingsService;
 import com.leenex.exam.content.settings.Level;
@@ -18,6 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * What students and visitors may see of the lesson trees: categories with Learning turned on, and nodes that are
@@ -78,19 +81,44 @@ public class LessonCatalogService {
     private record Visible(List<Level> levels, int freeCount, Map<UUID, Node> byId, List<Node> nodes) {
     }
 
+    /**
+     * A topic's lesson as a student reads it (Learning Phase 9).
+     *
+     * @param status PUBLISHED for students; in an admin preview, the status of the newest version shown
+     */
+    public record Lesson(int versionNumber, String status, JsonNode body, java.time.OffsetDateTime publishedAt) {
+    }
+
+    /** A topic of a section with its lesson, or {@code lesson} null while it is being written. */
+    public record TopicLesson(UUID id, String title, String description, Lesson lesson) {
+    }
+
+    /** A file a lesson uses, as students get it: what to show and a short-lived signed link, nothing internal. */
+    public record LessonFile(String key, String contentType, Integer width, Integer height, int sizeBytes,
+                             String fileName, String altText, String caption, String attribution, String url) {
+    }
+
+    public record SectionLessons(UUID nodeId, UUID sectionId, boolean preview, List<TopicLesson> topics,
+                                 Map<String, LessonFile> media) {
+    }
+
     private final JdbcClient jdbc;
     private final TreeService tree;
     private final SectionService sections;
     private final DisplayService display;
     private final LearningAccessClient access;
+    private final LessonMediaService media;
+    private final JsonMapper json;
 
     public LessonCatalogService(JdbcClient jdbc, TreeService tree, SectionService sections, DisplayService display,
-                                LearningAccessClient access) {
+                                LearningAccessClient access, LessonMediaService media, JsonMapper json) {
         this.jdbc = jdbc;
         this.tree = tree;
         this.sections = sections;
         this.display = display;
         this.access = access;
+        this.media = media;
+        this.json = json;
     }
 
     /** Categories with Learning turned on and at least one published top-level item. */
@@ -176,6 +204,91 @@ public class LessonCatalogService {
                     + "; that's where sections and topics are.");
         }
         return page(categoryId, n, v, null, true);
+    }
+
+    /**
+     * The published lessons of one section of a subtopic, for a signed-in student, with the same access rule as the
+     * page: a free chapter is open, any other needs a plan that includes Learning (asked fresh; fail closed). A locked
+     * section returns nothing of its lessons.
+     */
+    public SectionLessons sectionLessons(UUID nodeId, UUID sectionId, UUID studentId) {
+        UUID categoryId = categoryOf(nodeId);
+        Visible v = visible(categoryId);
+        Node n = v.byId().get(nodeId);
+        if (n == null || n.depth() != sectionDepth(v.levels())) {
+            throw notFound();
+        }
+        requireShownSection(nodeId, sectionId);
+        PublicNode chapter = chapterOf(n, v);
+        if (!Boolean.TRUE.equals(chapter.free())) {
+            LearningAccessClient.Decision d = access.decide(studentId, categoryId);
+            if (!d.allowed()) {
+                throw new ApiException(ProblemCode.SUBSCRIPTION_REQUIRED,
+                        "UNAVAILABLE".equals(d.reason()) ? "We couldn't check your plan just now; please try again."
+                                : "This chapter's lessons are included with a plan that includes Learning.",
+                        Map.of("reason", d.reason() == null ? "NO_PLAN" : d.reason()));
+            }
+        }
+        return lessons(categoryId, nodeId, sectionId, false);
+    }
+
+    /**
+     * An admin's preview of a section: the newest version of each topic in any state (a draft first, then one in
+     * review or approved, then the published one), labelled with its status. No access check (ADMIN only).
+     */
+    public SectionLessons previewSection(UUID nodeId, UUID sectionId) {
+        UUID categoryId = categoryOf(nodeId);
+        boolean section = jdbc.sql("SELECT EXISTS (SELECT 1 FROM section_definition WHERE id = :s AND category_id = :c)")
+                .param("s", sectionId).param("c", categoryId).query(Boolean.class).single();
+        if (!section) {
+            throw notFound();
+        }
+        return lessons(categoryId, nodeId, sectionId, true);
+    }
+
+    private void requireShownSection(UUID nodeId, UUID sectionId) {
+        boolean shown = sections.forItem(nodeId).sections().stream()
+                .anyMatch(s -> s.sectionId().equals(sectionId) && s.shown() && s.studentVisible());
+        if (!shown) {
+            throw notFound();
+        }
+    }
+
+    private SectionLessons lessons(UUID categoryId, UUID nodeId, UUID sectionId, boolean preview) {
+        String versions = preview ? """
+                LEFT JOIN LATERAL (SELECT x.* FROM document_version x
+                                    WHERE x.document_id = d.id AND x.status IN ('DRAFT', 'IN_REVIEW', 'APPROVED', 'PUBLISHED')
+                                    ORDER BY CASE x.status WHEN 'DRAFT' THEN 0 WHEN 'IN_REVIEW' THEN 1 WHEN 'APPROVED' THEN 1
+                                             ELSE 2 END
+                                    LIMIT 1) v ON true"""
+                : "LEFT JOIN document_version v ON v.document_id = d.id AND v.status = 'PUBLISHED'";
+        List<String> keys = new ArrayList<>();
+        List<TopicLesson> topics = jdbc.sql("""
+                        SELECT t.id, t.title, t.description, v.number, v.status, v.body, v.media_keys,
+                               (SELECT max(e.created_at) FROM version_event e
+                                 WHERE e.version_id = v.id AND e.action IN ('PUBLISHED', 'ROLLED_BACK')) AS published_at
+                          FROM section_topic t
+                          LEFT JOIN content_document d ON d.section_topic_id = t.id
+                        """ + versions + """
+
+                         WHERE t.node_id = :n AND t.section_id = :s AND t.enabled AND (t.student_visible OR :preview)
+                         ORDER BY t.position""")
+                .param("n", nodeId).param("s", sectionId).param("preview", preview)
+                .query((rs, i) -> {
+                    Lesson lesson = null;
+                    if (rs.getObject("number") != null) {
+                        keys.addAll(LessonMediaService.strings(rs.getArray("media_keys")));
+                        lesson = new Lesson(rs.getInt("number"), rs.getString("status"), json.readTree(rs.getString("body")),
+                                rs.getObject("published_at", java.time.OffsetDateTime.class));
+                    }
+                    return new TopicLesson(rs.getObject("id", UUID.class), rs.getString("title"),
+                            rs.getString("description"), lesson);
+                })
+                .list();
+        Map<String, LessonFile> files = new java.util.LinkedHashMap<>();
+        media.byKeys(categoryId, keys).forEach((k, m) -> files.put(k, new LessonFile(m.key(), m.contentType(), m.width(),
+                m.height(), m.sizeBytes(), m.fileName(), m.altText(), m.caption(), m.attribution(), m.url())));
+        return new SectionLessons(nodeId, sectionId, preview, topics, files);
     }
 
     public CategoryAccess categoryAccess(UUID categoryId, UUID studentId) {

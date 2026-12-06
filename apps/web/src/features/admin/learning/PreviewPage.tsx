@@ -37,6 +37,7 @@ export function PreviewPage() {
         <div className="rounded-lg border border-border bg-bg p-4 sm:p-8">
           <LessonView
             page={page.data}
+            sectionPath={(sectionId) => `/admin/lessons/nodes/${page.data.subtopic.id}/sections/${sectionId}/preview`}
             linkFor={(n) => `/admin/learning/${categoryId}/items/${n.id}/preview`}
             breadcrumb={
               <nav aria-label="Breadcrumb" className="text-sm text-muted">

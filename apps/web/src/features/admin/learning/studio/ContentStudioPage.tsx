@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Loader2, WifiOff } from 'lucide-react';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -12,10 +12,15 @@ import { usePackages, useSubtopicUnits } from '../packagesApi';
 import { useItemTopics } from '../sectionsApi';
 import { GenerateCard } from './GenerateCard';
 import { LessonEditor, LessonReadOnly } from './LessonEditor';
+import { PublishDialog } from './PublishDialog';
 import {
   createDraft,
   discardDraft,
+  publishVersion,
+  rollBackVersion,
   STATUS_NAMES,
+  submitDraft,
+  unpublish,
   studioKeys,
   useDocumentVersion,
   useTopicDocument,
@@ -42,8 +47,8 @@ function date(iso: string) {
 
 /**
  * Admin → Learning → category → Content Studio (DESIGN §7): the tree on the left, the lesson editor in the middle,
- * and the draft's checks, versions, history and knowledge on the right. Drafts save themselves; review and publishing
- * arrive in Phase 9.
+ * and the draft's checks, versions, history and knowledge on the right. Drafts save themselves; a finished draft is
+ * sent for review, and an approved version is published here (Learning Phase 9).
  */
 export function ContentStudioPage() {
   const { categoryId = '' } = useParams();
@@ -165,10 +170,13 @@ function TreePanel({
 }
 
 function stateBadge(s: TopicState | undefined) {
-  if (!s?.documentId || (s.draftNumber === null && s.publishedNumber === null)) return <Badge tone="neutral">Not started</Badge>;
+  if (!s?.documentId || (s.draftNumber === null && s.pendingNumber === null && s.publishedNumber === null)) {
+    return <Badge tone="neutral">Not started</Badge>;
+  }
   return (
     <>
       {s.draftNumber !== null && <Badge tone={s.draftValidation === 'FAILED' ? 'warning' : 'primary'}>Draft</Badge>}
+      {s.pendingStatus !== null && <Badge tone="warning">{s.pendingStatus === 'APPROVED' ? 'Approved' : 'In review'}</Badge>}
       {s.publishedNumber !== null && <Badge tone="free">Published</Badge>}
     </>
   );
@@ -225,6 +233,8 @@ function TopicPane({ categoryId, topicId }: { categoryId: string; topicId: strin
     );
   }
   const draft = doc.data.document?.draft ?? null;
+  const pending = doc.data.document?.pending ?? null;
+  if (!draft && pending) return <PendingPane categoryId={categoryId} data={doc.data} version={pending} />;
   return draft ? (
     // a new edit version from the server (an append, or "Load theirs") opens the draft afresh
     <DraftPane
@@ -256,6 +266,7 @@ function TopicHeader({ data }: { data: TopicDocument }) {
 function NoDraftPane({ categoryId, data }: { categoryId: string; data: TopicDocument }) {
   const queryClient = useQueryClient();
   const published = data.document?.published ?? null;
+  const [unpublishing, setUnpublishing] = useState(false);
   const start = useMutation({
     mutationFn: (fromVersion: number | null) => createDraft(data.topic.topicId, fromVersion),
     onSuccess: (d) => {
@@ -277,11 +288,17 @@ function NoDraftPane({ categoryId, data }: { categoryId: string; data: TopicDocu
             <Alert tone="info" title={`Version ${published.number} is published`}>
               <p>Edit it in a new draft; students keep seeing version {published.number} until a newer one is published.</p>
             </Alert>
-            <div>
+            <div className="flex flex-wrap gap-2">
               <Button loading={start.isPending} onClick={() => start.mutate(null)}>
                 Edit in a new draft
               </Button>
+              <Button variant="ghost" onClick={() => setUnpublishing(true)}>
+                Unpublish
+              </Button>
             </div>
+            {unpublishing && data.document && (
+              <UnpublishDialog data={data} number={published.number} onClose={() => setUnpublishing(false)} />
+            )}
             <PublishedPreview documentId={data.document?.id ?? ''} number={published.number} />
           </>
         ) : (
@@ -351,6 +368,16 @@ function DraftPane({
   const addMedia = useCallback((m: Media) => setMedia((all) => ({ ...all, [m.key]: m })), []);
   const [editor, setEditor] = useState<Editor | null>(null);
   const change = useCallback((body: JSONContent) => autosave.change(body), [autosave]);
+  const submit = useMutation({
+    mutationFn: () => submitDraft(documentId, autosave.currentEditVersion()),
+    onSuccess: (d) => {
+      queryClient.setQueryData(studioKeys.topic(data.topic.topicId), d);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.states(data.topic.nodeId) });
+    },
+  });
+  // the reviewer's note when this version came back from review
+  const latest = data.document?.events.find((e) => e.versionNumber === draft.number);
+  const sentBack = latest?.action === 'SENT_BACK' ? latest : null;
 
   return (
     <>
@@ -372,6 +399,23 @@ function DraftPane({
             draft.promptRefs.length > 0 &&
             ` · includes AI output (${[...new Set(draft.promptRefs.map((p) => p.promptName))].join(', ')})`}
         </p>
+        {sentBack && (
+          <Alert tone="warning" title="A reviewer sent this back for changes">
+            <p>{sentBack.note}</p>
+          </Alert>
+        )}
+        {submit.isError && (
+          <Alert tone="error" title="It wasn’t sent for review">
+            <p>{message(submit.error)}</p>
+            {submit.error instanceof ApiError && (submit.error.problem?.checks?.length ?? 0) > 1 && (
+              <ul className="mt-1 list-disc pl-5 text-[13px]">
+                {submit.error.problem?.checks?.map((c, i) => (
+                  <li key={i}>{c.message}</li>
+                ))}
+              </ul>
+            )}
+          </Alert>
+        )}
         {autosave.state.kind === 'conflict' && (
           <Alert tone="warning" title="Someone else saved this draft">
             <p>Your changes are kept here. Keep yours to replace theirs, or load theirs and lose yours.</p>
@@ -407,10 +451,18 @@ function DraftPane({
           onEditor={setEditor}
           label={`Lesson for ${data.topic.title}`}
         />
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            loading={submit.isPending}
+            disabled={autosave.state.kind !== 'saved' || report.status === 'FAILED'}
+            onClick={() => submit.mutate()}
+          >
+            Send for review
+          </Button>
           <Button variant="ghost" onClick={() => setDiscarding(true)}>
             Discard this draft
           </Button>
+          {autosave.state.kind !== 'saved' && <span className="text-[13px] text-muted">Save first to send it for review.</span>}
         </div>
         {discarding && (
           <Dialog
@@ -519,13 +571,23 @@ function VersionsCard({
   onStartFrom: (n: number) => void;
 }) {
   const [viewing, setViewing] = useState<number | null>(null);
+  const [puttingBack, setPuttingBack] = useState<number | null>(null);
+  const queryClient = useQueryClient();
   const doc = data.document;
   const others = doc?.versions.filter((v) => v.status !== 'DRAFT') ?? [];
+  const rollBack = useMutation({
+    mutationFn: (n: number) => rollBackVersion(doc?.id ?? '', n),
+    onSuccess: (d) => {
+      setPuttingBack(null);
+      queryClient.setQueryData(studioKeys.topic(data.topic.topicId), d);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.states(data.topic.nodeId) });
+    },
+  });
   return (
     <Card className="flex flex-col gap-2 p-4">
       <h3 className="font-bold">Versions</h3>
       {others.length === 0 ? (
-        <p className="text-[13px] text-muted">Nothing has been reviewed or published yet. Review arrives with publishing.</p>
+        <p className="text-[13px] text-muted">Nothing has been sent for review or published yet.</p>
       ) : (
         <ul className="flex flex-col gap-1.5 text-sm" aria-label="Versions">
           {others.map((v) => (
@@ -536,6 +598,16 @@ function VersionsCard({
               <Button size="sm" variant="ghost" onClick={() => setViewing(v.number)}>
                 View
               </Button>
+              {(v.status === 'SUPERSEDED' || v.status === 'ARCHIVED') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Put version ${v.number} back in front of students`}
+                  onClick={() => setPuttingBack(v.number)}
+                >
+                  Put back
+                </Button>
+              )}
               {canStart && (
                 <Button
                   size="sm"
@@ -563,6 +635,34 @@ function VersionsCard({
           </ul>
         </details>
       )}
+      {puttingBack !== null && (
+        <Dialog
+          open
+          onClose={() => setPuttingBack(null)}
+          title={`Put version ${puttingBack} back?`}
+          description={
+            doc?.published
+              ? `Students see version ${puttingBack} again instead of version ${doc.published.number}.`
+              : `Students see version ${puttingBack} again.`
+          }
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setPuttingBack(null)}>
+                Cancel
+              </Button>
+              <Button loading={rollBack.isPending} onClick={() => rollBack.mutate(puttingBack)}>
+                Put back
+              </Button>
+            </>
+          }
+        >
+          {rollBack.isError && (
+            <Alert tone="error" title="It wasn’t put back">
+              <p>{message(rollBack.error)}</p>
+            </Alert>
+          )}
+        </Dialog>
+      )}
       {viewing !== null && doc && (
         <Dialog open onClose={() => setViewing(null)} title={`Version ${viewing}`} className="max-w-3xl">
           <PublishedPreview documentId={doc.id} number={viewing} />
@@ -572,6 +672,111 @@ function VersionsCard({
         </Dialog>
       )}
     </Card>
+  );
+}
+
+/** A version in review, or approved and waiting to be published: read only until it moves on. */
+function PendingPane({ categoryId, data, version }: { categoryId: string; data: TopicDocument; version: DocumentVersion }) {
+  const queryClient = useQueryClient();
+  const [publishing, setPublishing] = useState(false);
+  const documentId = data.document?.id ?? '';
+  const publish = useMutation({
+    mutationFn: () => publishVersion(documentId, version.number),
+    onSuccess: (d) => {
+      setPublishing(false);
+      queryClient.setQueryData(studioKeys.topic(data.topic.topicId), d);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.states(data.topic.nodeId) });
+    },
+  });
+  const approved = version.status === 'APPROVED';
+  const published = data.document?.published ?? null;
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-4">
+        <TopicHeader data={data} />
+        {approved ? (
+          <Alert tone="success" title={`Version ${version.number} is approved`}>
+            <p>
+              Publish it to show it to students
+              {published ? ` instead of version ${published.number}` : ''}. A new draft can start once it is published.
+            </p>
+            <p className="mt-2">
+              <Button size="sm" onClick={() => setPublishing(true)}>
+                Publish
+              </Button>
+            </p>
+          </Alert>
+        ) : (
+          <Alert tone="info" title={`Version ${version.number} is in review`}>
+            <p>
+              A reviewer approves it, sends it back with a note, or rejects it. It can’t be edited meanwhile
+              {published ? `; students keep seeing version ${published.number}` : ''}.
+            </p>
+            <p className="mt-2">
+              <Link to={`/review/lessons/${documentId}/${version.number}`} className="font-semibold">
+                Open it in review
+              </Link>
+            </p>
+          </Alert>
+        )}
+        <Card className="p-0">
+          <LessonReadOnly body={version.body} media={data.media} label={`Version ${version.number}`} />
+        </Card>
+        {publishing && (
+          <PublishDialog
+            version={version.number}
+            replaces={published?.number ?? null}
+            pending={publish.isPending}
+            error={publish.error}
+            onCancel={() => setPublishing(false)}
+            onPublish={() => publish.mutate()}
+          />
+        )}
+      </div>
+      <aside aria-label="Lesson details" className="flex min-w-0 flex-col gap-4">
+        <ChecksCard status={version.validationStatus} checks={version.validationReport} categoryId={categoryId} />
+        <VersionsCard categoryId={categoryId} data={data} canStart={false} onStartFrom={() => undefined} />
+        <KnowledgeCard categoryId={categoryId} externalId={data.topic.nodeExternalId} />
+      </aside>
+    </>
+  );
+}
+
+function UnpublishDialog({ data, number, onClose }: { data: TopicDocument; number: number; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [note, setNote] = useState('');
+  const run = useMutation({
+    mutationFn: () => unpublish(data.document?.id ?? '', note),
+    onSuccess: (d) => {
+      onClose();
+      queryClient.setQueryData(studioKeys.topic(data.topic.topicId), d);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.states(data.topic.nodeId) });
+    },
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Unpublish version ${number}?`}
+      description="Students see that this topic’s lesson is being written until a version is published again. You can put it back later."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={run.isPending} disabled={!note.trim()} onClick={() => run.mutate()}>
+            Unpublish
+          </Button>
+        </>
+      }
+    >
+      <TextAreaField label="Why" value={note} maxLength={2000} rows={3} onChange={(e) => setNote(e.target.value)} />
+      {run.isError && (
+        <Alert tone="error" title="It wasn’t unpublished" className="mt-3">
+          <p>{message(run.error)}</p>
+        </Alert>
+      )}
+    </Dialog>
   );
 }
 

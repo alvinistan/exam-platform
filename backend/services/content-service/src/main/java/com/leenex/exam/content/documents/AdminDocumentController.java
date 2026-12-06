@@ -30,9 +30,15 @@ import tools.jackson.databind.JsonNode;
 public class AdminDocumentController {
 
     private final DocumentService documents;
+    private final LessonReviewService review;
 
-    public AdminDocumentController(DocumentService documents) {
+    public AdminDocumentController(DocumentService documents, LessonReviewService review) {
         this.documents = documents;
+        this.review = review;
+    }
+
+    /** A note kept with a version event; required where the service says so. */
+    public record NoteInput(@jakarta.validation.constraints.Size(max = 2000) String note) {
     }
 
     public record DraftInput(Integer fromVersion) {
@@ -104,6 +110,36 @@ public class AdminDocumentController {
     @GetMapping("/api/admin/lessons/documents/{documentId}/versions/{number}")
     public Map<String, Object> version(@PathVariable UUID documentId, @PathVariable int number) {
         return documents.versionWithMedia(documentId, number);
+    }
+
+    // --- review and publication (Learning Phase 9); approving is under /api/review/lessons -------------------------
+
+    /** Sends the draft for review. If-Match: the draft's edit version you last saw. */
+    @PostMapping("/api/admin/lessons/documents/{documentId}/submit")
+    public DocumentService.TopicDocument submit(@PathVariable UUID documentId,
+                                                @RequestHeader(value = "If-Match", required = false) String ifMatch,
+                                                @Valid @RequestBody(required = false) NoteInput in) {
+        return review.submit(documentId, ifMatchVersion(ifMatch), in == null ? null : in.note(), CurrentUser.id());
+    }
+
+    /** Publishes an approved version; the one students saw becomes SUPERSEDED. */
+    @PostMapping("/api/admin/lessons/documents/{documentId}/versions/{number}/publish")
+    public DocumentService.TopicDocument publish(@PathVariable UUID documentId, @PathVariable int number,
+                                                 @Valid @RequestBody(required = false) NoteInput in) {
+        return review.publish(documentId, number, in == null ? null : in.note(), CurrentUser.id());
+    }
+
+    /** Shows students a version published before (SUPERSEDED or ARCHIVED) again. */
+    @PostMapping("/api/admin/lessons/documents/{documentId}/versions/{number}/rollback")
+    public DocumentService.TopicDocument rollBack(@PathVariable UUID documentId, @PathVariable int number,
+                                                  @Valid @RequestBody(required = false) NoteInput in) {
+        return review.rollBack(documentId, number, in == null ? null : in.note(), CurrentUser.id());
+    }
+
+    /** Takes the published version away from students (a note is required). */
+    @PostMapping("/api/admin/lessons/documents/{documentId}/unpublish")
+    public DocumentService.TopicDocument unpublish(@PathVariable UUID documentId, @Valid @RequestBody NoteInput in) {
+        return review.unpublish(documentId, in.note(), CurrentUser.id());
     }
 
     static int ifMatchVersion(String ifMatch) {

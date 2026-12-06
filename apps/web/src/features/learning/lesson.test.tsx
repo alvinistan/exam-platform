@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { jsonResponse, mockApi, renderRoute, signedIn } from '@/test/render';
 import { categoryNursing } from '@/test/fixtures';
 import { clearSession } from '@/lib/auth/session';
-import type { SubtopicPage } from './api';
+import type { SectionLessons, SubtopicPage } from './api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -60,8 +60,27 @@ function page(overrides: Partial<SubtopicPage> = {}): SubtopicPage {
   };
 }
 
-function routes(data: SubtopicPage | null, status = 200) {
+/** A section's lessons as the server sends them: every topic still being written unless a lesson is given. */
+function lessons(data: SubtopicPage, sectionId: string, given: Record<string, SectionLessons['topics'][number]['lesson']> = {}) {
+  const s = data.sections.find((x) => x.id === sectionId);
   return {
+    nodeId: data.subtopic.id,
+    sectionId,
+    preview: false,
+    topics: (s?.topics ?? []).map((t) => ({ ...t, lesson: given[t.id] ?? null })),
+    media: {},
+  };
+}
+
+function routes(data: SubtopicPage | null, status = 200) {
+  const sectionRoutes = Object.fromEntries(
+    (data?.sections ?? []).map((s) => [
+      `GET /api/lessons/subtopics/n-s01/sections/${s.id}`,
+      () => jsonResponse(lessons(data as SubtopicPage, s.id)),
+    ]),
+  );
+  return {
+    ...sectionRoutes,
     ...signedIn(),
     'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
     'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam' }]),
@@ -89,7 +108,8 @@ describe('Learn → a subtopic’s page', () => {
         .map((a) => a.getAttribute('href')),
     ).toEqual(['#section-learn', '#section-memory-booster', '#section-exam-practice']);
     const learn = screen.getByRole('region', { name: 'Learn' });
-    expect(within(learn).getByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
+    expect(await within(learn).findByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
+    expect(within(learn).getAllByText('The lesson for this topic is being written.')).toHaveLength(2);
     expect(within(learn).getByText('How light microscopes work.')).toBeInTheDocument();
     expect(
       within(screen.getByRole('region', { name: 'Exam Practice' })).getByText('No topics in this section yet.'),
@@ -111,12 +131,12 @@ describe('Learn → a subtopic’s page', () => {
     expect(memory).toHaveAttribute('aria-expanded', 'true');
     expect(learn).toHaveAttribute('aria-expanded', 'false');
     expect(learn).toHaveAttribute('aria-controls', 'accordion-learn-panel');
-    expect(screen.getByText('Quick recall')).toBeVisible();
+    expect(await screen.findByText('Quick recall')).toBeVisible();
 
     await userEvent.click(learn);
     expect(learn).toHaveAttribute('aria-expanded', 'true');
     expect(memory).toHaveAttribute('aria-expanded', 'false'); // one at a time
-    expect(screen.getByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
 
     learn.focus();
     await userEvent.keyboard('{ArrowDown}');
@@ -146,12 +166,110 @@ describe('Learn → a subtopic’s page', () => {
       chapter: node('n-c01', 'n-bio', 1, 'Cell structure', false),
       sections: [section('s-learn', 'learn', 'Learn', [{ id: 't1', title: 'Core Explanation', description: null }])],
     });
-    mockApi(routes(locked));
+    const fetchMock = mockApi(routes(locked));
     renderRoute(url);
     expect(await screen.findByText('This chapter is included with a plan')).toBeInTheDocument();
+    // a locked page never asks for its lessons
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input instanceof Request ? input.url : input).includes('/sections/')),
+    ).toBe(false);
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
     expect(screen.getByRole('heading', { level: 3, name: 'Locked: Core Explanation' })).toBeInTheDocument();
     expect(screen.queryByText(/being written/)).toBeNull();
+  });
+
+  it('reads a published lesson: text, an equation, a picture, a download and a question to try', async () => {
+    const data = page();
+    const lesson = {
+      versionNumber: 3,
+      status: 'PUBLISHED' as const,
+      publishedAt: '2026-12-01T10:00:00Z',
+      body: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Magnification' }] },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Light microscopes ' },
+              { type: 'text', text: 'magnify', marks: [{ type: 'bold' }] },
+              { type: 'text', text: ' up to ×1500.' },
+              { type: 'text', text: ' Unsafe', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+            ],
+          },
+          { type: 'equation', attrs: { latex: 'M = \\frac{I}{A}' } },
+          { type: 'image', attrs: { mediaKey: 'a.png', alt: 'Onion cells', caption: 'Stained with iodine' } },
+          { type: 'download', attrs: { mediaKey: 'b.pdf', label: 'Worksheet' } },
+          {
+            type: 'question',
+            attrs: {
+              kind: 'MCQ',
+              prompt: 'Which lens is nearest the eye?',
+              options: [
+                { text: 'Objective', correct: false },
+                { text: 'Eyepiece', correct: true },
+              ],
+              answer: null,
+              hint: 'You look through it.',
+              feedback: 'The eyepiece is the ocular lens.',
+            },
+          },
+          { type: 'iframe', attrs: { src: 'https://evil.example' } },
+        ],
+      },
+    };
+    const file = (key: string, contentType: string) => ({
+      key,
+      contentType,
+      width: contentType === 'application/pdf' ? null : 40,
+      height: contentType === 'application/pdf' ? null : 30,
+      sizeBytes: 20480,
+      fileName: key === 'b.pdf' ? 'worksheet.pdf' : 'cells.png',
+      altText: null,
+      caption: null,
+      attribution: 'Leenex Labs',
+      url: `/api/lessons/media/${key}?expires=1&sig=x`,
+    });
+    mockApi({
+      ...routes(data),
+      'GET /api/lessons/subtopics/n-s01/sections/s-learn': () =>
+        jsonResponse({
+          ...lessons(data, 's-learn', { t1: lesson }),
+          media: { 'a.png': file('a.png', 'image/png'), 'b.pdf': file('b.pdf', 'application/pdf') },
+        }),
+    });
+    renderRoute(url);
+    const topic = await screen.findByRole('article', { name: 'Core Explanation' });
+    // the lesson's headings sit below the topic's
+    expect(within(topic).getByRole('heading', { level: 4, name: 'Magnification' })).toBeInTheDocument();
+    expect(within(topic).getByText('magnify').tagName).toBe('STRONG');
+    expect(within(topic).queryByRole('link', { name: 'Unsafe' })).toBeNull();
+    expect(within(topic).getAllByRole('math')[0]).toHaveAttribute('aria-label', 'M = \\frac{I}{A}');
+    expect(within(topic).getByRole('img', { name: 'Onion cells' })).toHaveAttribute(
+      'src',
+      '/api/lessons/media/a.png?expires=1&sig=x',
+    );
+    expect(within(topic).getByText(/Stained with iodine/)).toHaveTextContent('Stained with iodine · Leenex Labs');
+    expect(within(topic).getByRole('link', { name: /Worksheet/ })).toHaveTextContent('PDF, 20 KB');
+    expect(topic.querySelector('iframe')).toBeNull();
+    // the other topic has no lesson yet
+    expect(
+      within(screen.getByRole('article', { name: 'Key Concepts' })).getByText('The lesson for this topic is being written.'),
+    ).toBeInTheDocument();
+
+    // the question: hint, a wrong answer, then the right one
+    const check = within(topic).getByRole('button', { name: 'Check answer' });
+    expect(check).toBeDisabled();
+    await userEvent.click(within(topic).getByRole('button', { name: 'Hint' }));
+    expect(within(topic).getByText('Hint: You look through it.')).toBeInTheDocument();
+    await userEvent.click(within(topic).getByRole('radio', { name: 'Objective' }));
+    await userEvent.click(check);
+    expect(within(topic).getByText('Not quite; the correct answer is marked.')).toBeInTheDocument();
+    expect(within(topic).getByText('Correct answer')).toBeInTheDocument();
+    expect(within(topic).getByText('The eyepiece is the ocular lens.')).toBeInTheDocument();
+    await userEvent.click(within(topic).getByRole('radio', { name: /Eyepiece/ }));
+    await userEvent.click(check);
+    expect(within(topic).getByText('Correct.')).toBeInTheDocument();
   });
 
   it('says when the plan couldn’t be checked', async () => {
