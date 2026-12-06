@@ -170,6 +170,9 @@ public abstract class ContentTestSupport {
             request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
         }
         MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+        if (expectedStatus < 0) {
+            return response; // the caller checks the status
+        }
         org.assertj.core.api.Assertions.assertThat(response.getStatus())
                 .as("%s %s → %s", request.buildRequest(new org.springframework.mock.web.MockServletContext()).getMethod(),
                         request.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI(),

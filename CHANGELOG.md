@@ -1,5 +1,15 @@
 # Changelog
 
+## Learning area — Phase 12 (production readiness)
+
+- **Categories stay apart.** New tests run a second category with its own levels and sections beside the Cambridge
+  one and check that nothing crosses between them: sections, topics, pictures, review, student pages, saved lessons
+  and deleting a category.
+- **Rate limit** on students' lesson writes (Mark as done, Save): 60 a minute.
+- **Accessibility checks** (axe, WCAG 2.2 A/AA) now cover the Learn pages, the Learning admin screens, the Content
+  Studio and lesson review.
+- **Security review** (`docs/learning/SECURITY_REVIEW.md`) and **release checklist** (`docs/learning/RELEASE.md`).
+
 ## Learning area — Phase 11 (pilot: Cambridge Biology chapter 1)
 
 - **Pilot tool** (`tools/learning-pilot`): takes C01-S01 to C01-S04 from the knowledge package to lessons waiting for

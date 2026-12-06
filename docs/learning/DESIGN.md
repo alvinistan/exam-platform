@@ -904,3 +904,16 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
   the draft version's `prompt_refs` entry when the output is used; it is shown in Write with AI and Review lessons and
   never enters the lesson body. No migration.
 - **Results** of the local dry run, the findings and what the real pilot needs are in `docs/learning/PILOT_C01.md`.
+
+**Phase 12 (production readiness)**
+
+- **Multi-category isolation.** `CategoryIsolationTests` runs a second category (Module › Lesson, its own Reading
+  section) beside a Cambridge-style one and checks that sections, topics, media, the review queue, student pages,
+  saved lessons and purging never cross between them. No code change was needed.
+- **Rate limit.** The gateway limits a student's lesson writes (mark done or not done, save, remove a saved lesson) to
+  60 a minute together (`lesson-progress`, per user).
+- **Accessibility.** The e2e axe audit now covers the Learn pages (catalogue, category, chapter, subtopic, saved
+  lessons), the Learning admin screens, the Content Studio and lesson review, with a published lesson and a version
+  in review made through the API.
+- **Documents.** `SECURITY_REVIEW.md` (each control with its code and test, and the open items) and `RELEASE.md` (the
+  single upgrade from no Learning to Phase 12, secrets, smoke checks, rollback).
