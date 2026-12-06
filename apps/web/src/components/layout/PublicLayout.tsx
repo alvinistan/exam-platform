@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { useLearningCategories } from '@/features/learning/api';
 import { AccountMenu } from './AccountMenu';
 import { Brand } from './Brand';
 import { PageLoading } from './PageLoading';
@@ -10,6 +11,9 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function PublicLayout() {
   const { state } = useAuth();
+  // Learn appears once a category has published lessons (Learning area, ADR-021).
+  const learning = useLearningCategories();
+  const hasLessons = (learning.data?.length ?? 0) > 0;
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -31,6 +35,11 @@ export function PublicLayout() {
               <NavLink to="/exams" className={navClass}>
                 Exams
               </NavLink>
+              {hasLessons && (
+                <NavLink to="/learn" className={navClass}>
+                  Learn
+                </NavLink>
+              )}
               {/* Phones: Premium is reached from the account menu and locked exams, to keep the header on one line. */}
               <NavLink to="/plans" className={(s) => `${navClass(s)} hidden sm:inline`}>
                 Pricing

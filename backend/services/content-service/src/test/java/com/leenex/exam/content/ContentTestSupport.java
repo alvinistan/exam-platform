@@ -1,0 +1,185 @@
+package com.leenex.exam.content;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import com.jayway.jsonpath.JsonPath;
+import com.leenex.exam.platform.security.TestTokens;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Shared set-up for content-service tests: a real PostgreSQL 16, a stub for identity-service's keys and for
+ * catalog-service's public category list, and request helpers. Tests share one database and start from an empty one.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+public abstract class ContentTestSupport {
+
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    /** Categories the catalogue stub reports as active. */
+    protected static final Set<UUID> CATALOG = ConcurrentHashMap.newKeySet();
+    /** When true the catalogue stub answers 503. */
+    protected static volatile boolean catalogDown;
+    static final HttpServer STUB = startStub();
+
+    static {
+        POSTGRES.start();
+    }
+
+    @DynamicPropertySource
+    static void common(DynamicPropertyRegistry registry) {
+        String base = "http://127.0.0.1:" + STUB.getAddress().getPort();
+        registry.add("platform.security.jwks-uri", () -> base + "/.well-known/jwks.json");
+        registry.add("content.catalog-url", () -> base);
+    }
+
+    protected static final UUID ADMIN_ID = UUID.randomUUID();
+    protected static final String ADMIN = TestTokens.admin(ADMIN_ID);
+    protected static final String STUDENT = TestTokens.student(UUID.randomUUID());
+
+    @Autowired
+    protected MockMvc mvc;
+    @Autowired
+    protected JdbcTemplate jdbc;
+    @Autowired
+    protected JsonMapper json;
+
+    @BeforeEach
+    void emptyDatabase() {
+        jdbc.update("DELETE FROM category_learning"); // nodes and levels cascade; the audit log is append-only
+        CATALOG.clear();
+        catalogDown = false;
+    }
+
+    /** A category the catalogue knows, with Learning turned on and the given levels (chapter level named). */
+    protected UUID category(String chapterLevel, String... levelKeys) throws Exception {
+        UUID id = UUID.randomUUID();
+        CATALOG.add(id);
+        call(put("/api/admin/lessons/categories/" + id + "/settings"), ADMIN, Map.of("enabled", true,
+                "freeChapterCount", 1, "defaultDisplayMode", "SCROLL", "defaultAccordionSingleOpen", false), 200);
+        List<Map<String, String>> levels = java.util.Arrays.stream(levelKeys)
+                .map(k -> Map.of("key", k, "name", capital(k), "pluralName", capital(k) + "s")).toList();
+        call(put("/api/admin/lessons/categories/" + id + "/levels"), ADMIN, Map.of("levels", levels,
+                "chapterLevel", chapterLevel), 200);
+        return id;
+    }
+
+    /** Creates a node and returns its id. */
+    protected UUID node(UUID categoryId, UUID parentId, String title) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("parentId", parentId);
+        body.put("title", title);
+        return UUID.fromString(read(call(post("/api/admin/lessons/categories/" + categoryId + "/nodes"), ADMIN, body,
+                201), "$.id"));
+    }
+
+    /** Sets a node's state (keeping its other fields) and returns the response. */
+    protected MockHttpServletResponse state(UUID nodeId, String state, int expectedStatus) throws Exception {
+        return update(nodeId, Map.of("state", state), expectedStatus);
+    }
+
+    /** Updates a node from its current values with the given changes. */
+    protected MockHttpServletResponse update(UUID nodeId, Map<String, Object> changes, int expectedStatus)
+            throws Exception {
+        Map<String, Object> row = jdbc.queryForMap("SELECT title, slug, description, external_id, state, free_override,"
+                + " version FROM learning_node WHERE id = ?", nodeId);
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("version", row.get("version"));
+        body.put("title", row.get("title"));
+        body.put("slug", row.get("slug"));
+        body.put("description", row.get("description"));
+        body.put("externalId", row.get("external_id"));
+        body.put("state", row.get("state"));
+        body.put("freeOverride", row.get("free_override"));
+        body.putAll(changes);
+        return call(put("/api/admin/lessons/nodes/" + nodeId), ADMIN, body, expectedStatus);
+    }
+
+    protected MockHttpServletResponse call(MockHttpServletRequestBuilder request, String token, Object body,
+                                           int expectedStatus) throws Exception {
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+        org.assertj.core.api.Assertions.assertThat(response.getStatus())
+                .as("%s %s → %s", request.buildRequest(new org.springframework.mock.web.MockServletContext()).getMethod(),
+                        request.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI(),
+                        response.getContentAsString())
+                .isEqualTo(expectedStatus);
+        return response;
+    }
+
+    protected MockHttpServletResponse getAs(String path, String token, int expectedStatus) throws Exception {
+        return call(get(path), token, null, expectedStatus);
+    }
+
+    protected MockHttpServletResponse deleteAs(String path, String token, int expectedStatus) throws Exception {
+        return call(delete(path), token, null, expectedStatus);
+    }
+
+    protected static <T> T read(MockHttpServletResponse response, String path) throws Exception {
+        return JsonPath.read(response.getContentAsString(), path);
+    }
+
+    private static String capital(String s) {
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private static HttpServer startStub() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/.well-known/jwks.json", ex -> send(ex, 200, TestTokens.jwksJson()));
+            server.createContext("/api/categories", ex -> {
+                if (catalogDown) {
+                    send(ex, 503, "{}");
+                    return;
+                }
+                send(ex, 200, CATALOG.stream().map(id -> "{\"id\":\"" + id + "\",\"name\":\"C\",\"slug\":\"c\"}")
+                        .collect(Collectors.joining(",", "[", "]")));
+            });
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void send(com.sun.net.httpserver.HttpExchange ex, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+}

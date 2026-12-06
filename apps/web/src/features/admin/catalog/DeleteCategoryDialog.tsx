@@ -77,6 +77,7 @@ export function DeleteCategoryDialog({
                   {plural(p.subjects, 'subject')}, {plural(p.topics, 'topic')}, {plural(p.questions, 'question')} in both
                   banks, {plural(p.pictures, 'picture')}
                 </li>
+                {p.lessons && p.lessons.nodes > 0 && <li>{plural(p.lessons.nodes, 'lesson tree item')} in Learning</li>}
               </ul>
               {(p.keptSubjects.length > 0 || p.library.curricula > 0) && (
                 <>

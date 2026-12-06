@@ -42,7 +42,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @ExtendWith(OutputCaptureExtension.class)
 class GatewayRoutingTests {
 
-    private static final List<String> SERVICES = List.of("identity", "catalog", "assessment", "learning", "subscription", "knowledge");
+    private static final List<String> SERVICES = List.of("identity", "catalog", "assessment", "learning", "subscription", "knowledge",
+            "content");
     private static final Map<String, HttpServer> UPSTREAMS = new ConcurrentHashMap<>();
     private static final List<String> RECEIVED = new CopyOnWriteArrayList<>();
     private static final List<String> BODIES = new CopyOnWriteArrayList<>();
@@ -115,7 +116,9 @@ class GatewayRoutingTests {
         "/api/subscriptions/me,               subscription",
         "/api/payments/webhooks/sandbox,      subscription",
         "/api/admin/billing/policies,         subscription",
-        "/api/admin/ai/jobs,                  knowledge"
+        "/api/admin/ai/jobs,                  knowledge",
+        "/api/lessons/categories,             content",
+        "/api/admin/lessons/categories,       content"
     })
     void routesEachPathToItsOwningService(String path, String service, CapturedOutput output) throws Exception {
         var response = mvc.perform(get(path)).andReturn().getResponse();

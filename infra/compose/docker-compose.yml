@@ -1,4 +1,4 @@
-# Local development stack: PostgreSQL (with pgvector), the six services, the gateway and the web app.
+# Local development stack: PostgreSQL (with pgvector), the seven services, the gateway and the web app.
 # Run from the repository root (after copying .env.example to .env and filling in passwords):
 #   docker compose -f infra/compose/docker-compose.yml --env-file .env up --build
 # Then open http://localhost:8088 (web) or http://localhost:8080/actuator/health (gateway).
@@ -36,6 +36,7 @@ services:
       ASSESSMENT_DB_PASSWORD: ${ASSESSMENT_DB_PASSWORD:?set ASSESSMENT_DB_PASSWORD in .env}
       LEARNING_DB_PASSWORD: ${LEARNING_DB_PASSWORD:?set LEARNING_DB_PASSWORD in .env}
       KNOWLEDGE_DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?set KNOWLEDGE_DB_PASSWORD in .env}
+      CONTENT_DB_PASSWORD: ${CONTENT_DB_PASSWORD:?set CONTENT_DB_PASSWORD in .env}
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?set BILLING_DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -88,6 +89,7 @@ services:
       ASSESSMENT_SERVICE_URL: http://assessment-service:8083
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
       KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
+      CONTENT_SERVICE_URL: http://content-service:8087
     volumes:
       - catalogmedia:/data/media
 
@@ -175,6 +177,18 @@ services:
       # Uploaded textbooks, papers and images. Back this up with the database.
       - knowledgematerials:/data/materials
 
+  # Learning area (ADR-021): lesson trees, sections and documents. Exams, payments and AI run without it.
+  content-service:
+    <<: *service
+    build: { <<: *service-build, args: { MODULE: services/content-service } }
+    environment:
+      <<: *service-env
+      SERVER_PORT: "8087"
+      DB_URL: jdbc:postgresql://postgres:5432/content
+      DB_USERNAME: content_svc
+      DB_PASSWORD: ${CONTENT_DB_PASSWORD}
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+
   gateway:
     build: { <<: *service-build, args: { MODULE: gateway } }
     restart: unless-stopped
@@ -189,9 +203,11 @@ services:
       LEARNING_SERVICE_URL: http://learning-service:8084
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
       KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
+      CONTENT_SERVICE_URL: http://content-service:8087
       IDENTITY_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
     ports: ["127.0.0.1:8080:8080"]
-    # knowledge-service is left out on purpose: the site must start and run without the AI layer (rule 11).
+    # knowledge-service and content-service are left out on purpose: the site must start and run without the AI
+    # layer (rule 11) and without Learning (ADR-021 §7).
     depends_on:
       identity-service: { condition: service_healthy }
       catalog-service: { condition: service_healthy }

@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+import { ADMIN_EMAIL, apiJson, newStudentEmail, signIn } from './support';
+
+/**
+ * Learning area Phase 2 (ADR-021): an admin sets up Learning for a new category through the admin screens (levels,
+ * tree, publishing) with no code change, students then find it under Learn, and the category can no longer be
+ * deleted while lessons are published.
+ */
+test('admin builds a lesson tree; students find it under Learn', async ({ page, browser }) => {
+  const stamp = Date.now().toString(36);
+  const name = `Learning e2e ${stamp}`;
+  await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/learning');
+  const category = await apiJson<{ id: string; slug: string }>(page, 'POST', '/admin/catalog/categories', {
+    name,
+    slug: `learning-e2e-${stamp}`,
+    description: 'Lessons built by the end-to-end tests',
+    displayOrder: 900,
+  });
+
+  await page.goto('/admin/learning');
+  await page.getByRole('link', { name: `Set up Learning for ${name}` }).click();
+  await page.getByRole('button', { name: 'Set up Learning' }).click();
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeVisible();
+  // the suggested levels: Subject → Chapter → Subtopic
+  await page.getByRole('button', { name: 'Save levels' }).click();
+  await expect(page.getByText('Levels saved.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add subject' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Add a subject' });
+  await dialog.getByLabel('Title').fill('Biology');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByText('“Biology” added as a draft.')).toBeVisible();
+
+  for (const chapter of ['Cell structure', 'Biological molecules']) {
+    await page.getByRole('button', { name: 'Add chapter to Biology' }).click();
+    dialog = page.getByRole('dialog', { name: 'Add a chapter' });
+    await dialog.getByLabel('Title').fill(chapter);
+    await dialog.getByRole('button', { name: 'Add' }).click();
+    await expect(page.getByText(`“${chapter}” added as a draft.`)).toBeVisible();
+  }
+  for (const item of ['Biology', 'Cell structure', 'Biological molecules']) {
+    await page.getByRole('button', { name: `Edit ${item}` }).click();
+    dialog = page.getByRole('dialog', { name: /^Edit / });
+    await dialog.getByLabel('State').selectOption('PUBLISHED');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(`“${item}” saved.`)).toBeVisible();
+  }
+
+  // A student (any visitor, in fact) now sees Learn in the main navigation.
+  const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const studentPage = await student.newPage();
+  await signIn(studentPage, newStudentEmail('learner'), 'E2E Learner');
+  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
+  await studentPage.getByRole('link', { name: new RegExp(name) }).click();
+  await expect(studentPage.getByRole('heading', { level: 1, name })).toBeVisible();
+  const chapters = studentPage.getByRole('list', { name: 'Chapters' });
+  // the first chapter of the subject is free (owner decision, 5 Dec 2026)
+  await expect(chapters.getByRole('link', { name: /Cell structure/ })).toContainText('Free');
+  await expect(chapters.getByRole('link', { name: /Biological molecules/ })).not.toContainText('Free');
+  await chapters.getByRole('link', { name: /Cell structure/ }).click();
+  await expect(studentPage.getByRole('heading', { level: 1, name: 'Cell structure' })).toBeVisible();
+  await student.close();
+
+  // Published lessons keep the category from being deleted.
+  const preview = await apiJson<{ lessons: { nodes: number; publishedNodes: number }; blockers: string[] }>(
+    page,
+    'GET',
+    `/admin/catalog/categories/${category.id}/deletion`,
+  );
+  expect(preview.lessons).toEqual({ nodes: 3, publishedNodes: 3 });
+  expect(preview.blockers.join(' ')).toContain('published lesson item');
+});

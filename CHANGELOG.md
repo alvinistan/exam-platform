@@ -1,5 +1,27 @@
 # Changelog
 
+## Learning area — Phase 2 (content-service)
+
+- **New Learn area, managed in Admin → Learning.** Per category, the admin sets:
+  - whether it shows under Learn;
+  - how many chapters per subject are free (default 1, the owner's decision);
+  - the default page layout (Scroll or Accordion; chapter pages arrive in Phase 5).
+- **Levels are data.** Each category chooses its own (Subject → Chapter → Subtopic, Grade → Unit, …), up to six, and
+  which one is the chapter level. Once the tree has items, only the names can change.
+- **Tree builder.**
+  - Add, edit, reorder and move items, and give each item a canonical id (for example `C01-S02`, used for knowledge
+    packages in Phase 3).
+  - Items move through Draft, Published, Hidden and Archived; publishing needs a published parent.
+  - A chapter can be marked always free or always paid.
+- **Learn for students and visitors.** The Learn link appears once a category has published items. It leads to the
+  category's subjects and chapters, with "Free" on the free ones, and to chapter pages listing their subtopics.
+- **Deleting a category** now also asks content-service. Published lesson items stop the deletion; draft ones are
+  removed with the category.
+- New service and database (ADR-021): content-service on port 8087, database `content`, migration V1, gateway route
+  `/api/lessons/**` and `/api/admin/lessons/**`, CI image, 17 schema checks, smoke checks, a browser test
+  (`06-learning`).
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_2.md` (new `CONTENT_DB_PASSWORD`, one script).
+
 ## Clean-up
 
 - **The "Create sample exam (O/L Science)" button is gone**, with its endpoint

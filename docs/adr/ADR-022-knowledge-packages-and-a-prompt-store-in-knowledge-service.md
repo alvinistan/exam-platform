@@ -1,6 +1,6 @@
 # ADR-022: Knowledge packages, a prompt store and lesson generation in knowledge-service
 
-- **Status:** Proposed (Learning area Phase 1, 5 Dec 2026). Extends ADR-018 and ADR-019.
+- **Status:** Accepted (owner approved 5 Dec 2026; built from Learning Phase 3). Extends ADR-018 and ADR-019.
 - **Deciders:** Product owner (client), development lead
 
 ## Context
