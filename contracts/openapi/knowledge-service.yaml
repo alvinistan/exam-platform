@@ -2573,7 +2573,7 @@ components:
         evidenceChars: { type: integer }
         status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED_VALIDATION, FAILED, CANCELLED] }
         output:
-          description: 'SUCCEEDED: {doc (lesson blocks, TipTap), citations, objectives} or {json}; FAILED_VALIDATION: {raw}.'
+          description: 'SUCCEEDED: {doc (lesson blocks, TipTap), citations, objectives, editorialNote (optional, reviewers only, never in doc)} or {json}; FAILED_VALIDATION: {raw}.'
           type: [object, 'null']
         validation:
           type: array

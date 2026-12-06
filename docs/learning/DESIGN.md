@@ -572,7 +572,7 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
 | Generation | authorised; REVIEWER and student refused; correct-category retrieval; no cross-category leak (two packages); AS filter; schema failure → FAILED_VALIDATION; provider failure and retry; budget block; prompt version and cost recorded; independent jobs per prompt | 8 |
 | Publication | a draft is invisible to students; a reviewer cannot publish; the previous version is kept; rollback; FAILED validation cannot be submitted; unchecked media blocks publish | 9 |
 | Media and progress | upload type checks; rights metadata; signed URLs; progress persists; references stay valid after a new version | 10 |
-| Pilot | C01-S01…S04 end to end with P01 and P02 (P02 needs the framework) | 12 |
+| Pilot | C01-S01…S04 end to end with P01 and P02 (P02 needs the framework); tool and local dry run built in Phase 11, see PILOT_C01.md | 11 |
 | Multi-category | a test category with another tree and sections; no Cambridge leakage | 13 |
 
 ## 11. Open items
@@ -890,3 +890,17 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
 - **Media.** A file shown by a published lesson can't be set to unknown rights or unchecked (409); unpublish first.
   The other media rules (types, rights, signed links, references kept across versions) were built in Phases 7 and 9.
 - **Purge.** A category purge also removes its `linked_exam` rows; progress, bookmarks and links go with the tree.
+
+**Phase 11 (pilot, C01-S01…S04)**
+
+- **Tool.** `tools/learning-pilot/pilot.py` (standard-library Python, admin token from the environment) runs the pilot
+  against a server: `prepare` sets up what is missing, writes each Learn topic with AI and sends it for review;
+  `verify` reads the lessons as a student and tries progress and saving; `report` prints each topic's state. It never
+  approves or publishes. `local/run_local.sh` runs the same steps against the two services from their jars with
+  stand-ins for identity, catalogue, billing and the model; only there does `review_local.py` play the people.
+- **Output contract.** It now overrides the prompt's own instructions about files, deliverables and format (P01 asks
+  for files the model doesn't have and for a preview, a JSON copy and a note), and accepts an optional
+  `editorialNote` (≤ 4,000 characters) for the reviewer. The note is stored in the generation output and copied into
+  the draft version's `prompt_refs` entry when the output is used; it is shown in Write with AI and Review lessons and
+  never enters the lesson body. No migration.
+- **Results** of the local dry run, the findings and what the real pilot needs are in `docs/learning/PILOT_C01.md`.

@@ -278,6 +278,12 @@ function RequestView({
           <p className="text-[13px] text-muted">
             Cites {request.output?.citations?.join(', ') || 'nothing'} · {request.model ?? 'model'} · {money(request.costUsd)}
           </p>
+          {request.output?.editorialNote && (
+            <details className="rounded-md border border-border px-3 py-2 text-[13px]">
+              <summary className="cursor-pointer font-semibold">The AI’s note to the reviewer</summary>
+              <p className="mt-1 whitespace-pre-wrap">{request.output.editorialNote}</p>
+            </details>
+          )}
           <p className="text-[13px] text-muted">Check it before use: it becomes part of a draft, which still needs review.</p>
           {draft ? (
             <div className="flex flex-wrap gap-1">

@@ -1,5 +1,16 @@
 # Changelog
 
+## Learning area — Phase 11 (pilot: Cambridge Biology chapter 1)
+
+- **Pilot tool** (`tools/learning-pilot`): takes C01-S01 to C01-S04 from the knowledge package to lessons waiting for
+  review, then checks them as a student once people have published them. It never approves or publishes, and running
+  it again is safe. A local dry run with stand-ins passed end to end; results in `docs/learning/PILOT_C01.md`.
+- **AI writing follows the platform's format.** The shared Learn prompt asks the model for files it doesn't have and
+  for a preview, a JSON copy and a note; the platform's output rules now take precedence, so a real model replies in
+  the shape the site can use.
+- **The AI's note to the reviewer.** The model can add a note on coverage, open questions and missing figures. Admins
+  see it in Write with AI and reviewers in Review lessons; students never see it.
+
 ## Learning area — Phase 10 (progress, saved lessons and exam practice)
 
 - **Mark as done.** Each published topic has **Mark as done**. The page shows how many of its topics are done, and the

@@ -38,7 +38,7 @@ class GeneratedContentTests extends ContentTestSupport {
         String id = UUID.randomUUID().toString();
         String output = paragraph == null ? "{\"raw\": \"x\"}" : """
                 {"doc": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "%s"}]}]},
-                 "citations": %s, "objectives": ["1.1.1"]}""".formatted(paragraph, json.writeValueAsString(List.of(citations)));
+                 "citations": %s, "objectives": ["1.1.1"], "editorialNote": "Reviewer: no figure yet."}""".formatted(paragraph, json.writeValueAsString(List.of(citations)));
         GENERATIONS.put(id, """
                 {"id": "%s", "categoryId": "%s", "sectionTopicId": "%s", "status": "%s", "outputFormat": "LESSON_BLOCKS",
                  "output": %s, "promptId": "%s", "promptVersionId": "%s", "promptVersionNumber": 2,
@@ -68,6 +68,9 @@ class GeneratedContentTests extends ContentTestSupport {
         assertThat(draft.get("body").toString()).contains("A mount must be flat.");
         assertThat(draft.get("generationRequestIds").get(0).asString()).isEqualTo(first);
         assertThat(draft.get("promptRefs").get(0).get("promptName").asString()).isEqualTo("Learn page");
+        // the AI's note to the reviewer is kept with the version, never in the lesson (Phase 11)
+        assertThat(draft.get("promptRefs").get(0).get("editorialNote").asString()).isEqualTo("Reviewer: no figure yet.");
+        assertThat(draft.get("body").toString()).doesNotContain("no figure yet");
         assertThat(draft.get("modelRefs").get(0).get("model").asString()).isEqualTo("gemini-test");
         assertThat(draft.get("knowledgeIds").get(0).asString()).isEqualTo("C01-S01-K001");
         assertThat(draft.get("packageVersion").asString()).isEqualTo("cambridge-biology-9700@1.1");

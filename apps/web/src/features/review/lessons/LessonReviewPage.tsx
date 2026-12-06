@@ -218,6 +218,14 @@ function Review({ data }: { data: ReviewView }) {
                       .join(', ')}`}
                 </p>
               )}
+              {v.promptRefs
+                .filter((p) => p.editorialNote)
+                .map((p) => (
+                  <details key={p.requestId} className="text-[13px]">
+                    <summary className="cursor-pointer font-semibold">AI’s note to the reviewer ({p.promptName})</summary>
+                    <p className="mt-1 whitespace-pre-wrap">{p.editorialNote}</p>
+                  </details>
+                ))}
               {v.packageVersion && <p className="text-[13px] text-muted">Package {v.packageVersion}</p>}
               {v.knowledgeIds.length > 0 && (
                 <p className="text-[13px]">
