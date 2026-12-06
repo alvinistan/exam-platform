@@ -180,6 +180,8 @@
     border: 1px solid var(--color-border);
     padding: 0.4em 0.6em;
     vertical-align: top;
+    /* fixed columns: long words wrap inside their own cell instead of running into the next */
+    overflow-wrap: anywhere;
   }
   .lesson-body th {
     background: var(--color-surface-2);
