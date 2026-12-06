@@ -57,7 +57,7 @@ const microscopes = {
     ),
     { type: 'equation', attrs: { latex: '\\text{magnification} = \\frac{\\text{image size}}{\\text{actual size}}' } },
     table(
-      ['', 'Light microscope', 'Electron microscope'],
+      ['Feature', 'Light microscope', 'Electron microscope'],
       ['Maximum magnification', 'about ×1500', 'about ×250 000'],
       ['Resolution', '200 nm', '0.5 nm'],
       ['Specimens', 'living or dead', 'dead only (vacuum)'],
