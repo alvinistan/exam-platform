@@ -3,6 +3,8 @@ package com.leenex.exam.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -199,9 +201,8 @@ class GatewayRoutingTests {
             mvc.perform(post("/api/auth/token").with(from("10.0.0.41"))).andExpect(status().isOk());
         }
         assertThat(untilRefused(post("/api/auth/token"), "10.0.0.41", 1000)).isLessThan(1000);
-        mvc.perform(post("/api/auth/token").with(from("10.0.0.41")))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+        // the allowance refills one request every 200 ms, so on a slow machine the next request may get one back
+        assertThat(untilRefused(post("/api/auth/token"), "10.0.0.41", 5)).isLessThan(5);
     }
 
     @Test
@@ -220,11 +221,34 @@ class GatewayRoutingTests {
         mvc.perform(get("/api/subscriptions/me").header("Authorization", "Bearer " + alice)).andExpect(status().isOk());
     }
 
+    @Test
+    void lessonProgressAndBookmarksAreRateLimitedPerUser() throws Exception {
+        String alice = TestTokens.student(UUID.randomUUID());
+        String topic = "/api/lessons/topics/" + UUID.randomUUID() + "/progress";
+        for (int i = 0; i < 30; i++) {
+            mvc.perform(put(topic).header("Authorization", "Bearer " + alice)).andExpect(status().isOk());
+            mvc.perform(post("/api/lessons/bookmarks").header("Authorization", "Bearer " + alice)).andExpect(status().isOk());
+        }
+        // the three write kinds share one allowance; it refills a little while the loop runs
+        int allowed = 0;
+        while (allowed < 100 && mvc.perform(delete("/api/lessons/bookmarks/" + UUID.randomUUID())
+                .header("Authorization", "Bearer " + alice)).andReturn().getResponse().getStatus() != 429) {
+            allowed++;
+        }
+        assertThat(allowed).isLessThan(100);
+        // reading lessons and the saved list isn't limited; another student has their own allowance
+        mvc.perform(get("/api/lessons/bookmarks").header("Authorization", "Bearer " + alice)).andExpect(status().isOk());
+        mvc.perform(put(topic).header("Authorization", "Bearer " + TestTokens.student(UUID.randomUUID())))
+                .andExpect(status().isOk());
+    }
+
     /** Sends requests until one is refused with 429; returns how many were allowed first (max = never refused). */
     private int untilRefused(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
                              String address, int max) throws Exception {
         for (int i = 0; i < max; i++) {
-            if (mvc.perform(request.with(from(address))).andReturn().getResponse().getStatus() == 429) {
+            org.springframework.mock.web.MockHttpServletResponse r = mvc.perform(request.with(from(address))).andReturn().getResponse();
+            if (r.getStatus() == 429) {
+                assertThat(r.getContentAsString()).contains("\"RATE_LIMITED\"");
                 return i;
             }
         }

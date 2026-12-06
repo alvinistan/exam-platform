@@ -9,3 +9,4 @@ export { EmptyState, ErrorState } from './StateMessage';
 export { Avatar } from './Avatar';
 export { Dialog } from './Dialog';
 export { SelectField } from './Select';
+export { Breadcrumbs, type Crumb } from './Breadcrumbs';

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Badge,
+  Breadcrumbs,
   Button,
   Card,
   CheckboxField,
@@ -67,13 +68,16 @@ export function PromptPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`${prompt.data?.prompt.name ?? 'Prompt'} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}/prompts${prompt.data ? `?section=${prompt.data.prompt.sectionKey}` : ''}`}>
-          Prompts
-        </Link>
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          {
+            label: 'Prompts',
+            to: `/admin/learning/${categoryId}/prompts${prompt.data ? `?section=${prompt.data.prompt.sectionKey}` : ''}`,
+          },
+        ]}
+      />
       {prompt.isPending ? (
         <Skeleton className="h-64 w-full" />
       ) : prompt.isError ? (

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Alert, Badge, Button, ErrorState, TextField } from '.';
+import { MemoryRouter } from 'react-router';
+import { Alert, Badge, Breadcrumbs, Button, ErrorState, TextField } from '.';
 
 describe('Button', () => {
   it('runs its click handler', async () => {
@@ -70,5 +71,22 @@ describe('ErrorState', () => {
     expect(screen.getByText('Reference: abc-123')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Breadcrumbs', () => {
+  it('lists each crumb on its own, with the current page last', () => {
+    render(
+      <MemoryRouter>
+        <Breadcrumbs
+          items={[{ label: 'Learn', to: '/learn' }, { label: 'Cambridge', to: '/learn/cambridge' }, { label: 'Cells' }]}
+        />
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveTextContent('Learn / Cambridge / Cells');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'Cambridge' })).toHaveAttribute('href', '/learn/cambridge');
+    expect(screen.getByText('Cells')).toHaveAttribute('aria-current', 'page');
   });
 });

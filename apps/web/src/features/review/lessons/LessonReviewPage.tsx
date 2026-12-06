@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Badge, Button, Card, Dialog, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
+import { Alert, Badge, Breadcrumbs, Button, Card, Dialog, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
@@ -91,9 +91,7 @@ function Review({ data }: { data: ReviewView }) {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-8 sm:px-6">
       <title>{`Review · ${t.title} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/review/lessons">Review lessons</Link> <span aria-hidden="true">/</span> {t.title}
-      </nav>
+      <Breadcrumbs items={[{ label: 'Review lessons', to: '/review/lessons' }, { label: t.title }]} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[13px] text-muted">

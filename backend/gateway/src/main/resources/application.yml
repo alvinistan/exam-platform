@@ -109,6 +109,14 @@ gateway:
       key: USER
       capacity: 20
       refill-per-minute: 20
+    # Learning Phase 12: a student marking lessons done and saving them. Ample for reading (a tap per topic), too slow
+    # for a script filling the tables.
+    - name: lesson-progress
+      paths: [/api/lessons/topics/*/progress, /api/lessons/bookmarks, /api/lessons/bookmarks/*]
+      methods: [PUT, POST, DELETE]
+      key: USER
+      capacity: 60
+      refill-per-minute: 60
 
 management:
   endpoints:

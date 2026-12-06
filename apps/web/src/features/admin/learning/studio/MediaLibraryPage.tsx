@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, Upload } from 'lucide-react';
 import {
   Alert,
   Badge,
+  Breadcrumbs,
   Button,
   Card,
   CheckboxField,
@@ -66,10 +67,13 @@ export function MediaLibraryPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`Media · ${categoryName} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link> <span aria-hidden="true">/</span> Media
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          { label: 'Media' },
+        ]}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Media</h1>
