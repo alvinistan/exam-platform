@@ -448,12 +448,12 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Area | Endpoints (prefix) |
 |---|---|
 | Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
-| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies, Phase 7; Accordion loads on expand, Scroll loads in order) |
+| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies, with publishing in Phase 9; Accordion loads on expand, Scroll loads in order) |
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
 | Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
 | Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` (built, Phase 5) |
-| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
-| Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
+| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST …/draft/generated` (Phase 8) · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` (Phase 9) |
+| Admin media | `GET/POST /api/admin/lessons/categories/{id}/media` · `GET/PUT/DELETE /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?expires=…&sig=…` (built, Phase 7) |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
 | knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompt-variables` · `/api/admin/ai/prompts[/resolve\|/{id}[/versions[/{v}]\|/rollback\|/archive\|/restore\|/copy\|/briefs[/{externalId}]\|/preview]]` · `POST /api/admin/ai/packages/{id}/prompts` (built, Phase 6) · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
 | Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
@@ -717,3 +717,59 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
     briefs, preview, Customise, Archive and Delete.
   - Links reach them from the category page, from each section row, and through "Import prompts" on the package
     card.
+
+**Phase 7 (documents, drafts, the Content Studio and lesson media)**
+
+- **Scope.** Phase 7 opens, saves and discards drafts. Submitting, review, publishing and the students' topic bodies
+  are Phase 9, so students still see "being written". V4 already holds every state and its rules, so Phase 9 adds no
+  reshaping.
+- **Body.**
+  - A body is a TipTap document. content-service (`LessonBody`) checks it node by node and **rebuilds** it from what
+    passes, so unknown attributes are dropped rather than stored.
+  - Each block must be one the topic's section allows. Paragraphs inside lists, tables, callouts and summaries need
+    no permission of their own.
+  - Limits: 512 KB, 20,000 nodes, nesting depth 12, tables ≤ 20 × 20 with text cells and no merged cells.
+  - Node names are TipTap's (`bulletList`, `horizontalRule`, …), mapped to the allowlist keys.
+- **Questions.** A question is one atom node whose attributes hold the kind, prompt, options, answer, hint and
+  feedback; the design said hidden child nodes. It is simpler to check and edit, and students will still open the
+  answer on request.
+- **Equations.** Equations are blocks only. Inline formulas aren't in the allowlist.
+- **Errors.** A refused body answers `VALIDATION_FAILED` with `bodyProblems` (`[{path, message}]`); a stale If-Match
+  answers `CONFLICT` with `currentEditVersion`. The planned codes `LESSON_BODY_INVALID` and `MEDIA_RIGHTS_UNCHECKED`
+  aren't separate codes: the shared Problem codes with details cover them, as packages did in Phase 3.
+- **Validation report.** Saved bodies are `PASSED` or `WARNINGS`: an empty lesson, or media whose rights are unknown
+  or that isn't checked. A draft copied from a version that no longer fits its section (its blocks changed) is
+  opened as `FAILED` with the reasons, to be fixed.
+- **Autosave.** Saves come 3 s after the last change (or on "Save now"), with If-Match on `edit_version`. The latest
+  body stays in memory until the server has it:
+  - after a conflict the admin chooses **Keep mine** (save again with the current version) or **Load theirs**;
+  - after a network failure it retries every 10 s;
+  - leaving with unsaved changes asks first.
+  Autosaves aren't audited one by one; `updated_by` and `updated_at` record the last.
+- **Version numbers** are never reused, not even a discarded draft's: the next number also counts `version_event`.
+  `version_event` is append-only. When a draft is discarded its event stays, with `version_id` cleared.
+- **Frozen versions.** A trigger refuses content changes to any version that has left DRAFT, and refuses deleting it.
+  Only the category purge deletes such versions, by setting `content.purge` for its transaction. Deleting a topic or
+  item is refused while it holds such versions; a draft-only topic goes with its draft.
+- **Media.**
+  - Accepted: PNG, JPEG or WebP images (≤ 5 MB, ≤ 4096 px a side), re-encoded as PNG or JPEG; PDFs (≤ 10 MB).
+  - **SVG isn't accepted yet.** Sanitising SVG safely needs a vetted library; it can follow when a diagram needs it.
+  - PDFs that announce JavaScript, launch actions, embedded files, rich media or XFA are refused. Objects in
+    compressed streams aren't inspected, so PDFs are also served only as attachments with nosniff and a sandboxing
+    CSP.
+  - Files belong to a category, and a body may use only its category's files of the right kind.
+  - `media_keys` on each version tells which files are in use; a file in use can't be deleted. Files are removed
+    after the transaction commits, including by the category purge.
+  - Marking an image checked needs alt text. Rights and check changes are audited.
+- **Signing key.** `CONTENT_MEDIA_SIGNING_KEY` is optional: without it a key is made at start-up. Links last minutes,
+  so a restart only interrupts links already on screen. Files live in the new `contentmedia` volume.
+- **Studio.**
+  - `/admin/learning/{category}/studio?node=…&topic=…`. Left: the tree, the chosen subtopic's topics and their draft
+    and published state. Centre: the editor, whose schema and toolbar hold only the section's blocks, so pasted
+    content can't bring others in. Right: checks, versions and history, and the subtopic's approved knowledge
+    records (read only, from the active package).
+  - Prompts and generation arrive in the right-hand panel in Phase 8.
+  - The media library is `/admin/learning/{category}/media`. Topics pages have **Write** on each topic, and the
+    category page links to the studio and media.
+- **Web dependencies.** `@tiptap/extension-table`, `-subscript`, `-superscript` and `-list` (3.31.2, the same as the
+  other TipTap packages). Link and underline come with the starter kit.

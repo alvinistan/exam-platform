@@ -121,6 +121,17 @@ test('admin configures sections and a subtopic’s topics', async ({ page }) => 
   await page.getByLabel('New topic in Learn').fill('Core Explanation');
   await page.getByLabel('New topic in Learn').press('Enter');
   await expect(page.getByRole('list', { name: 'Topics in Learn' })).toContainText('Core Explanation');
+
+  // Learning Phase 7: write the topic's lesson in the Content Studio; it saves itself and is there after a reload
+  await page.getByRole('link', { name: 'Write the lesson for Core Explanation' }).click();
+  await page.getByRole('button', { name: 'Start writing' }).click();
+  const editor = page.getByRole('textbox', { name: 'Lesson for Core Explanation' });
+  await editor.click();
+  await editor.pressSequentially('A light microscope magnifies up to about 1500 times.');
+  await expect(page.getByRole('status').filter({ hasText: /Saved at/ })).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Lesson for Core Explanation' })).toContainText('about 1500 times');
+  await expect(page.getByRole('list', { name: 'Topics in Learn' })).toContainText('Draft');
 });
 
 /**

@@ -11,12 +11,12 @@ public class ContentConfig {
 
     /**
      * Visitors may see which categories have lessons and their published tree down to the chapters, like the exam
-     * catalogue. Reading a lesson's content needs a student sign-in (owner decision D2; later phases).
+     * catalogue. Lesson media links carry their own short-lived signature, which is the permission. Reading a lesson's content needs a student sign-in (owner decision D2; later phases).
      */
     @Bean
     ApiAuthorizationRules publicLessonTree() {
         return rules -> rules.requestMatchers(HttpMethod.GET, "/api/lessons/categories", "/api/lessons/categories/*",
-                "/api/lessons/chapters/*").permitAll();
+                "/api/lessons/chapters/*", "/api/lessons/media/*").permitAll();
     }
 
     @Bean

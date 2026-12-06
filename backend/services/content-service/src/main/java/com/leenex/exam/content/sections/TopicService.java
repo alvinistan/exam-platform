@@ -1,5 +1,6 @@
 package com.leenex.exam.content.sections;
 
+import com.leenex.exam.content.documents.DocumentService;
 import com.leenex.exam.content.support.AuditLog;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
@@ -49,11 +50,13 @@ public class TopicService {
     private final JdbcClient jdbc;
     private final SectionService sections;
     private final AuditLog audit;
+    private final DocumentService documents;
 
-    public TopicService(JdbcClient jdbc, SectionService sections, AuditLog audit) {
+    public TopicService(JdbcClient jdbc, SectionService sections, AuditLog audit, DocumentService documents) {
         this.jdbc = jdbc;
         this.sections = sections;
         this.audit = audit;
+        this.documents = documents;
     }
 
     /** Every section of the subtopic in the order that applies there (turned-off ones too), with its topics. */
@@ -129,6 +132,11 @@ public class TopicService {
         UUID nodeId = nodeOf(topicId);
         lockCategoryOfNode(nodeId);
         Topic current = topic(topicId);
+        if (documents.lockedVersionsOfTopic(topicId) > 0) {
+            throw new ApiException(ProblemCode.CONFLICT, "This topic's lesson was reviewed or published. Hide it "
+                    + "instead.");
+        }
+        // a topic whose lesson is still only a draft goes with its draft
         jdbc.sql("DELETE FROM section_topic WHERE id = :id").param("id", topicId).update();
         renumber(ids(nodeId, current.sectionId()));
         audit.record(actor, "LESSON_TOPIC_DELETED", "LESSON_TOPIC", topicId, Map.of("title", current.title()));
