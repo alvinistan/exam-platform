@@ -1,0 +1,93 @@
+# content-service. Every value can be overridden with an environment variable; secrets have no defaults.
+server:
+  port: ${SERVER_PORT:8087}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: content-service
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    multipart:
+      # lesson media: images up to 5 MB, PDFs up to 10 MB (checked again in the service)
+      max-file-size: 11MB
+      max-request-size: 12MB
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/content}
+    username: ${DB_USERNAME:content_svc}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+platform:
+  security:
+    # identity-service's public signing keys; every access token is verified against them (ADR-004).
+    jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+
+content:
+  # catalog-service, asked whether a category exists before Learning is turned on for it
+  catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+  # Learning Phase 5: subscription-service says whether a plan unlocks a category's paid chapters. It is asked with this
+  # service's own token (ADR-005). Without CONTENT_SERVICE_CLIENT_SECRET paid chapters stay locked (fail closed).
+  subscription-url: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
+  service-client:
+    token-uri: ${IDENTITY_TOKEN_URI:http://localhost:8081/oauth2/token}
+    client-id: content-service
+    client-secret: ${CONTENT_SERVICE_CLIENT_SECRET:}
+    timeout: 2s
+
+  # Learning Phase 8: knowledge-service, asked (with the admin's own token) about AI output going into a draft
+  knowledge-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
+  # Learning Phase 10: linked exams are kept current from catalog-service's event feed (GET /internal/events), read
+  # with this service's own token (scope catalog.internal). Without CONTENT_SERVICE_CLIENT_SECRET it isn't read and
+  # exam links keep the titles they had when linked.
+  catalog-feed:
+    enabled: ${CONTENT_CATALOG_FEED_ENABLED:true}
+    interval: 5s
+    batch-size: 100
+  # this service's own events (LessonTopicCompleted) are offered at GET /internal/events once this old
+  outbox:
+    visible-after: 5s
+
+  # Learning Phase 7: lesson media files (contentmedia volume) and their signed links. Without a signing key one is made
+  # at start-up; links already handed out then stop working after a restart, which is harmless as they last minutes.
+  media:
+    dir: ${CONTENT_MEDIA_DIR:./data/content-media}
+    signing-key: ${CONTENT_MEDIA_SIGNING_KEY:}
+    url-lifetime: 10m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    build:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:true}
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name},%X{correlationId:-}] "

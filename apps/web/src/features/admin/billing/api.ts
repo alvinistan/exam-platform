@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
-import type { Limits, ScopeType } from '@/features/billing/api';
+import type { LearningScope, Limits, PlanLearning, ScopeType } from '@/features/billing/api';
 import type { AdminExam } from '@/features/admin/catalog/api';
 
 /** contracts/openapi/subscription-service.yaml → Plan. */
@@ -22,6 +22,8 @@ export interface AdminPlan {
   updatedAt: string;
   /** All null when there is no sale. */
   sale: { priceLkrMinor: number | null; priceUsdMinor: number | null; startsAt: string | null; endsAt: string | null };
+  /** Whether the plan also opens the Learn area's paid chapters; missing from an older subscription-service. */
+  learning?: PlanLearning;
 }
 
 export interface PlanInput {
@@ -45,6 +47,8 @@ export interface PlanInput {
   salePriceUsdMinor: number | null;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
+  learningScope: LearningScope;
+  learningCategoryIds: string[];
 }
 
 /** contracts/openapi/subscription-service.yaml → DiscountCode. */

@@ -54,6 +54,11 @@ identity:
     knowledge-service:
       secret: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:}
       scopes: catalog.ai-drafts
+    # Learning Phase 5: asks whether a student's plan unlocks a category's paid Learn chapters; Phase 10: reads the
+    # catalogue's event feed to keep exam links current
+    content-service:
+      secret: ${CONTENT_SERVICE_CLIENT_SECRET:}
+      scopes: billing.learning-access,catalog.internal
 
 management:
   endpoints:

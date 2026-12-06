@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * the rest are attached to the report. Automated checks find only part of what matters, so keyboard and screen-reader
  * checks by hand are still needed (see docs/testing/test-report.md).
  */
-export async function audit(page: Page, name: string) {
+export async function audit(page: Page, name: string, { soft = false }: { soft?: boolean } = {}) {
   // Wait until loading placeholders are gone; "network idle" never comes on pages that refresh in the background.
   await page.waitForLoadState('load');
   await expect(page.locator('[aria-busy="true"], .animate-shimmer')).toHaveCount(0);
@@ -25,5 +25,6 @@ export async function audit(page: Page, name: string) {
         );
       return `${v.id} (${v.impact}): ${v.help}${nodes.join('')}`;
     });
-  expect(blocking, `${name}: accessibility problems`).toEqual([]);
+  // soft: the test goes on to its other pages and fails at the end, so one run lists every page's problems
+  (soft ? expect.soft : expect)(blocking, `${name}: accessibility problems`).toEqual([]);
 }

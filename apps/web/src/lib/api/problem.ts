@@ -42,6 +42,16 @@ export interface Problem {
   problems?: string[];
   /** With CONFLICT on starting a mock exam: the one already in progress. */
   attemptId?: string;
+  /** With VALIDATION_FAILED on saving a lesson draft: where the body breaks the block allowlist. */
+  bodyProblems?: { path: string; message: string }[];
+  /** With CONFLICT on saving a lesson draft: the draft's edit version now. */
+  currentEditVersion?: number;
+  /** With VALIDATION_FAILED on sending a lesson for review: the checks it fails. */
+  checks?: { level: 'ERROR' | 'WARNING'; code: string; message: string; path: string | null }[];
+  /** With PUBLISH_BLOCKED on publishing a lesson: the files that aren't ready. */
+  mediaProblems?: { key: string; name: string; reason: string }[];
+  /** With SUBSCRIPTION_REQUIRED on a lesson section: why it is locked. */
+  reason?: string;
 }
 
 /** Thrown by the API client for any non-2xx response, and for network failures (status 0). */

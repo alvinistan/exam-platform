@@ -3,10 +3,12 @@
 
 name: CI and Deploy
 
+# Pull requests don't start CI on every push while development is in progress (owner decision, 6 Dec 2026). Run it by
+# hand (Actions → CI and Deploy → Run workflow, choosing the branch) once a piece of work is complete; it also runs on
+# every push to main and deploy.
 on:
   push:
     branches: [main, deploy]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -188,8 +190,8 @@ jobs:
       - name: Create temporary test environment
         run: |
           for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
-                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
-                   ASSESSMENT_SERVICE_CLIENT_SECRET KNOWLEDGE_SERVICE_CLIENT_SECRET; do
+                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD BILLING_DB_PASSWORD SUBSCRIPTION_SERVICE_CLIENT_SECRET \
+                   ASSESSMENT_SERVICE_CLIENT_SECRET KNOWLEDGE_SERVICE_CLIENT_SECRET CONTENT_SERVICE_CLIENT_SECRET; do
             echo "$k=$(openssl rand -hex 24)" >> .env
           done
 
@@ -305,6 +307,10 @@ jobs:
             dockerfile: infra/docker/service.Dockerfile
             module: services/knowledge-service
             extra_apk: tesseract-ocr tesseract-ocr-data-eng fontconfig ttf-dejavu
+
+          - image: content-service
+            dockerfile: infra/docker/service.Dockerfile
+            module: services/content-service
 
           - image: postgres
             dockerfile: infra/docker/postgres.Dockerfile

@@ -1,5 +1,214 @@
 # Changelog
 
+## Learning area — Phase 12 (production readiness)
+
+- **Categories stay apart.** New tests run a second category with its own levels and sections beside the Cambridge
+  one and check that nothing crosses between them: sections, topics, pictures, review, student pages, saved lessons
+  and deleting a category.
+- **Rate limit** on students' lesson writes (Mark as done, Save): 60 a minute.
+- **Accessibility checks** (axe, WCAG 2.2 A/AA) now cover the Learn pages, the Learning admin screens, the Content
+  Studio and lesson review.
+- **Security review** (`docs/learning/SECURITY_REVIEW.md`) and **release checklist** (`docs/learning/RELEASE.md`).
+
+## Learning area — Phase 11 (pilot: Cambridge Biology chapter 1)
+
+- **Pilot tool** (`tools/learning-pilot`): takes C01-S01 to C01-S04 from the knowledge package to lessons waiting for
+  review, then checks them as a student once people have published them. It never approves or publishes, and running
+  it again is safe. A local dry run with stand-ins passed end to end; results in `docs/learning/PILOT_C01.md`.
+- **AI writing follows the platform's format.** The shared Learn prompt asks the model for files it doesn't have and
+  for a preview, a JSON copy and a note; the platform's output rules now take precedence, so a real model replies in
+  the shape the site can use.
+- **The AI's note to the reviewer.** The model can add a note on coverage, open questions and missing figures. Admins
+  see it in Write with AI and reviewers in Review lessons; students never see it.
+
+## Learning area — Phase 10 (progress, saved lessons and exam practice)
+
+- **Mark as done.** Each published topic has **Mark as done**. The page shows how many of its topics are done, and the
+  chapter page shows it for every subtopic. When a lesson is published again after a student finished it, the topic
+  says **Updated since you read it**.
+- **Save.** Students can save a page or a single topic and find them under **Learn → Saved lessons**.
+- **Practise with exam questions.** Admins link a subtopic to exam topics (Topics page → **Exam practice**). Students
+  get a link that starts Practice mode with those topics already chosen. Only published exams of the same category
+  are shown, and renamed or deleted exams are kept in step automatically.
+- **Media.** A picture or PDF that students can see in a published lesson can't lose its known rights or its check.
+- content-service V6 (progress, bookmarks, exam links, its own event feed with LessonTopicCompleted); identity client
+  `content-service` gets scope `catalog.internal`; 16 schema checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_10.md` (no new secrets).
+
+## Learning area — Phase 9 (review and publication)
+
+- **Send for review.** A saved draft goes to review from the Content Studio. It is checked again first; a draft with
+  problems, or an empty one, stays a draft.
+- **Review lessons.** Reviewers and admins have **Review lessons** in the account menu.
+  - Read the lesson as students will, see what changed since the published version, and where any AI output came
+    from.
+  - **Approve**, **Send back** with a note (it becomes a draft again, with the note shown to the author), or
+    **Reject** with a reason (final).
+- **Publish.** Admins publish approved versions from the studio or the review screen. Publishing waits until every
+  file the lesson uses has known rights and is checked, and lists the ones that aren't.
+- **Put back and unpublish.** A replaced or archived version can be put back in front of students; a published lesson
+  can be unpublished with a reason.
+- **Students read lessons.** Published lessons now appear under their topics, with equations, pictures, downloads
+  and practice questions to try. Paid chapters stay locked; nothing of their lessons is sent. The admin preview shows
+  the newest version of each topic, labelled.
+- One version at a time: while a version is in review or approved, a new draft waits.
+- content-service V5 (allowed moves, one version in progress); gateway route for `/api/review/lessons/**`; 9 schema
+  checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_9.md` (no new secrets).
+
+## Learning area — Phase 8 (writing lessons with AI)
+
+- **Write with AI** in the Content Studio, for the topic that is open.
+  - It shows which prompt applies, the approved knowledge records it will quote (only the category's own package;
+    AS leaves out A Level), the model and the estimated cost, and anything in the way.
+  - **Generate** queues the request and shows it while it is written.
+  - If a published or approved version already came from the same prompt, it asks before writing again.
+- **Checked output.** The reply must use only blocks the section allows, cite only the records it was given (never
+  A Level ones for AS), and stay within the prompt's length. Output that fails is kept to inspect but can't be used.
+- **Drafts only.** Ready output can be inserted at the cursor, put in place of the selection, added to the end of the
+  draft, or used to start a draft. It always stays a draft until review and publishing (next phase).
+- **Traceable.** Each draft records which prompts and models wrote parts of it, the knowledge records cited, the
+  package version and the AI cost. The exact texts the model saw can be read back.
+- Prompts that have been used can no longer be deleted (archive them instead).
+- knowledge-service V19 (`lesson_generation_request`); content-service records AI provenance on drafts. 11 schema
+  checks, contract updates, tests (including evidence from the real Cambridge package).
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_8.md` (no new secrets).
+
+## Learning area — Phase 7 (the Content Studio and lesson media)
+
+- **Write lessons.** Admin → Learning → *category* → **Content Studio**, or **Write** on any topic.
+  - Pick a subtopic and one of its topics; the editor offers only the blocks that topic's section allows: headings,
+    text with links, lists, tables, images, equations, callouts, summaries, dividers, practice questions and PDF
+    downloads.
+  - Drafts save themselves a few seconds after each change. Two people editing the same draft can't overwrite each
+    other unknowingly: the second is asked whose version to keep. Nothing typed is lost when the connection drops.
+  - The side panel shows the draft's checks, its versions and history, and the subtopic's approved knowledge records.
+- **Lesson rules on the server.** Every save is checked against the block list and the section, and anything else
+  (scripts, unknown formatting, unsafe links) is refused or dropped. A version that has left draft can never change.
+- **Media library.** Admin → Learning → *category* → **Media**.
+  - Upload images (PNG, JPEG, WebP) and PDFs. Images are cleaned on upload; PDFs with scripts or attachments are
+    refused.
+  - Record each file's alt text, caption, rights, licence and knowledge records, and mark it checked. A lesson can be
+    published (next phases) only with files whose rights are known and that are checked.
+  - Files in use can't be deleted.
+- content-service V4 (`content_document`, `document_version`, `version_event`, `media_asset`) and a `contentmedia`
+  volume; 29 schema checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_7.md` (no required secrets; one optional).
+
+## Learning area — Phase 6 (the prompt store)
+
+- **Prompts for each section.** Admin → Learning → *category* → **Prompts** (or **Prompts** on a section).
+  - Each section has its own prompts, grouped by key.
+  - A prompt applies to every category, the category, the knowledge package, a qualification (AS or A Level), a
+    subject, a chapter or a subtopic. For each key, the most specific prompt that is on applies.
+  - "Which prompt applies" shows the result for any subtopic, and the prompts it replaces.
+- **Versions.** Each save makes a new version that never changes afterwards. "Use version n" goes back to an older one.
+- **Safe templates.** Only whitelisted `{{variables}}` are allowed (shown beside the editor). Unknown ones are refused
+  before saving. Values are filled in as plain text.
+- **Settings per version.** Output format (lesson blocks, or JSON with a schema), knowledge used, qualification,
+  temperature, output limits.
+- **Briefs and preview.** Per-subtopic briefs fill `{{brief}}`. Preview renders a prompt for any subtopic.
+- **Customise.** Copies a prompt to a narrower scope without changing the original. Prompts can also be archived,
+  restored and deleted.
+- **Import prompts from the package.**
+  - The Cambridge P01 Learn prompt arrives with its 67 subtopic briefs.
+  - The 27 P02 Memory Booster prompts arrive turned off until their master framework is supplied.
+  - Repeating the import only adds versions where the package text changed.
+- knowledge-service V18 (`prompt`, `prompt_version`, `prompt_brief`); 26 schema checks, contract updates, tests
+  against the real package.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_6.md` (no new secrets).
+
+## Learning area — Phase 5 (page layouts, lesson pages and paid chapters)
+
+- **Lesson pages for students.** A subtopic opens from its chapter page and shows its sections and topics. Signed-in
+  students read the first chapter of every subject for free; visitors are asked to sign in.
+- **Scroll or Accordion, per chapter.** Admin → Learning → *category* → **Layout** on a chapter:
+  - choose the category default, Scroll or Accordion;
+  - for Accordion, choose one or several sections open at a time, and which section opens first;
+  - also on this page: the chapter's section order and visibility, Reset, a warning before leaving unsaved, and
+    Preview as a student.
+  - Changing the category's default layout says how many chapters follow it before saving.
+- **How each layout works.**
+  - Scroll: the sections run one after another, with a section index (sticky on wide screens, chips on phones).
+  - Accordion: the section headings are buttons, and the arrow keys, Home and End move between them.
+  - Previous and next links run through the subtopics in reading order.
+- **Paid chapters.**
+  - Plans gain **Learning (lessons)**: none (the default, so existing plans don't change), every category, or chosen
+    categories. Pricing shows it.
+  - What a student buys is copied onto their access, so later plan changes don't alter it. Manual grants can include
+    every lesson.
+  - A paid chapter is checked with the student's plan on every page. Without a plan, or when the plan can't be
+    checked, it shows its titles locked with a link to Plans, never its content.
+- subscription-service V8 (`learning_scope` on plans and entitlements, `plan_learning_category`,
+  `entitlement_learning_category`) and `POST /internal/learning-access-decisions`.
+- content-service V3 (`display_setting`, linked only to its chapter and section).
+- New identity client `content-service` (scope `billing.learning-access`).
+- 15 schema checks, contract updates, a browser test, a smoke check.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_5.md` (one new secret, `CONTENT_SERVICE_CLIENT_SECRET`).
+
+## Learning area — Phase 4 (sections and topics)
+
+- **Sections are data.** Every category with Learning starts with its own copy of nine sections: Learn, Memory
+  Booster, Don't Confuse, Image Challenge, Calculation Master, Practical Master, Active Recall, Exam Practice and
+  Mistake Revision.
+  - In Admin → Learning → *category* → **Sections**, the admin renames, reorders, turns off, hides from students,
+    deletes or adds sections.
+  - Each section has an icon and the kinds of blocks its pages may use.
+  - Missing defaults can be added back.
+  - Another category can have a completely different set.
+- **Overrides in the tree.** **Sections** on any subject, chapter or subtopic changes the order, names and visibility
+  for it and everything inside it, for example hiding Calculation Master in a chapter with no calculations. Anything
+  left on "Same as above" keeps following the category.
+- **Topics.** **Topics** on a subtopic opens its sections with their topics (for example Learn → Core Explanation, Key
+  Concepts, Worked Example). Topics can be added, edited, reordered and deleted, and copied to the rest of the chapter
+  or subject in one step. Duplicate titles are skipped.
+- content-service migration V2 (`section_definition` with the nine templates, `section_override`, `section_topic`),
+  17 schema checks, `contracts/lesson-blocks.json`, contract updates, a browser test.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_4.md` (no new secrets or containers).
+
+## Learning area — Phase 3 (knowledge packages)
+
+- **Knowledge packages, in Admin → Learning → *category*.**
+  - Upload a package zip (such as the Cambridge Biology 9700 developer handover).
+  - It is read safely and checked in full before anything is saved: files, JSON schemas, counts, hashes, manifest
+    hashes, allowed statuses, source lines and references (the same checks as the package's `verify_handover.py`).
+  - If any check fails, nothing is stored and the screen lists what failed.
+  - Canonical ids (`C01`, `C01-S02`, `C01-S02-K003`) are kept unchanged.
+  - History, QA and developer files are recorded by hash only and never used as knowledge.
+- **Versions.** A new version becomes the active one and older versions are kept. Any version can be made active
+  again. Importing the same version twice changes nothing.
+- **Browse the package.** Chapters, subtopics and records; each record shows the line of the approved chapter file it
+  comes from, with its links and mandatory prerequisites.
+- **Create chapters and subtopics** from the package in the lesson tree, as drafts, under the subject the admin
+  chooses. Running it again only updates titles; nothing is moved or deleted.
+- **Category isolation.** A category only ever sees its own packages; records are never looked up in another
+  category's package.
+- knowledge-service migration V17 (seven tables), 20 schema checks, contract updates for knowledge-service and
+  content-service. The real Cambridge package imports with 19 chapters, 67 subtopics and 391 records.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_3.md` (no new passwords or containers).
+
+## Learning area — Phase 2 (content-service)
+
+- **New Learn area, managed in Admin → Learning.** Per category, the admin sets:
+  - whether it shows under Learn;
+  - how many chapters per subject are free (default 1, the owner's decision);
+  - the default page layout (Scroll or Accordion; chapter pages arrive in Phase 5).
+- **Levels are data.** Each category chooses its own (Subject → Chapter → Subtopic, Grade → Unit, …), up to six, and
+  which one is the chapter level. Once the tree has items, only the names can change.
+- **Tree builder.**
+  - Add, edit, reorder and move items, and give each item a canonical id (for example `C01-S02`, used for knowledge
+    packages in Phase 3).
+  - Items move through Draft, Published, Hidden and Archived; publishing needs a published parent.
+  - A chapter can be marked always free or always paid.
+- **Learn for students and visitors.** The Learn link appears once a category has published items. It leads to the
+  category's subjects and chapters, with "Free" on the free ones, and to chapter pages listing their subtopics.
+- **Deleting a category** now also asks content-service. Published lesson items stop the deletion; draft ones are
+  removed with the category.
+- New service and database (ADR-021): content-service on port 8087, database `content`, migration V1, gateway route
+  `/api/lessons/**` and `/api/admin/lessons/**`, CI image, 17 schema checks, smoke checks, a browser test
+  (`06-learning`).
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_2.md` (new `CONTENT_DB_PASSWORD`, one script).
+
 ## Clean-up
 
 - **The "Create sample exam (O/L Science)" button is gone**, with its endpoint

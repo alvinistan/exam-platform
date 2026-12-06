@@ -656,6 +656,7 @@ paths:
                 studentId: { type: string, format: uuid }
                 endsAt: { type: string, format: date-time }
                 reason: { type: string, minLength: 3, maxLength: 500 }
+                learningScope: { type: string, enum: [NONE, ALL], default: ALL, description: Whether it also opens every category's paid Learn chapters. }
       responses:
         '201': { description: Granted from now until endsAt (at most 5 years)., content: { application/json: { schema: { $ref: '#/components/schemas/Entitlement' } } } }
         '400': { $ref: './common.yaml#/components/responses/BadRequest' }
@@ -683,6 +684,39 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /internal/learning-access-decisions:
+    post:
+      tags: [Internal]
+      operationId: decideLearningAccess
+      summary: Whether a student's plan opens a category's paid Learn chapters (content-service)
+      description: >-
+        Learning Phase 5. Needs a service token with scope billing.learning-access. Allowed when an active entitlement
+        has Learning scope ALL, or CATEGORIES including the category. Evaluated at request time; nothing is cached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, categoryId]
+              properties:
+                studentId: { type: string, format: uuid }
+                categoryId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The decision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed]
+                properties:
+                  allowed: { type: boolean }
+                  reason: { type: [string, 'null'], enum: [NO_PLAN, PLAN_EXCLUDES_LEARNING, null] }
+                  until: { type: [string, 'null'], format: date-time, description: When the access that allows it ends. }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /internal/access-decisions:
     post:
       tags: [Internal]
@@ -763,6 +797,7 @@ components:
         salePriceLkrMinor: { type: [integer, 'null'], description: 'The LKR price while a sale is on now; null otherwise.' }
         salePriceUsdMinor: { type: [integer, 'null'], description: 'The USD price while a sale is on now; null otherwise.' }
         saleEndsAt: { type: [string, 'null'], format: date-time, description: When the sale price ends. }
+        learning: { $ref: '#/components/schemas/PlanLearning' }
     Plan:
       type: object
       required: [id, code, name, scopeType, examIds, durationMonths, limits, active, displayOrder, version]
@@ -783,6 +818,7 @@ components:
         version: { type: integer, description: Send as If-Match when saving. }
         updatedAt: { type: string, format: date-time }
         sale: { $ref: '#/components/schemas/Sale' }
+        learning: { $ref: '#/components/schemas/PlanLearning' }
     Sale:
       type: object
       description: A lower price between two dates; all null when there is no sale.
@@ -814,6 +850,8 @@ components:
         salePriceUsdMinor: { type: [integer, 'null'], minimum: 100, description: Lower than priceUsdMinor. }
         saleStartsAt: { type: [string, 'null'], format: date-time }
         saleEndsAt: { type: [string, 'null'], format: date-time }
+        learningScope: { type: [string, 'null'], enum: [NONE, ALL, CATEGORIES, null], default: NONE }
+        learningCategoryIds: { type: [array, 'null'], maxItems: 100, description: 'CATEGORIES: at least one catalogue category; ignored otherwise.', items: { type: string, format: uuid } }
     ActivePlan:
       type: object
       required: [id, name, source, scopeType, limits, startsAt, endsAt, exams]
@@ -1033,6 +1071,14 @@ components:
         revokedAt: { type: [string, 'null'], format: date-time }
         revokedReason: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
+        learningScope: { type: string, enum: [NONE, ALL, CATEGORIES], description: 'Learning Phase 5; NONE for entitlements made before it (D8).' }
+    PlanLearning:
+      type: object
+      required: [scope, categoryIds]
+      description: Whether a plan also opens the Learn area's paid chapters (Learning Phase 5). Existing plans have NONE.
+      properties:
+        scope: { type: string, enum: [NONE, ALL, CATEGORIES] }
+        categoryIds: { type: array, description: Only for CATEGORIES (at least one)., items: { type: string, format: uuid } }
     Quote:
       type: object
       required: [currency, listPriceMinor, priceMinor, discountMinor, totalMinor]

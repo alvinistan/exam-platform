@@ -54,10 +54,10 @@ public class AdminEntitlementController {
 
     public record EntitlementView(UUID id, UUID studentId, String source, String state, OffsetDateTime startsAt,
                                   OffsetDateTime endsAt, String grantReason, UUID grantedBy, OffsetDateTime revokedAt,
-                                  String revokedReason, OffsetDateTime createdAt) {
+                                  String revokedReason, OffsetDateTime createdAt, String learningScope) {
         static EntitlementView of(EntitlementRow r, Instant now) {
             return new EntitlementView(r.id(), r.studentId(), r.source(), r.state(now), r.startsAt(), r.endsAt(),
-                    r.grantReason(), r.grantedBy(), r.revokedAt(), r.revokedReason(), r.createdAt());
+                    r.grantReason(), r.grantedBy(), r.revokedAt(), r.revokedReason(), r.createdAt(), r.learningScope());
         }
     }
 
@@ -68,8 +68,14 @@ public class AdminEntitlementController {
         return entitlements.list(studentId, 200).stream().map(r -> EntitlementView.of(r, now)).toList();
     }
 
+    /**
+     * @param learningScope whether the grant also unlocks every category's paid Learn chapters: ALL (the default for
+     *                      a new grant, which already covers every exam) or NONE
+     */
     public record GrantInput(@NotNull UUID studentId, @NotNull OffsetDateTime endsAt,
-                             @NotBlank @Size(min = 3, max = 500) String reason) {
+                             @NotBlank @Size(min = 3, max = 500) String reason,
+                             @jakarta.validation.constraints.Pattern(regexp = "NONE|ALL", message = "must be NONE or ALL")
+                             String learningScope) {
     }
 
     @PostMapping
@@ -85,9 +91,10 @@ public class AdminEntitlementController {
         }
         UUID id = UuidV7.generate();
         entitlements.insertManual(id, in.studentId(), OffsetDateTime.ofInstant(now, ZoneOffset.UTC), in.endsAt(),
-                in.reason().strip(), CurrentUser.id());
+                in.reason().strip(), CurrentUser.id(), in.learningScope() == null ? "ALL" : in.learningScope());
         audit.record(CurrentUser.id(), "ENTITLEMENT_GRANTED", "ENTITLEMENT", id,
-                Map.of("studentId", in.studentId().toString(), "endsAt", in.endsAt().toString(), "reason", in.reason().strip()));
+                Map.of("studentId", in.studentId().toString(), "endsAt", in.endsAt().toString(), "reason", in.reason().strip(),
+                        "learningScope", in.learningScope() == null ? "ALL" : in.learningScope()));
         EntitlementRow row = entitlements.lock(id).orElseThrow();
         return ResponseEntity.created(URI.create("/api/admin/billing/entitlements/" + id)).body(EntitlementView.of(row, now));
     }

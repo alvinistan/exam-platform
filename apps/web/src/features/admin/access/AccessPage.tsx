@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
+import { Alert, Badge, Button, Card, CheckboxField, Dialog, EmptyState, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
 import { accessKeys } from '@/features/access/api';
 import { MODES, modeLabels } from '@/features/exams/api';
 import { useUserNames } from '@/features/admin/questions/api';
@@ -219,11 +219,13 @@ function GrantForm() {
   const [studentId, setStudentId] = useState('');
   const [until, setUntil] = useState(inDays(30));
   const [reason, setReason] = useState('');
+  const [lessons, setLessons] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const grant = useMutation({
     // The end of the chosen day, in the administrator's time zone.
-    mutationFn: () => grantEntitlement(studentId, new Date(`${until}T23:59:59`).toISOString(), reason.trim()),
+    mutationFn: () =>
+      grantEntitlement(studentId, new Date(`${until}T23:59:59`).toISOString(), reason.trim(), lessons ? 'ALL' : 'NONE'),
     onSuccess: () => {
       const who = users.data?.items.find((u) => u.id === studentId)?.displayName ?? 'The student';
       setDone(`${who} has Premium until ${dateFormat.format(new Date(`${until}T12:00:00`))}.`);
@@ -273,6 +275,11 @@ function GrantForm() {
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
+      <CheckboxField
+        label="Also open every paid chapter in Learn"
+        checked={lessons}
+        onChange={(e) => setLessons(e.target.checked)}
+      />
       {(problem ?? (grant.isError ? errorText(grant.error) : null)) && (
         <p role="alert" className="text-[14px] text-danger-ink">
           {problem ?? errorText(grant.error)}

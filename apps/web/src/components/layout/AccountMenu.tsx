@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { ChartNoAxesColumn, ChevronDown, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { BookOpenCheck, ChartNoAxesColumn, ChevronDown, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { Avatar, Button, Skeleton } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 
@@ -90,6 +90,11 @@ export function AccountMenu() {
             {(hasRole('REVIEWER') || hasRole('ADMIN')) && (
               <Link to="/review" className={itemClass}>
                 <ClipboardCheck aria-hidden="true" className="size-4 text-muted" /> Review AI questions
+              </Link>
+            )}
+            {(hasRole('REVIEWER') || hasRole('ADMIN')) && (
+              <Link to="/review/lessons" className={itemClass}>
+                <BookOpenCheck aria-hidden="true" className="size-4 text-muted" /> Review lessons
               </Link>
             )}
             {hasRole('ADMIN') && (

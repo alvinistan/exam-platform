@@ -31,6 +31,9 @@ check "AI layer is reachable and protected"    401 /api/admin/ai/jobs
 check "AI overview is protected"               401 /api/admin/ai/overview
 check "review queue is protected"              401 /api/review/ai-questions
 check "guest exams answer (no visit yet)"      401 /api/guest/session
+check "Learn catalogue (content-service)"      200 /api/lessons/categories
+check "Learning admin is protected"            401 /api/admin/lessons/categories
+check "Lessons need a sign-in"                 401 /api/lessons/subtopics/00000000-0000-0000-0000-000000000000
 check "internal routes are not exposed"        404 /api/internal/events
 
 if [ -z "${SKIP_HEADERS:-}" ]; then

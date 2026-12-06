@@ -24,8 +24,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * student or guest has an attempt, nobody used or bought one, and no plan or offer includes them (owner's decision,
  * 30 Nov). Used exams are archived instead, so nothing a student did or paid for is lost.
  *
- * <p>The other services are asked first, with the admin's own sign-in; then knowledge-service lets go of the category;
- * then everything here is deleted in one transaction, and the files after it commits. Subjects that another exam also
+ * <p>The other services are asked first, with the admin's own sign-in; then knowledge-service lets go of the category
+ * and content-service removes its lesson tree (refused while a lesson is published, ADR-021); then everything here is
+ * deleted in one transaction, and the files after it commits. Subjects that another exam also
  * uses are kept, with their questions.
  */
 @Service
@@ -40,11 +41,11 @@ public class CategoryDeletion {
     /** What would be deleted, and why it can't be when {@code blockers} isn't empty. */
     public record Preview(UUID categoryId, String name, List<ExamItem> exams, int subjects, int topics, int questions,
                           int pictures, List<String> keptSubjects, OtherServices.KnowledgeCounts library,
-                          List<String> blockers) {
+                          OtherServices.LessonUsage lessons, List<String> blockers) {
     }
 
     public record Deleted(String name, int exams, int subjects, int topics, int questions, int pictures,
-                          int curriculaMoved) {
+                          int curriculaMoved, int lessonItemsRemoved) {
     }
 
     private record Scope(String name, List<ExamItem> exams, List<UUID> subjectIds, List<String> keptSubjects,
@@ -77,6 +78,7 @@ public class CategoryDeletion {
         Map<UUID, Integer> buyers = new LinkedHashMap<>();
         billing.exams().forEach(u -> buyers.put(u.examId(), u.students()));
         OtherServices.KnowledgeCounts library = others.knowledge(categoryId, authorization);
+        OtherServices.LessonUsage lessons = others.lessons(categoryId, authorization);
 
         List<String> blockers = new ArrayList<>();
         List<ExamItem> exams = new ArrayList<>();
@@ -97,9 +99,13 @@ public class CategoryDeletion {
             blockers.add(("PLAN".equals(s.kind()) ? "The plan “" : "The offer “") + s.name()
                     + "” includes these exams or this category. Remove them from it first.");
         }
+        if (lessons.publishedNodes() > 0) {
+            blockers.add("Learning has " + plural(lessons.publishedNodes(), "published lesson item") + " in this category."
+                    + " Unpublish them in Admin → Learning first.");
+        }
         int[] counts = counts(scope.topicIds());
         return new Preview(categoryId, scope.name(), exams, scope.subjectIds().size(), scope.topicIds().size(), counts[0],
-                counts[1], scope.keptSubjects(), library, blockers);
+                counts[1], scope.keptSubjects(), library, lessons, blockers);
     }
 
     /** Deletes the category after checking again; {@code typedName} must be the category's name. */
@@ -113,8 +119,9 @@ public class CategoryDeletion {
                     Map.of("blockers", p.blockers()));
         }
         int moved = others.detachKnowledge(categoryId, authorization);
+        int lessonItems = others.purgeLessons(categoryId, authorization).nodes();
         Set<String> files = new LinkedHashSet<>();
-        Deleted deleted = tx.execute(t -> purge(categoryId, actor, moved, files));
+        Deleted deleted = tx.execute(t -> purge(categoryId, actor, moved, lessonItems, files));
         for (String key : files) {
             try {
                 media.delete(key);
@@ -125,7 +132,7 @@ public class CategoryDeletion {
         return deleted;
     }
 
-    private Deleted purge(UUID categoryId, UUID actor, int curriculaMoved, Set<String> files) {
+    private Deleted purge(UUID categoryId, UUID actor, int curriculaMoved, int lessonItems, Set<String> files) {
         jdbc.sql("SELECT id FROM catalog.exam_category WHERE id = :c FOR UPDATE").param("c", categoryId)
                 .query(UUID.class).optional()
                 .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Category not found."));
@@ -189,10 +196,10 @@ public class CategoryDeletion {
         }
         outbox.publish("ExamCategory", categoryId, "CategoryDeleted", Map.of("categoryId", categoryId.toString()));
         Deleted deleted = new Deleted(scope.name(), exams.length, subjects.length, topics.length, counts[0], files.size(),
-                curriculaMoved);
+                curriculaMoved, lessonItems);
         audit.record(actor, "CATEGORY_DELETED", "CATEGORY", categoryId, Map.of("name", scope.name(), "exams",
                 scope.exams().stream().map(ExamItem::title).toList(), "subjects", subjects.length, "topics", topics.length,
-                "questions", counts[0], "pictures", files.size(), "curriculaMoved", curriculaMoved));
+                "questions", counts[0], "pictures", files.size(), "curriculaMoved", curriculaMoved, "lessonItemsRemoved", lessonItems));
         return deleted;
     }
 

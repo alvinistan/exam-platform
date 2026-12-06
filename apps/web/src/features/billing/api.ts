@@ -12,6 +12,14 @@ export interface Limits {
   adaptive: number | null;
 }
 
+export type LearningScope = 'NONE' | 'ALL' | 'CATEGORIES';
+
+/** Whether a plan also opens the Learn area's paid chapters: none, every category, or the listed ones. */
+export interface PlanLearning {
+  scope: LearningScope;
+  categoryIds: string[];
+}
+
 /** contracts/openapi/subscription-service.yaml → PublicPlan. Prices, scope and limits are set by administrators. */
 export interface PublicPlan {
   id: string;
@@ -30,6 +38,8 @@ export interface PublicPlan {
   salePriceLkrMinor: number | null;
   salePriceUsdMinor: number | null;
   saleEndsAt: string | null;
+  /** Missing from a subscription-service older than Learning Phase 5: treat as none. */
+  learning?: PlanLearning;
 }
 
 export const priceIn = (p: Pick<PublicPlan, 'priceLkrMinor' | 'priceUsdMinor'>, currency: Currency) =>

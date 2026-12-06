@@ -39,6 +39,7 @@ catalog:
     assessment-url: ${ASSESSMENT_SERVICE_URL:http://localhost:8083}
     subscription-url: ${SUBSCRIPTION_SERVICE_URL:http://localhost:8085}
     knowledge-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
+    content-url: ${CONTENT_SERVICE_URL:http://localhost:8087}
   media:
     dir: ${CATALOG_MEDIA_DIR:./data/media}
     # Base64, at least 32 bytes. Empty locally: a temporary key is generated (media URLs break on restart).
