@@ -26,8 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Lesson documents and their versions (DESIGN §3.5). Each section topic has at most one document; a document has at
- * most one draft, which is the only version whose content changes. Phase 7 creates, saves and discards drafts; moving a
- * version through review and publication is Phase 9.
+ * most one draft, which is the only version whose content changes. Phase 7 creates, saves and discards drafts; Phase 9
+ * ({@link LessonReviewService}) moves a version through review and publication. A document has at most one version in
+ * progress — a draft, a version in review, or an approved one waiting to be published — so a new draft waits until
+ * that one is published, sent back or rejected.
  *
  * <p>Every save checks the body against the block allowlist and the topic's section, and refuses it with the list of
  * problems when it doesn't pass. A body that passes may still have warnings (for example an image whose rights are
@@ -66,7 +68,8 @@ public class DocumentService {
                         UUID actorId, OffsetDateTime createdAt) {
     }
 
-    public record Document(UUID id, Version draft, VersionHeader published, List<VersionHeader> versions,
+    /** @param pending the version in review or approved and waiting to be published, if any */
+    public record Document(UUID id, Version draft, Version pending, VersionHeader published, List<VersionHeader> versions,
                            List<Event> events) {
     }
 
@@ -76,7 +79,8 @@ public class DocumentService {
 
     /** A topic's document state, for lists. */
     public record TopicState(UUID topicId, UUID documentId, Integer draftNumber, String draftValidation,
-                             Integer publishedNumber, OffsetDateTime updatedAt) {
+                             Integer pendingNumber, String pendingStatus, Integer publishedNumber,
+                             OffsetDateTime updatedAt) {
     }
 
     private final JdbcClient jdbc;
@@ -107,6 +111,9 @@ public class DocumentService {
         if (document.draft() != null) {
             keys.addAll(document.draft().mediaKeys());
         }
+        if (document.pending() != null) {
+            keys.addAll(document.pending().mediaKeys());
+        }
         if (document.published() != null) {
             keys.addAll(version(documentId.get(), document.published().number()).mediaKeys());
         }
@@ -129,18 +136,21 @@ public class DocumentService {
         return jdbc.sql("""
                         SELECT t.id AS topic_id, d.id AS document_id,
                                dr.number AS draft_number, dr.validation_status AS draft_validation,
+                               pe.number AS pending_number, pe.status AS pending_status,
                                pub.number AS published_number,
-                               greatest(dr.updated_at, pub.updated_at) AS updated_at
+                               greatest(dr.updated_at, pe.updated_at, pub.updated_at) AS updated_at
                           FROM section_topic t
                           LEFT JOIN content_document d ON d.section_topic_id = t.id
                           LEFT JOIN document_version dr ON dr.document_id = d.id AND dr.status = 'DRAFT'
+                          LEFT JOIN document_version pe ON pe.document_id = d.id AND pe.status IN ('IN_REVIEW', 'APPROVED')
                           LEFT JOIN document_version pub ON pub.document_id = d.id AND pub.status = 'PUBLISHED'
                          WHERE t.node_id = :n
                          ORDER BY t.position""")
                 .param("n", nodeId)
                 .query((rs, i) -> new TopicState(rs.getObject("topic_id", UUID.class),
                         rs.getObject("document_id", UUID.class), (Integer) rs.getObject("draft_number"),
-                        rs.getString("draft_validation"), (Integer) rs.getObject("published_number"),
+                        rs.getString("draft_validation"), (Integer) rs.getObject("pending_number"),
+                        rs.getString("pending_status"), (Integer) rs.getObject("published_number"),
                         rs.getObject("updated_at", OffsetDateTime.class)))
                 .list();
     }
@@ -162,9 +172,7 @@ public class DocumentService {
                     .param("id", id).param("t", topicId).param("c", topic.categoryId()).param("actor", actor).update();
             return id;
         });
-        if (draftRow(documentId).isPresent()) {
-            throw new ApiException(ProblemCode.CONFLICT, "This topic already has a draft. Open it, or discard it first.");
-        }
+        refuseWhileInProgress(documentId);
         Version base = null;
         if (fromNumber != null) {
             base = version(documentId, fromNumber);
@@ -185,9 +193,7 @@ public class DocumentService {
     /** Inserts the document's draft. A body that no longer fits the section is kept, marked FAILED, to be fixed. */
     private UUID openDraft(UUID documentId, TopicInfo topic, JsonNode body, UUID baseId, String sourceType, String note,
                            UUID actor) {
-        if (draftRow(documentId).isPresent()) {
-            throw new ApiException(ProblemCode.CONFLICT, "This topic already has a draft. Open it, or discard it first.");
-        }
+        refuseWhileInProgress(documentId);
         Checked checked = check(topic, body);
         // numbers are never reused, not even a discarded draft's (its events keep it)
         int number = jdbc.sql("""
@@ -440,6 +446,43 @@ public class DocumentService {
                 .param("n", nodeId).query(Integer.class).single();
     }
 
+    // --- used by review and publishing (Phase 9) ----------------------------------------------------------------------
+
+    /** The topic a document belongs to. */
+    TopicInfo topicOfDocument(UUID documentId) {
+        UUID topicId = jdbc.sql("SELECT section_topic_id FROM content_document WHERE id = :d").param("d", documentId)
+                .query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Document not found."));
+        return topic(topicId);
+    }
+
+    /**
+     * Checks a draft again just before it goes to review (its section or its media may have changed since it was
+     * saved) and stores the result. Returns the problems and warnings.
+     */
+    List<Check> recheckDraft(Version draft, TopicInfo topic) {
+        Checked checked = check(topic, draft.body());
+        List<Check> report = new ArrayList<>(checked.report());
+        if (checked.result().valid() && checked.result().empty()) {
+            report.add(0, new Check("ERROR", "EMPTY", "This lesson has no content yet; write something before sending "
+                    + "it for review.", null));
+        }
+        jdbc.sql("""
+                UPDATE document_version SET validation_status = :status, validation_report = CAST(:report AS jsonb)
+                 WHERE id = :id AND status = 'DRAFT'""")
+                .param("id", draft.id()).param("status", checked.status())
+                .param("report", json.writeValueAsString(checked.report())).update();
+        return report;
+    }
+
+    Version versionOf(UUID id) {
+        return versionById(id);
+    }
+
+    void recordEvent(UUID documentId, Version v, String action, String from, String to, String note, UUID actor) {
+        event(documentId, v.id(), v.number(), action, from, to, note, actor);
+    }
+
     // --- checks -----------------------------------------------------------------------------------------------------
 
     private record Checked(LessonBody.Result result, String status, List<Check> report) {
@@ -528,6 +571,24 @@ public class DocumentService {
                 .query(UUID.class).optional();
     }
 
+    /** A new draft waits for the version in progress (a draft, or one in review or approved). */
+    private void refuseWhileInProgress(UUID documentId) {
+        String status = jdbc.sql("""
+                        SELECT status FROM document_version
+                         WHERE document_id = :d AND status IN ('DRAFT', 'IN_REVIEW', 'APPROVED')""")
+                .param("d", documentId).query(String.class).optional().orElse(null);
+        if ("DRAFT".equals(status)) {
+            throw new ApiException(ProblemCode.CONFLICT, "This topic already has a draft. Open it, or discard it first.");
+        }
+        if (status != null) {
+            throw new ApiException(ProblemCode.CONFLICT, "IN_REVIEW".equals(status)
+                    ? "This topic has a version in review. It must be approved and published, sent back or rejected "
+                            + "before a new draft starts."
+                    : "This topic has an approved version waiting to be published. Publish it first, then start a new "
+                            + "draft.");
+        }
+    }
+
     private Optional<UUID> draftRow(UUID documentId) {
         return jdbc.sql("SELECT id FROM document_version WHERE document_id = :d AND status = 'DRAFT'")
                 .param("d", documentId).query(UUID.class).optional();
@@ -545,6 +606,8 @@ public class DocumentService {
                         rs.getObject("updated_at", OffsetDateTime.class), rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
         Version draft = draftRow(documentId).map(this::versionById).orElse(null);
+        Version pending = versions.stream().filter(v -> "IN_REVIEW".equals(v.status()) || "APPROVED".equals(v.status()))
+                .findFirst().map(v -> versionById(v.id())).orElse(null);
         VersionHeader published = versions.stream().filter(v -> "PUBLISHED".equals(v.status())).findFirst().orElse(null);
         List<Event> events = jdbc.sql("""
                         SELECT id, version_number, action, from_status, to_status, note, actor_id, created_at
@@ -555,7 +618,7 @@ public class DocumentService {
                         rs.getString("note"), rs.getObject("actor_id", UUID.class),
                         rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
-        return new Document(documentId, draft, published, versions, events);
+        return new Document(documentId, draft, pending, published, versions, events);
     }
 
     public Version version(UUID documentId, int number) {

@@ -61,6 +61,12 @@ export const CategoryWorkspacePage = lazy(() =>
 export const ReviewQueuePage = lazy(() =>
   import('@/features/review/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage })),
 );
+export const LessonReviewQueuePage = lazy(() =>
+  import('@/features/review/lessons/LessonReviewQueuePage').then((m) => ({ default: m.LessonReviewQueuePage })),
+);
+export const LessonReviewPage = lazy(() =>
+  import('@/features/review/lessons/LessonReviewPage').then((m) => ({ default: m.LessonReviewPage })),
+);
 export const ReviewQuestionPage = lazy(() =>
   import('@/features/review/ReviewQuestionPage').then((m) => ({ default: m.ReviewQuestionPage })),
 );

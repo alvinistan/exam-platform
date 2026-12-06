@@ -23,6 +23,8 @@ import {
   CategoriesPage,
   ReviewQueuePage,
   ReviewQuestionPage,
+  LessonReviewQueuePage,
+  LessonReviewPage,
   CategoryWorkspacePage,
   CheckoutCancelPage,
   CheckoutPage,
@@ -188,6 +190,22 @@ export const routes: RouteObject[] = [
         element: (
           <RequireRole role={['ADMIN', 'REVIEWER']}>
             <ReviewQueuePage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'review/lessons',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <LessonReviewQueuePage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'review/lessons/:documentId/:number',
+        element: (
+          <RequireRole role={['ADMIN', 'REVIEWER']}>
+            <LessonReviewPage />
           </RequireRole>
         ),
       },

@@ -102,6 +102,55 @@ export interface CategoryAccess {
   until: string | null;
 }
 
+/** A lesson as students read it (Learning Phase 9); in an admin preview, the newest version in any state. */
+export interface Lesson {
+  versionNumber: number;
+  status: 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'PUBLISHED';
+  /** A TipTap document of the blocks in contracts/lesson-blocks.json, checked by the server. */
+  body: LessonNode;
+  publishedAt: string | null;
+}
+
+/** A node of a lesson body (TipTap JSON). */
+export interface LessonNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: LessonNode[];
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+
+/** A file a lesson uses, with a link that works for a few minutes. */
+export interface LessonFile {
+  key: string;
+  contentType: 'image/png' | 'image/jpeg' | 'application/pdf';
+  width: number | null;
+  height: number | null;
+  sizeBytes: number;
+  fileName: string | null;
+  altText: string | null;
+  caption: string | null;
+  attribution: string | null;
+  url: string;
+}
+
+export interface TopicLesson {
+  id: string;
+  title: string;
+  description: string | null;
+  /** Null while the lesson is being written. */
+  lesson: Lesson | null;
+}
+
+/** contracts/openapi/content-service.yaml → SectionLessons. */
+export interface SectionLessons {
+  nodeId: string;
+  sectionId: string;
+  preview: boolean;
+  topics: TopicLesson[];
+  media: Record<string, LessonFile>;
+}
+
 export const learningKeys = {
   all: ['learning'] as const,
   categories: () => [...learningKeys.all, 'categories'] as const,
@@ -110,7 +159,22 @@ export const learningKeys = {
   subtopic: (nodeId: string) => [...learningKeys.all, 'subtopic', nodeId] as const,
   access: (categoryId: string) => [...learningKeys.all, 'access', categoryId] as const,
   preview: (nodeId: string) => [...learningKeys.all, 'preview', nodeId] as const,
+  section: (path: string) => [...learningKeys.all, 'section', path] as const,
 };
+
+/**
+ * One section's lessons, from the path the page gives (the student's, or the admin preview's). Media links last a few
+ * minutes, so the result is fetched again after five.
+ */
+export function useSectionLessons(path: string, enabled: boolean) {
+  return useQuery({
+    queryKey: learningKeys.section(path),
+    queryFn: ({ signal }) => apiFetch<SectionLessons>(path, { signal }),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
 
 /** Categories with published lessons; the Learn link shows only when there is at least one. */
 export function useLearningCategories() {

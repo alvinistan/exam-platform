@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: content-service
-  version: 0.2.0
+  version: 0.3.0
   description: >-
     Learning area (ADR-021): per-category Learning settings, the levels and items of each category's lesson tree, and
     the public Learn catalogue. Routed under /api/lessons and /api/admin/lessons. Operations tagged "Planned" are the
@@ -17,6 +17,8 @@ tags:
     description: The public Learn catalogue (no sign-in needed to browse)
   - name: Admin lessons
     description: Learning settings, tree levels and tree items (ADMIN)
+  - name: Lesson review
+    description: Reviewing lesson versions (ADMIN or REVIEWER; publishing is ADMIN only, under Admin lessons)
   - name: Planned
     description: Designed, not implemented yet
 security:
@@ -679,14 +681,20 @@ paths:
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/lessons/subtopics/{nodeId}/sections/{sectionId}:
     get:
-      tags: [Planned]
+      tags: [Lessons]
       operationId: getLessonSectionContent
-      summary: (Phase 9, with publishing) Published topic bodies of one section; locked without access
+      summary: The published lessons of one section of a subtopic (Learning Phase 9)
+      description: >-
+        The same access rule as the page: a free chapter is open; any other asks subscription-service and answers 403
+        SUBSCRIPTION_REQUIRED with `reason` (NO_PLAN, PLAN_EXCLUDES_LEARNING or UNAVAILABLE) when it says no or can't be
+        asked. 404 when the subtopic isn't published or the section isn't shown on it. Topics for admins only are left
+        out; a topic without a published version has `lesson` null. Media come with short-lived signed links and only
+        what students need.
       parameters:
         - { $ref: '#/components/parameters/NodeId' }
         - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: Topics with their published version. }
+        '200': { description: The section's topics., content: { application/json: { schema: { $ref: '#/components/schemas/SectionLessons' } } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
@@ -749,6 +757,22 @@ paths:
       responses:
         '200': { description: The page (preview true)., content: { application/json: { schema: { $ref: '#/components/schemas/SubtopicPage' } } } }
         '400': { description: "The item isn't on the deepest level.", content: { application/problem+json: { schema: { $ref: './common.yaml#/components/schemas/Problem' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/nodes/{nodeId}/sections/{sectionId}/preview:
+    get:
+      tags: [Admin lessons]
+      operationId: previewSectionLessons
+      summary: A section's lessons for the preview, newest version of each topic in any state
+      description: >-
+        Per topic, the draft if there is one, else the version in review or approved, else the published one; `status`
+        says which. Topics for admins only are included. No access check.
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The section (preview true)., content: { application/json: { schema: { $ref: '#/components/schemas/SectionLessons' } } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
@@ -877,6 +901,164 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/documents/{documentId}/submit:
+    post:
+      tags: [Admin lessons]
+      operationId: submitLessonDraft
+      summary: Send the draft for review (Learning Phase 9)
+      description: >-
+        The draft is checked again first; one with problems, or an empty one, answers 400 with `checks`. A stale
+        If-Match answers 409. While a version is in review or approved, no new draft can start.
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: If-Match, in: header, required: true, description: The draft's edit version you last saw., schema: { type: string, examples: ['"4"'] } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The topic's document now., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/documents/{documentId}/versions/{number}/publish:
+    post:
+      tags: [Admin lessons]
+      operationId: publishLessonVersion
+      summary: Publish an approved version; the one students saw becomes SUPERSEDED
+      description: >-
+        Refused with 409 PUBLISH_BLOCKED and `mediaProblems` while any file the version uses has unknown rights, isn't
+        checked, or is gone.
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The topic's document now., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/documents/{documentId}/versions/{number}/rollback:
+    post:
+      tags: [Admin lessons]
+      operationId: rollBackLessonVersion
+      summary: Put a version published before (SUPERSEDED or ARCHIVED) back in front of students
+      description: Its media are checked again as for publishing.
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The topic's document now., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/documents/{documentId}/unpublish:
+    post:
+      tags: [Admin lessons]
+      operationId: unpublishLesson
+      summary: Take the published version away from students (it becomes ARCHIVED; a note is required)
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The topic's document now., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/review/lessons/queue:
+    get:
+      tags: [Lesson review]
+      operationId: listLessonReviewQueue
+      summary: Versions waiting for a review (IN_REVIEW) or for publishing (APPROVED), oldest first
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [IN_REVIEW, APPROVED], default: IN_REVIEW } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200': { description: The queue., content: { application/json: { schema: { $ref: '#/components/schemas/LessonQueue' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/review/lessons/documents/{documentId}/versions/{number}:
+    get:
+      tags: [Lesson review]
+      operationId: getLessonReview
+      summary: A version to review, the published one to compare with, their media and the document's history
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: The version., content: { application/json: { schema: { $ref: '#/components/schemas/LessonReviewView' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/review/lessons/documents/{documentId}/versions/{number}/approve:
+    post:
+      tags: [Lesson review]
+      operationId: approveLessonVersion
+      summary: Approve a version in review
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The version now., content: { application/json: { schema: { $ref: '#/components/schemas/LessonReviewView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/review/lessons/documents/{documentId}/versions/{number}/send-back:
+    post:
+      tags: [Lesson review]
+      operationId: sendBackLessonVersion
+      summary: Send a version in review back to a draft (a note is required)
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The version now., content: { application/json: { schema: { $ref: '#/components/schemas/LessonReviewView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/review/lessons/documents/{documentId}/versions/{number}/reject:
+    post:
+      tags: [Lesson review]
+      operationId: rejectLessonVersion
+      summary: Reject a version in review; final (a note is required)
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/VersionNote' } } }
+      responses:
+        '200': { description: The version now., content: { application/json: { schema: { $ref: '#/components/schemas/LessonReviewView' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
   /api/admin/lessons/documents/{documentId}/versions/{number}:
     get:
       tags: [Admin lessons]
@@ -1115,60 +1297,149 @@ components:
             knowledgeIds: { type: array, items: { type: string }, description: Knowledge records cited by its AI output. }
             packageVersion: { type: [string, 'null'], examples: [cambridge-biology-9700@1.1] }
             costUsd: { type: number }
+    LessonTopicInfo:
+      type: object
+      required: [topicId, title, description, nodeId, nodeTitle, nodeExternalId, sectionId, sectionKey, sectionName, categoryId, allowedBlocks]
+      properties:
+        topicId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        nodeId: { type: string, format: uuid }
+        nodeTitle: { type: string }
+        nodeExternalId: { type: [string, 'null'] }
+        sectionId: { type: string, format: uuid }
+        sectionKey: { type: string }
+        sectionName: { type: string }
+        categoryId: { type: string, format: uuid }
+        allowedBlocks: { type: array, items: { type: string }, description: The section's blocks (contracts/lesson-blocks.json keys). }
     TopicDocument:
       type: object
       required: [topic, document, media]
       properties:
-        topic:
-          type: object
-          required: [topicId, title, description, nodeId, nodeTitle, nodeExternalId, sectionId, sectionKey, sectionName, categoryId, allowedBlocks]
-          properties:
-            topicId: { type: string, format: uuid }
-            title: { type: string }
-            description: { type: [string, 'null'] }
-            nodeId: { type: string, format: uuid }
-            nodeTitle: { type: string }
-            nodeExternalId: { type: [string, 'null'] }
-            sectionId: { type: string, format: uuid }
-            sectionKey: { type: string }
-            sectionName: { type: string }
-            categoryId: { type: string, format: uuid }
-            allowedBlocks: { type: array, items: { type: string }, description: The section's blocks (contracts/lesson-blocks.json keys). }
+        topic: { $ref: '#/components/schemas/LessonTopicInfo' }
         document:
           oneOf:
             - type: 'null'
             - type: object
-              required: [id, draft, published, versions, events]
+              required: [id, draft, pending, published, versions, events]
               properties:
                 id: { type: string, format: uuid }
                 draft: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/DocumentVersion' }] }
+                pending:
+                  description: The version in review, or approved and waiting to be published (at most one, and never beside a draft).
+                  oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/DocumentVersion' }]
                 published: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VersionHeader' }] }
                 versions: { type: array, items: { $ref: '#/components/schemas/VersionHeader' } }
-                events:
-                  type: array
-                  items:
-                    type: object
-                    required: [id, versionNumber, action, fromStatus, toStatus, note, actorId, createdAt]
-                    properties:
-                      id: { type: string, format: uuid }
-                      versionNumber: { type: integer }
-                      action: { type: string, enum: [DRAFT_CREATED, DRAFT_DISCARDED, SUBMITTED, APPROVED, SENT_BACK, REJECTED, PUBLISHED, ROLLED_BACK, UNPUBLISHED] }
-                      fromStatus: { type: [string, 'null'] }
-                      toStatus: { type: [string, 'null'] }
-                      note: { type: [string, 'null'] }
-                      actorId: { type: [string, 'null'], format: uuid }
-                      createdAt: { type: string, format: date-time }
+                events: { type: array, items: { $ref: '#/components/schemas/VersionEvent' } }
         media: { type: object, additionalProperties: { $ref: '#/components/schemas/LessonMedia' } }
+    VersionEvent:
+      type: object
+      required: [id, versionNumber, action, fromStatus, toStatus, note, actorId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        versionNumber: { type: integer }
+        action: { type: string, enum: [DRAFT_CREATED, DRAFT_DISCARDED, SUBMITTED, APPROVED, SENT_BACK, REJECTED, PUBLISHED, ROLLED_BACK, UNPUBLISHED] }
+        fromStatus: { type: [string, 'null'] }
+        toStatus: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        actorId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
     TopicDocumentState:
       type: object
-      required: [topicId, documentId, draftNumber, draftValidation, publishedNumber, updatedAt]
+      required: [topicId, documentId, draftNumber, draftValidation, pendingNumber, pendingStatus, publishedNumber, updatedAt]
       properties:
         topicId: { type: string, format: uuid }
         documentId: { type: [string, 'null'], format: uuid }
         draftNumber: { type: [integer, 'null'] }
         draftValidation: { type: [string, 'null'] }
+        pendingNumber: { type: [integer, 'null'] }
+        pendingStatus: { type: [string, 'null'], enum: [IN_REVIEW, APPROVED, null] }
         publishedNumber: { type: [integer, 'null'] }
         updatedAt: { type: [string, 'null'], format: date-time }
+    VersionNote:
+      type: object
+      properties:
+        note: { type: [string, 'null'], maxLength: 2000, description: Kept with the version event; required where the operation says so. }
+    LessonQueue:
+      type: object
+      required: [items, total]
+      properties:
+        total: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [documentId, versionId, number, status, sourceType, validationStatus, topicId, topicTitle, nodeId, nodeTitle, nodeExternalId, sectionName, categoryId, publishedNumber, submittedAt, submittedBy]
+            properties:
+              documentId: { type: string, format: uuid }
+              versionId: { type: string, format: uuid }
+              number: { type: integer }
+              status: { type: string, enum: [IN_REVIEW, APPROVED] }
+              sourceType: { type: string, enum: [MANUAL, AI, IMPORT, MIXED] }
+              validationStatus: { type: string }
+              topicId: { type: string, format: uuid }
+              topicTitle: { type: string }
+              nodeId: { type: string, format: uuid }
+              nodeTitle: { type: string }
+              nodeExternalId: { type: [string, 'null'] }
+              sectionName: { type: string }
+              categoryId: { type: string, format: uuid }
+              publishedNumber: { type: [integer, 'null'], description: The version it would replace. }
+              submittedAt: { type: [string, 'null'], format: date-time }
+              submittedBy: { type: [string, 'null'], format: uuid }
+    LessonReviewView:
+      type: object
+      required: [topic, documentId, version, published, media, events]
+      properties:
+        topic: { $ref: '#/components/schemas/LessonTopicInfo' }
+        documentId: { type: string, format: uuid }
+        version: { $ref: '#/components/schemas/DocumentVersion' }
+        published: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/DocumentVersion' }] }
+        media: { type: object, additionalProperties: { $ref: '#/components/schemas/LessonMedia' } }
+        events: { type: array, items: { $ref: '#/components/schemas/VersionEvent' } }
+    SectionLessons:
+      type: object
+      required: [nodeId, sectionId, preview, topics, media]
+      properties:
+        nodeId: { type: string, format: uuid }
+        sectionId: { type: string, format: uuid }
+        preview: { type: boolean }
+        topics:
+          type: array
+          items:
+            type: object
+            required: [id, title, description, lesson]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              description: { type: [string, 'null'] }
+              lesson:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [versionNumber, status, body, publishedAt]
+                    properties:
+                      versionNumber: { type: integer }
+                      status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED], description: PUBLISHED for students; any in a preview. }
+                      body: { $ref: '#/components/schemas/LessonBody' }
+                      publishedAt: { type: [string, 'null'], format: date-time }
+        media:
+          type: object
+          description: The files the lessons use, keyed by media key.
+          additionalProperties:
+            type: object
+            required: [key, contentType, width, height, sizeBytes, fileName, altText, caption, attribution, url]
+            properties:
+              key: { type: string }
+              contentType: { type: string, enum: [image/png, image/jpeg, application/pdf] }
+              width: { type: [integer, 'null'] }
+              height: { type: [integer, 'null'] }
+              sizeBytes: { type: integer }
+              fileName: { type: [string, 'null'] }
+              altText: { type: [string, 'null'] }
+              caption: { type: [string, 'null'] }
+              attribution: { type: [string, 'null'] }
+              url: { type: string, description: A signed link valid for a few minutes. }
     RightsStatus:
       type: string
       enum: [OWNED, LICENSED, CC_BY, CC_BY_SA, CC_BY_NC_SA, PUBLIC_DOMAIN, UNKNOWN]

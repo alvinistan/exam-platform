@@ -494,7 +494,7 @@ deny content "an open section from another category" "UPDATE display_setting SET
 ok   content "deleting the open section keeps the row" "BEGIN; DELETE FROM section_definition WHERE id='$LSD'; DO \$\$ BEGIN IF (SELECT default_expanded_section_id FROM display_setting WHERE node_id='$LND') IS NOT NULL THEN RAISE EXCEPTION 'kept'; END IF; END \$\$; ROLLBACK"
 ok   content "deleting the chapter removes its layout" "BEGIN; DELETE FROM learning_node WHERE id='$LND'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM display_setting) THEN RAISE EXCEPTION 'left'; END IF; END \$\$; ROLLBACK"
 
-echo "== content: documents, versions and media (Learning Phase 7)"
+echo "== content: documents, versions, review and media (Learning Phases 7 and 9)"
 LTP=88000000-0000-0000-0000-000000000001; LDOC=88000000-0000-0000-0000-000000000002
 LV1=88000000-0000-0000-0000-000000000011; LV2=88000000-0000-0000-0000-000000000012
 IMG=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png; PDFK=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf
@@ -516,6 +516,13 @@ deny content "a second draft"                    "${DV} (gen_random_uuid(),'$LDO
 deny content "a body that isn't a document"     "${DV} (gen_random_uuid(),'$LDOC',2,'APPROVED','[]')"
 ok   content "a draft's content changes"        "UPDATE document_version SET body='{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}', media_keys=ARRAY['$IMG'] WHERE id='$LV1'"
 deny content "a failed draft can't go to review" "UPDATE document_version SET validation_status='FAILED', status='IN_REVIEW' WHERE id='$LV1'"
+deny content "a draft can't skip review"         "UPDATE document_version SET status='PUBLISHED' WHERE id='$LV1'"
+deny content "a draft can't approve itself"      "UPDATE document_version SET status='APPROVED' WHERE id='$LV1'"
+ok   content "a draft goes to review"            "UPDATE document_version SET status='IN_REVIEW' WHERE id='$LV1'"
+deny content "a draft beside one in review"      "${DV} (gen_random_uuid(),'$LDOC',2,'DRAFT','{\"type\":\"doc\"}')"
+ok   content "sent back and resubmitted"         "UPDATE document_version SET status='DRAFT' WHERE id='$LV1'; UPDATE document_version SET status='IN_REVIEW' WHERE id='$LV1'"
+ok   content "approved"                          "UPDATE document_version SET status='APPROVED' WHERE id='$LV1'"
+deny content "an approved version can't go back to draft" "UPDATE document_version SET status='DRAFT' WHERE id='$LV1'"
 ok   content "a draft is published"              "UPDATE document_version SET status='PUBLISHED' WHERE id='$LV1'"
 deny content "a published body is frozen"        "UPDATE document_version SET body='{\"type\":\"doc\"}' WHERE id='$LV1'"
 deny content "a published report is frozen"     "UPDATE document_version SET validation_status='WARNINGS' WHERE id='$LV1'"
@@ -523,6 +530,8 @@ deny content "a version keeps its number"        "UPDATE document_version SET nu
 deny content "a second published version"       "${DV} (gen_random_uuid(),'$LDOC',3,'PUBLISHED','{\"type\":\"doc\"}')"
 deny content "a published version can't be deleted" "DELETE FROM document_version WHERE id='$LV1'"
 ok   content "a new draft beside it"             "${DV} ('$LV2','$LDOC',2,'DRAFT','{\"type\":\"doc\"}')"
+ok   content "unpublish and publish again"       "BEGIN; UPDATE document_version SET status='ARCHIVED' WHERE id='$LV1'; UPDATE document_version SET status='PUBLISHED' WHERE id='$LV1'; ROLLBACK"
+deny content "a rejected version stays rejected" "BEGIN; UPDATE document_version SET status='IN_REVIEW' WHERE id='$LV2'; UPDATE document_version SET status='REJECTED' WHERE id='$LV2'; UPDATE document_version SET status='DRAFT' WHERE id='$LV2'; ROLLBACK"
 EV="INSERT INTO version_event (id,document_id,version_id,version_number,action,from_status,to_status) VALUES"
 ok   content "events for both versions"          "${EV} (gen_random_uuid(),'$LDOC','$LV1',1,'PUBLISHED','APPROVED','PUBLISHED'),(gen_random_uuid(),'$LDOC','$LV2',2,'DRAFT_CREATED',NULL,'DRAFT')"
 deny content "an unknown event"                  "${EV} (gen_random_uuid(),'$LDOC','$LV2',2,'DELETED',NULL,NULL)"

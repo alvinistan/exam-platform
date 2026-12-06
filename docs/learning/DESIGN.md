@@ -448,11 +448,11 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Area | Endpoints (prefix) |
 |---|---|
 | Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
-| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies, with publishing in Phase 9; Accordion loads on expand, Scroll loads in order) |
+| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (published topic bodies; Accordion loads on expand, Scroll loads every section; built, Phase 9) |
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
 | Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
 | Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` (built, Phase 5) |
-| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST /api/admin/lessons/topics/{id}/generated` (built, Phase 8) · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` (Phase 9) |
+| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST /api/admin/lessons/topics/{id}/generated` (built, Phase 8) · `POST /api/admin/lessons/documents/{id}/submit` (If-Match) · `POST …/versions/{n}/publish\|rollback` · `POST …/documents/{id}/unpublish` · `GET /api/admin/lessons/nodes/{id}/sections/{sectionId}/preview` · review (ADMIN or REVIEWER): `GET /api/review/lessons/queue` · `GET …/documents/{id}/versions/{n}` · `POST …/versions/{n}/approve\|send-back\|reject` (built, Phase 9) |
 | Admin media | `GET/POST /api/admin/lessons/categories/{id}/media` · `GET/PUT/DELETE /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?expires=…&sig=…` (built, Phase 7) |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
 | knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompt-variables` · `/api/admin/ai/prompts[/resolve\|/{id}[/versions[/{v}]\|/rollback\|/archive\|/restore\|/copy\|/briefs[/{externalId}]\|/preview]]` · `POST /api/admin/ai/packages/{id}/prompts` (built, Phase 6) · `POST /api/admin/ai/lesson-generations[/plan]` · `GET /api/admin/ai/lesson-generations?topicId=` · `GET …/lesson-generations/{id}[/prompt]` · `POST …/{id}/cancel` (built, Phase 8) |
@@ -830,3 +830,36 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
   existing text, makes it `MIXED`. Publishing still needs review (Phase 9).
 - **Prompts in use.** A prompt with generation requests can't be deleted (archive instead). The database refuses it
   too.
+
+**Phase 9 (review and publication)**
+
+- **Moves.** DRAFT → IN_REVIEW (submit) → APPROVED (approve) → PUBLISHED (publish); IN_REVIEW → DRAFT (send back)
+  or REJECTED (reject, final); PUBLISHED → SUPERSEDED when a newer one is published, or ARCHIVED (unpublish);
+  SUPERSEDED or ARCHIVED → PUBLISHED (roll back, or publish again). content-service V5 has a trigger that refuses
+  every other move, so a skipped review fails in the database too.
+- **One version in progress.** A document has at most one DRAFT, IN_REVIEW or APPROVED version (V5 unique index).
+  A new draft waits until the version in review is published, sent back or rejected; the studio says which.
+- **Who.** Submitting, publishing, rolling back and unpublishing are ADMIN (`/api/admin/**`). Approving, sending back
+  and rejecting are ADMIN or REVIEWER (`/api/review/**`, the platform rule the AI question review already uses). The
+  gateway routes `/api/review/lessons/**` to content-service, ahead of catalog's `/api/review/**`. An admin may
+  review a version they wrote; with one administrator (D5) there is nobody else. Each event records who acted.
+- **Submit** takes the draft's edit version (If-Match), so what goes to review is what the admin last saw, and checks
+  the draft again: a body with errors, or an empty one, stays a draft (400 with `checks`). Warnings go along.
+- **Notes.** Sending back and rejecting need a note, and so does unpublishing; approving and publishing may have one.
+  Notes are kept on the version events (2,000 characters). A draft that came back shows the reviewer's note.
+- **Publishing and media.** Publishing (and rolling back) is refused with PUBLISH_BLOCKED and `mediaProblems` while a
+  file the version uses has unknown rights, isn't checked, or is gone. Warnings let a draft reach review; they stop
+  it reaching students.
+- **Audit.** Every move is a `version_event` and an audit record (`LESSON_SUBMITTED`, `LESSON_APPROVED`, …).
+- **Students** read a section's published lessons from `GET /api/lessons/subtopics/{id}/sections/{sectionId}` with the
+  page's access rule (403 SUBSCRIPTION_REQUIRED with `reason` when locked; nothing of the lessons is sent). Topics
+  for admins only are left out. Files come with their signed links and only what students need (no rights, review
+  or knowledge fields). The web draws the body without the editor: only the allowlisted blocks, links only for https
+  and mailto, KaTeX for equations, and practice questions whose answers open on request (learning material, not exam
+  bank content; nothing is recorded). Lesson headings sit two levels below the section heading.
+- **Preview.** The admin preview reads `…/sections/{sectionId}/preview`: the newest version of each topic in any state
+  (draft first, then in review or approved, then published), labelled when it isn't published.
+- **Review screens.** `/review/lessons` lists versions to review and approved ones waiting; `/review/lessons/{document}/{n}`
+  shows the lesson, a block-by-block comparison with the published version computed in the browser, where AI
+  output came from, and the history. The studio shows the version in review or approved (read only, with Publish),
+  Unpublish on a published lesson, and Put back on replaced and archived versions.

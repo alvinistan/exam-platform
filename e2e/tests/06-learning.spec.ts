@@ -132,6 +132,18 @@ test('admin configures sections and a subtopic’s topics', async ({ page }) => 
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Lesson for Core Explanation' })).toContainText('about 1500 times');
   await expect(page.getByRole('list', { name: 'Topics in Learn' })).toContainText('Draft');
+
+  // Learning Phase 9: send it for review, approve it in the review screen, and publish it
+  await page.getByRole('button', { name: 'Send for review' }).click();
+  await expect(page.getByText('Version 1 is in review')).toBeVisible();
+  await page.getByRole('link', { name: 'Open it in review' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Core Explanation' })).toBeVisible();
+  await expect(page.getByLabel(/Lesson for Core Explanation, version 1/)).toContainText('about 1500 times');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('dialog', { name: 'Approve this lesson?' }).getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await page.getByRole('dialog', { name: 'Publish version 1?' }).getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('Students now see version 1.')).toBeVisible();
 });
 
 /**

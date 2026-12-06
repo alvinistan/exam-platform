@@ -57,4 +57,10 @@ public class AdminDisplayController {
     public LessonCatalogService.SubtopicPage preview(@PathVariable UUID nodeId) {
         return lessons.preview(nodeId);
     }
+
+    /** The newest version of each topic of a section, in any state, as the preview shows it (Learning Phase 9). */
+    @GetMapping("/api/admin/lessons/nodes/{nodeId}/sections/{sectionId}/preview")
+    public LessonCatalogService.SectionLessons previewSection(@PathVariable UUID nodeId, @PathVariable UUID sectionId) {
+        return lessons.previewSection(nodeId, sectionId);
+    }
 }

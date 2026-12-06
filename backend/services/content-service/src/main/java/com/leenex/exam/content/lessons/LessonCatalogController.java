@@ -42,4 +42,10 @@ public class LessonCatalogController {
     public LessonCatalogService.SubtopicPage subtopic(@PathVariable UUID nodeId) {
         return lessons.subtopic(nodeId, com.leenex.exam.platform.security.CurrentUser.id());
     }
+
+    /** Signed in: one section's published lessons (Learning Phase 9); 403 SUBSCRIPTION_REQUIRED when locked. */
+    @GetMapping("/api/lessons/subtopics/{nodeId}/sections/{sectionId}")
+    public LessonCatalogService.SectionLessons section(@PathVariable UUID nodeId, @PathVariable UUID sectionId) {
+        return lessons.sectionLessons(nodeId, sectionId, com.leenex.exam.platform.security.CurrentUser.id());
+    }
 }
