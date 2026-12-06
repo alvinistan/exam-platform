@@ -227,8 +227,8 @@ public class PromptService {
     }
 
     /**
-     * Safe deletion: only a prompt nothing refers to. Lesson generation (Learning Phase 8) and document versions
-     * (Phase 7) will refer to prompt versions; until then nothing does. A prompt that has been used is archived instead.
+     * Safe deletion: only a prompt no lesson generation request used (Learning Phase 8). Lesson versions refer to
+     * prompts only through those requests. A prompt that has been used is archived instead.
      */
     @Transactional
     public void delete(UUID promptId, UUID actor) {
@@ -243,9 +243,10 @@ public class PromptService {
         log.info("Prompt {} ({}/{}) deleted by {}", promptId, s.sectionKey(), s.key(), actor);
     }
 
-    /** How many generation requests and lesson versions use the prompt (none can, before Learning Phases 7–8). */
+    /** How many lesson generation requests used the prompt. */
     int references(UUID promptId) {
-        return 0;
+        return jdbc.sql("SELECT count(*) FROM lesson_generation_request WHERE prompt_id = :p").param("p", promptId)
+                .query(Integer.class).single();
     }
 
     /**
@@ -409,8 +410,27 @@ public class PromptService {
         if (qualification != null && !QUALIFICATIONS.contains(qualification)) {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "Qualification is AS or A_LEVEL.");
         }
+        Map<String, String> values = values(promptId, category, s.sectionKey(), required(nodeId, "Choose a subtopic."),
+                qualification, bearer);
+        values.put("evidence", "[The approved knowledge for " + (values.get("subtopic_id").isEmpty()
+                ? values.get("subtopic_title") : values.get("subtopic_id")) + " is added here when a lesson is"
+                + " generated: at most 12 records, quoted in <evidence> blocks.]");
+        values.put("topic_title", "");
+        values.put("topic_description", "");
+        return new Preview(promptId, v.number(), PromptVariables.render(v.systemInstruction(), values),
+                PromptVariables.render(v.userTemplate(), values), values,
+                List.of("evidence", "topic_title", "topic_description"));
+    }
+
+    /**
+     * The variables known before generation for a subtopic: titles and ids from the lesson tree, the section's name,
+     * the qualification, the prompt's brief for the subtopic, its objectives (from the category's active package) and
+     * the level limits. Generation adds the evidence and the topic (Learning Phase 8).
+     */
+    public Map<String, String> values(UUID promptId, UUID category, String sectionKey, UUID nodeId, String qualification,
+                                      String bearer) {
         ContentAdmin.Tree tree = content.tree(bearer, category);
-        List<ContentAdmin.TreeNode> chain = tree.chain(required(nodeId, "Choose a subtopic."));
+        List<ContentAdmin.TreeNode> chain = tree.chain(nodeId);
         if (chain.isEmpty() || chain.getFirst().depth() != tree.deepest()) {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "Preview with an item on the deepest level.");
         }
@@ -418,8 +438,8 @@ public class PromptService {
         int chapterDepth = tree.chapterDepth();
         Optional<ContentAdmin.TreeNode> chapter = chain.stream().filter(n -> n.depth() == chapterDepth).findFirst();
         Optional<ContentAdmin.TreeNode> subject = chain.stream().filter(n -> n.depth() == chapterDepth - 1).findFirst();
-        String sectionName = content.sections(bearer, category).stream().filter(x -> x.key().equals(s.sectionKey()))
-                .map(ContentAdmin.Section::name).findFirst().orElse(s.sectionKey());
+        String sectionName = content.sections(bearer, category).stream().filter(x -> x.key().equals(sectionKey))
+                .map(ContentAdmin.Section::name).findFirst().orElse(sectionKey);
         Map<String, String> values = new LinkedHashMap<>();
         values.put("subject_title", subject.map(ContentAdmin.TreeNode::title).orElse(""));
         values.put("chapter_id", chapter.map(ContentAdmin.TreeNode::externalId).map(Objects::toString).orElse(""));
@@ -440,14 +460,7 @@ public class PromptService {
                 .param("c", category).param("e", subtopic.externalId()).query(String.class).list()));
         values.put("level_limits", qualification == null ? "" : "AS".equals(qualification)
                 ? "AS only: leave out anything marked A Level." : "AS and A Level content.");
-        values.put("evidence", "[The approved knowledge for " + (subtopic.externalId() == null ? subtopic.title()
-                : subtopic.externalId()) + " is added here when a lesson is generated: at most 12 records, quoted in"
-                + " <evidence> blocks.]");
-        values.put("topic_title", "");
-        values.put("topic_description", "");
-        return new Preview(promptId, v.number(), PromptVariables.render(v.systemInstruction(), values),
-                PromptVariables.render(v.userTemplate(), values), values,
-                List.of("evidence", "topic_title", "topic_description"));
+        return values;
     }
 
     // ---- used by the package import

@@ -30,7 +30,8 @@ export function MediaPicker({
   const upload = useMutation({
     mutationFn: (file: File) => uploadMedia(categoryId, file),
     onSuccess: (m) => {
-      void queryClient.invalidateQueries({ queryKey: studioKeys.all });
+      // only the media lists: refetching the open lesson would replace what is being edited
+      void queryClient.invalidateQueries({ queryKey: [...studioKeys.all, 'media'] });
       onSelect(m);
     },
   });

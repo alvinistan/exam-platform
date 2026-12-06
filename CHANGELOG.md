@@ -1,5 +1,23 @@
 # Changelog
 
+## Learning area — Phase 8 (writing lessons with AI)
+
+- **Write with AI** in the Content Studio, for the topic that is open.
+  - It shows which prompt applies, the approved knowledge records it will quote (only the category's own package;
+    AS leaves out A Level), the model and the estimated cost, and anything in the way.
+  - **Generate** queues the request and shows it while it is written.
+  - If a published or approved version already came from the same prompt, it asks before writing again.
+- **Checked output.** The reply must use only blocks the section allows, cite only the records it was given (never
+  A Level ones for AS), and stay within the prompt's length. Output that fails is kept to inspect but can't be used.
+- **Drafts only.** Ready output can be inserted at the cursor, put in place of the selection, added to the end of the
+  draft, or used to start a draft. It always stays a draft until review and publishing (next phase).
+- **Traceable.** Each draft records which prompts and models wrote parts of it, the knowledge records cited, the
+  package version and the AI cost. The exact texts the model saw can be read back.
+- Prompts that have been used can no longer be deleted (archive them instead).
+- knowledge-service V19 (`lesson_generation_request`); content-service records AI provenance on drafts. 11 schema
+  checks, contract updates, tests (including evidence from the real Cambridge package).
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_8.md` (no new secrets).
+
 ## Learning area — Phase 7 (the Content Studio and lesson media)
 
 - **Write lessons.** Admin → Learning → *category* → **Content Studio**, or **Write** on any topic.

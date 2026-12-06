@@ -39,6 +39,10 @@ tags:
     description: What reading a file found (chapters, topics, page text), its review, and approving materials (Phase 4)
   - name: Admin knowledge packages
     description: Approved knowledge packages for the Learning area (Learning Phase 3, ADR-022), each checked in full on import
+  - name: Admin lesson generation
+    description: >-
+      Writing a lesson topic with AI from the category's own approved knowledge (Learning Phase 8). Output is checked
+      and only ever becomes a draft in content-service; publishing needs review.
   - name: Admin prompts
     description: >-
       Each learning section's prompts, their scopes, immutable versions, per-subtopic briefs and previews (Learning
@@ -2335,6 +2339,117 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/lesson-generations/plan:
+    post:
+      tags: [Admin lesson generation]
+      operationId: planLessonGeneration
+      summary: What writing a topic with AI would use and cost, and anything that blocks it (changes nothing)
+      description: >-
+        For each prompt that applies to the topic's section (by precedence): its version, the approved evidence it
+        would quote (the category's own active package only; AS drops A Level records and links that touch them;
+        at most 12 records and 12,000 characters), and an estimate. A category with no eligible knowledge is blocked.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LessonGenerationInput' } } }
+      responses:
+        '200': { description: The plan., content: { application/json: { schema: { $ref: '#/components/schemas/LessonGenerationPlan' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/lesson-generations:
+    post:
+      tags: [Admin lesson generation]
+      operationId: startLessonGeneration
+      summary: Freeze the plan into one request per prompt and queue them
+      description: >-
+        Refused (409) while the plan is blocked, and while an approved or published version of the topic came from the
+        same prompt version, unless confirmReuse (the problem then carries `reuse`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/LessonGenerationInput' }
+                - type: object
+                  properties:
+                    confirmReuse: { type: [boolean, 'null'] }
+      responses:
+        '202':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batchId, requests]
+                properties:
+                  batchId: { type: string, format: uuid }
+                  requests: { type: array, items: { $ref: '#/components/schemas/LessonGenerationRequest' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+    get:
+      tags: [Admin lesson generation]
+      operationId: listLessonGenerations
+      summary: A topic's latest requests, newest first (at most 20)
+      parameters:
+        - { name: topicId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The requests.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/LessonGenerationRequest' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/lesson-generations/{id}:
+    get:
+      tags: [Admin lesson generation]
+      operationId: getLessonGeneration
+      summary: One request, with its output and checks (content-service reads it the same way, with the admin's token)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The request., content: { application/json: { schema: { $ref: '#/components/schemas/LessonGenerationRequest' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/lesson-generations/{id}/prompt:
+    get:
+      tags: [Admin lesson generation]
+      operationId: getLessonGenerationPrompt
+      summary: The exact texts the model was given
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The texts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  system: { type: [string, 'null'] }
+                  user: { type: string }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/lesson-generations/{id}/cancel:
+    post:
+      tags: [Admin lesson generation]
+      operationId: cancelLessonGeneration
+      summary: Cancel a queued or running request
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Cancelled (a running request stops after its AI call)., content: { application/json: { schema: { $ref: '#/components/schemas/LessonGenerationRequest' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2374,6 +2489,110 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    LessonGenerationInput:
+      type: object
+      required: [topicId]
+      properties:
+        topicId: { type: string, format: uuid, description: The content-service section topic. }
+        qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }], description: "Null uses each prompt version's qualification filter." }
+    LessonGenerationPlan:
+      type: object
+      required: [topicId, topicTitle, sectionKey, items, model, free, costUsd, monthLeftUsd, dayLeftUsd, blockedReason, reuse]
+      properties:
+        topicId: { type: string, format: uuid }
+        topicTitle: { type: string }
+        sectionKey: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [promptId, promptName, promptKey, versionId, versionNumber, outputFormat, knowledgeScope, qualification,
+                       packageLabel, evidence, evidenceChars, tokensIn, tokensOut, blockedReason]
+            properties:
+              promptId: { type: string, format: uuid }
+              promptName: { type: string }
+              promptKey: { type: string }
+              versionId: { type: string, format: uuid }
+              versionNumber: { type: integer }
+              outputFormat: { type: string, enum: [LESSON_BLOCKS, JSON] }
+              knowledgeScope: { type: string }
+              qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+              packageLabel: { type: [string, 'null'], examples: [cambridge-biology-9700 1.1] }
+              evidence:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, level]
+                  properties:
+                    id: { type: string }
+                    title: { type: string }
+                    level: { type: string }
+              evidenceChars: { type: integer, maximum: 12000 }
+              tokensIn: { type: integer }
+              tokensOut: { type: integer }
+              blockedReason: { type: [string, 'null'] }
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        costUsd: { type: number }
+        monthLeftUsd: { type: number }
+        dayLeftUsd: { type: number }
+        blockedReason: { type: [string, 'null'] }
+        reuse:
+          type: array
+          items:
+            type: object
+            required: [versionNumber, status]
+            properties:
+              versionNumber: { type: integer }
+              status: { type: string, enum: [APPROVED, PUBLISHED] }
+    LessonGenerationRequest:
+      type: object
+      required: [id, batchId, categoryId, sectionTopicId, promptId, promptVersionId, promptVersionNumber, promptName, status,
+                 outputFormat, retrievedIds, validation, costUsd, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        batchId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        subtopicNodeId: { type: string, format: uuid }
+        subtopicExternalId: { type: [string, 'null'] }
+        sectionKey: { type: string }
+        sectionTopicId: { type: string, format: uuid }
+        topicTitle: { type: string }
+        promptId: { type: string, format: uuid }
+        promptVersionId: { type: string, format: uuid }
+        promptVersionNumber: { type: integer }
+        promptName: { type: string }
+        promptKey: { type: string }
+        outputFormat: { type: string, enum: [LESSON_BLOCKS, JSON] }
+        knowledgeScope: { type: string }
+        qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+        packageCode: { type: [string, 'null'] }
+        packageVersion: { type: [string, 'null'] }
+        retrievedIds: { type: array, items: { type: string } }
+        objectiveIds: { type: array, items: { type: string } }
+        evidenceChars: { type: integer }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED_VALIDATION, FAILED, CANCELLED] }
+        output:
+          description: 'SUCCEEDED: {doc (lesson blocks, TipTap), citations, objectives} or {json}; FAILED_VALIDATION: {raw}.'
+          type: [object, 'null']
+        validation:
+          type: array
+          items:
+            type: object
+            properties:
+              level: { type: string }
+              code: { type: string, examples: [NOT_JSON, BLOCK_INVALID, TOO_LONG, NO_CITATIONS, UNKNOWN_CITATION, A_LEVEL_IN_AS, UNKNOWN_OBJECTIVE, SCHEMA] }
+              message: { type: string }
+        tokensIn: { type: [integer, 'null'] }
+        tokensOut: { type: [integer, 'null'] }
+        costUsd: { type: number }
+        provider: { type: [string, 'null'] }
+        model: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+        requestedBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
     PromptScope:
       type: string
       enum: [GLOBAL, CATEGORY, CURRICULUM, QUALIFICATION, SUBJECT, CHAPTER, SUBTOPIC]

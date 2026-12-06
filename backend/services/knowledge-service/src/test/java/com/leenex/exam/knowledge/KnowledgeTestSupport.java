@@ -101,6 +101,7 @@ public abstract class KnowledgeTestSupport {
     protected void resetAi() {
         FakeAi.reset();
         FakeCatalog.reset();
+        jdbc.update("DELETE FROM lesson_generation_request");
         jdbc.update("DELETE FROM generation_request");
         jdbc.update("DELETE FROM chunk");
         jdbc.update("DELETE FROM ai_usage");

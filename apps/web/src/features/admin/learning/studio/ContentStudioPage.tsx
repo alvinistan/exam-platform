@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Loader2, WifiOff } from 'lucide-react';
-import type { JSONContent } from '@tiptap/react';
+import type { Editor, JSONContent } from '@tiptap/react';
 import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
@@ -10,6 +10,7 @@ import { useAdminCategories } from '@/features/admin/catalog/api';
 import { useAdminLessonTree, type LessonNode } from '../api';
 import { usePackages, useSubtopicUnits } from '../packagesApi';
 import { useItemTopics } from '../sectionsApi';
+import { GenerateCard } from './GenerateCard';
 import { LessonEditor, LessonReadOnly } from './LessonEditor';
 import {
   createDraft,
@@ -225,7 +226,14 @@ function TopicPane({ categoryId, topicId }: { categoryId: string; topicId: strin
   }
   const draft = doc.data.document?.draft ?? null;
   return draft ? (
-    <DraftPane key={draft.id} categoryId={categoryId} data={doc.data} draft={draft} reload={() => void doc.refetch()} />
+    // a new edit version from the server (an append, or "Load theirs") opens the draft afresh
+    <DraftPane
+      key={`${draft.id}:${draft.editVersion}`}
+      categoryId={categoryId}
+      data={doc.data}
+      draft={draft}
+      reload={() => void doc.refetch()}
+    />
   ) : (
     <NoDraftPane categoryId={categoryId} data={doc.data} />
   );
@@ -286,6 +294,7 @@ function NoDraftPane({ categoryId, data }: { categoryId: string; data: TopicDocu
         )}
       </div>
       <aside aria-label="Lesson details" className="flex min-w-0 flex-col gap-4">
+        <GenerateCard topicId={data.topic.topicId} draft={null} />
         <VersionsCard categoryId={categoryId} data={data} onStartFrom={(n) => start.mutate(n)} canStart />
         <KnowledgeCard categoryId={categoryId} externalId={data.topic.nodeExternalId} />
       </aside>
@@ -340,6 +349,7 @@ function DraftPane({
     },
   });
   const addMedia = useCallback((m: Media) => setMedia((all) => ({ ...all, [m.key]: m })), []);
+  const [editor, setEditor] = useState<Editor | null>(null);
   const change = useCallback((body: JSONContent) => autosave.change(body), [autosave]);
 
   return (
@@ -357,6 +367,10 @@ function DraftPane({
         <p className="text-[13px] text-muted">
           Draft version {draft.number}
           {draft.baseVersionNumber !== null && `, from version ${draft.baseVersionNumber}`} · {report.words} words
+          {draft.sourceType === 'AI' && ' · written by AI, not yet edited'}
+          {draft.sourceType === 'MIXED' &&
+            draft.promptRefs.length > 0 &&
+            ` · includes AI output (${[...new Set(draft.promptRefs.map((p) => p.promptName))].join(', ')})`}
         </p>
         {autosave.state.kind === 'conflict' && (
           <Alert tone="warning" title="Someone else saved this draft">
@@ -390,6 +404,7 @@ function DraftPane({
           media={media}
           onMedia={addMedia}
           onChange={change}
+          onEditor={setEditor}
           label={`Lesson for ${data.topic.title}`}
         />
         <div>
@@ -428,6 +443,15 @@ function DraftPane({
       </div>
       <aside aria-label="Lesson details" className="flex min-w-0 flex-col gap-4">
         <ChecksCard status={report.status} checks={report.checks} categoryId={categoryId} />
+        <GenerateCard
+          topicId={data.topic.topicId}
+          draft={{
+            editor,
+            saved: autosave.state.kind === 'saved',
+            editVersion: autosave.currentEditVersion,
+            onInserted: autosave.addGenerated,
+          }}
+        />
         <VersionsCard categoryId={categoryId} data={data} canStart={false} onStartFrom={() => undefined} />
         <KnowledgeCard categoryId={categoryId} externalId={data.topic.nodeExternalId} />
       </aside>

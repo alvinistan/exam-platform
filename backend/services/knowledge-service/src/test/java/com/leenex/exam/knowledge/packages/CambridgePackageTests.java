@@ -53,6 +53,7 @@ class CambridgePackageTests extends KnowledgeTestSupport {
                 UUID.randomUUID()).created()).isFalse();
 
         // Learning Phase 6: its prompts. A lesson tree with the 67 subtopics, as content-service would answer it.
+        jdbc.update("DELETE FROM lesson_generation_request");
         jdbc.update("DELETE FROM prompt");
         StringBuilder nodes = new StringBuilder("{\"id\": \"" + UUID.randomUUID() + "\", \"parentId\": null, \"depth\": 0,"
                 + " \"title\": \"Biology\", \"externalId\": null}");
@@ -82,8 +83,27 @@ class CambridgePackageTests extends KnowledgeTestSupport {
                 .contains("graticule");
         assertThat(promptImport.importPrompts(id, "Bearer t", UUID.randomUUID()).unchanged()).isEqualTo(28);
         com.leenex.exam.knowledge.FakeCatalog.reset();
+
+        // Learning Phase 8: the evidence a lesson request would quote, read from the real masters
+        var own = evidence.build(category, "C01-S01", "TARGET_SUBTOPIC", "AS").orElseThrow();
+        assertThat(own.units()).isNotEmpty().hasSizeLessThanOrEqualTo(12);
+        assertThat(own.units()).allSatisfy(u -> assertThat(u.subtopicId()).isEqualTo("C01-S01"));
+        assertThat(own.units().getFirst().id()).isEqualTo("C01-S01-K001");
+        assertThat(own.units().getFirst().text()).contains("Prepare a temporary mount").contains("References:");
+        assertThat(own.chars()).isLessThanOrEqualTo(12_000);
+        assertThat(own.blocks()).startsWith("<evidence id=\"C01-S01-K001\"");
+        var wide = evidence.build(category, "C01-S01", "SYLLABUS_SYNTHESIS", "AS").orElseThrow();
+        assertThat(wide.units()).allSatisfy(u -> assertThat(u.level()).isEqualTo("AS"));
+        assertThat(wide.chars()).isLessThanOrEqualTo(12_000);
+        // A Level evidence only when asked for: an AS request leaves the A Level records out
+        long aLevel = jdbc.queryForObject("SELECT count(*) FROM knowledge_unit WHERE package_id = ?::uuid"
+                + " AND qualification_level = 'A_LEVEL'", Long.class, id);
+        assertThat(aLevel).isPositive();
     }
 
     @Autowired
     com.leenex.exam.knowledge.prompts.PromptImport promptImport;
+
+    @Autowired
+    com.leenex.exam.knowledge.lessons.LessonEvidence evidence;
 }

@@ -115,6 +115,15 @@ public class ContentAdmin {
         return sections;
     }
 
+    /**
+     * A lesson topic with its section's blocks and its document's versions (Learning Phase 8), as the Content Studio
+     * reads it. 404 when the topic doesn't exist.
+     */
+    public JsonNode topicDocument(String bearer, UUID topicId) {
+        return send(bearer, "GET", "/api/admin/lessons/topics/" + topicId + "/document", null,
+                "The Learning service refused the request.");
+    }
+
     private JsonNode send(String bearer, String method, String path, Object body, String refused) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base.toString().replaceAll("/+$", "") + path))
                 .timeout(timeout)

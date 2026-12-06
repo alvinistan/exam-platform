@@ -421,6 +421,22 @@ deny knowledge "an empty brief"                  "INSERT INTO prompt_brief (prom
 ok   knowledge "a copy remembers its original"   "UPDATE prompt SET copied_from_id='$PR1' WHERE id='$PR2'"
 ok   knowledge "deleting a prompt takes its versions and briefs and unlinks copies" "DELETE FROM prompt WHERE id='$PR1'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM prompt_version WHERE prompt_id='$PR1') OR EXISTS (SELECT 1 FROM prompt_brief) OR (SELECT copied_from_id FROM prompt WHERE id='$PR2') IS NOT NULL THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 
+echo "== knowledge: lesson generation requests (Learning Phase 8)"
+LG1=89000000-0000-0000-0000-000000000001
+LGI="INSERT INTO lesson_generation_request (id,batch_id,category_id,subtopic_node_id,section_key,section_topic_id,topic_title,prompt_id,prompt_version_id,prompt_key,output_format,knowledge_scope,allowed_blocks,user_text,max_output_tokens,max_output_chars,requested_by"
+LGV="gen_random_uuid(),'$LC0',gen_random_uuid(),'learn',gen_random_uuid(),'Core Explanation','$PR2','$PV3','learn-page','LESSON_BLOCKS'"
+ok   knowledge "a queued request"                "${LGI}) VALUES ('$LG1',${LGV},'TARGET_SUBTOPIC',ARRAY['paragraph'],'Write it.',4000,30000,'$U1')"
+deny knowledge "an unknown knowledge scope"      "${LGI}) VALUES (gen_random_uuid(),${LGV},'EVERYTHING',ARRAY['paragraph'],'x',4000,30000,'$U1')"
+deny knowledge "more than 12,000 evidence characters" "${LGI},evidence_chars) VALUES (gen_random_uuid(),${LGV},'TARGET_SUBTOPIC',ARRAY['paragraph'],'x',4000,30000,'$U1',12001)"
+deny knowledge "an unknown qualification"        "${LGI},qualification) VALUES (gen_random_uuid(),${LGV},'TARGET_SUBTOPIC',ARRAY['paragraph'],'x',4000,30000,'$U1','O_LEVEL')"
+deny knowledge "a package without its code"      "${LGI},package_id) VALUES (gen_random_uuid(),${LGV},'TARGET_SUBTOPIC',ARRAY['paragraph'],'x',4000,30000,'$U1','$KP2')"
+deny knowledge "a queued request that finished"  "UPDATE lesson_generation_request SET finished_at = now() WHERE id='$LG1'"
+deny knowledge "success without output"          "UPDATE lesson_generation_request SET status='SUCCEEDED', finished_at=now() WHERE id='$LG1'"
+deny knowledge "success that never finished"     "UPDATE lesson_generation_request SET status='SUCCEEDED', output='{\"doc\":{}}' WHERE id='$LG1'"
+ok   knowledge "success with output"             "UPDATE lesson_generation_request SET status='SUCCEEDED', output='{\"doc\":{}}', finished_at=now() WHERE id='$LG1'"
+deny knowledge "an unknown status"               "UPDATE lesson_generation_request SET status='DONE' WHERE id='$LG1'"
+deny knowledge "a used prompt can't be deleted"  "DELETE FROM prompt WHERE id='$PR2'"
+
 echo "== content (Learning area)"
 LC=80000000-0000-0000-0000-000000000001; LC2=80000000-0000-0000-0000-000000000002
 LT0=81000000-0000-0000-0000-000000000001; LT1=81000000-0000-0000-0000-000000000002

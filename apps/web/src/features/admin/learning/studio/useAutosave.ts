@@ -28,6 +28,8 @@ export function useAutosave(documentId: string, startEditVersion: number, onSave
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef(false);
   const blocked = useRef(false);
+  /** AI output inserted in the editor since the last save; the next save records it. */
+  const generated = useRef<string[]>([]);
   const savedCallback = useRef(onSaved);
   /** The latest save function, so a scheduled retry runs the current one. */
   const saveRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -47,8 +49,10 @@ export function useAutosave(documentId: string, startEditVersion: number, onSave
     running.current = true;
     setState({ kind: 'saving' });
     try {
-      const v = await saveDraft(documentId, editVersion.current, body);
+      const sent = [...generated.current];
+      const v = await saveDraft(documentId, editVersion.current, body, sent);
       editVersion.current = v.editVersion;
+      generated.current = generated.current.filter((id) => !sent.includes(id));
       savedCallback.current(v);
       if (pending.current === body) {
         pending.current = null;
@@ -111,11 +115,19 @@ export function useAutosave(documentId: string, startEditVersion: number, onSave
       if (timer.current) clearTimeout(timer.current);
       const body = pending.current;
       if (body && !blocked.current && !running.current) {
-        void saveDraft(documentId, editVersion.current, body).catch(() => undefined);
+        void saveDraft(documentId, editVersion.current, body, generated.current).catch(() => undefined);
       }
     },
     [documentId],
   );
 
-  return { state, change, save: () => void save(), overwrite, unsaved };
+  /** Records that AI output was inserted, so the next save carries its provenance. */
+  const addGenerated = useCallback((requestId: string) => {
+    if (!generated.current.includes(requestId)) generated.current = [...generated.current, requestId];
+  }, []);
+
+  /** The draft's edit version as the server last confirmed it. */
+  const currentEditVersion = useCallback(() => editVersion.current, []);
+
+  return { state, change, save: () => void save(), overwrite, unsaved, addGenerated, currentEditVersion };
 }

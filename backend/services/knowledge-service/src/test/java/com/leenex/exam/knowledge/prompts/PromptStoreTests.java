@@ -45,6 +45,7 @@ class PromptStoreTests extends KnowledgeTestSupport {
 
     @BeforeEach
     void clean() {
+        jdbc.update("DELETE FROM lesson_generation_request");
         jdbc.update("DELETE FROM prompt");
         jdbc.update("DELETE FROM knowledge_package");
         FakeCatalog.reset();

@@ -3,6 +3,8 @@ package com.leenex.exam.content.documents;
 import com.leenex.exam.platform.security.CurrentUser;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -54,14 +56,43 @@ public class AdminDocumentController {
         return documents.createDraft(topicId, in == null ? null : in.fromVersion(), CurrentUser.id());
     }
 
-    /** Saves the draft's body. If-Match: the draft's edit version you last saw. */
+    /**
+     * Saves the draft's body. If-Match: the draft's edit version you last saw. {@code generationRequestIds} names AI
+     * output the editor inserted since the last save; each is confirmed with knowledge-service.
+     */
     @PutMapping("/api/admin/lessons/documents/{documentId}/draft")
     public ResponseEntity<DocumentService.Version> save(@PathVariable UUID documentId,
                                                         @RequestHeader(value = "If-Match", required = false) String ifMatch,
+                                                        @RequestHeader(value = "Authorization", required = false) String authorization,
                                                         @RequestBody Map<String, JsonNode> in) {
-        DocumentService.Version v = documents.saveDraft(documentId, ifMatchVersion(ifMatch), in.get("body"),
-                CurrentUser.id());
+        List<UUID> generated = new java.util.ArrayList<>();
+        JsonNode ids = in.get("generationRequestIds");
+        if (ids != null && ids.isArray()) {
+            for (JsonNode id : ids) {
+                try {
+                    generated.add(UUID.fromString(id.asString()));
+                } catch (IllegalArgumentException e) {
+                    throw new ApiException(ProblemCode.VALIDATION_FAILED, "generationRequestIds must be ids.");
+                }
+            }
+        }
+        DocumentService.Version v = documents.saveDraft(documentId, ifMatchVersion(ifMatch), in.get("body"), generated,
+                authorization, CurrentUser.id());
         return ResponseEntity.ok().eTag(Integer.toString(v.editVersion())).body(v);
+    }
+
+    public record GeneratedInput(@NotNull UUID requestId, @NotNull String mode, Integer editVersion) {
+    }
+
+    /**
+     * Puts AI output into the topic's lesson as a draft: NEW_DRAFT opens a draft with it, APPEND adds it to the open
+     * draft (editVersion: the draft's edit version). Never publishes.
+     */
+    @PostMapping("/api/admin/lessons/topics/{topicId}/generated")
+    public DocumentService.TopicDocument useGenerated(@PathVariable UUID topicId, @Valid @RequestBody GeneratedInput in,
+                                                      @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return documents.useGenerated(topicId, in.requestId(), in.mode(), in.editVersion(), authorization,
+                CurrentUser.id());
     }
 
     @DeleteMapping("/api/admin/lessons/documents/{documentId}/draft")
