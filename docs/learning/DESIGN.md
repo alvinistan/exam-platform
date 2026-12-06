@@ -452,10 +452,10 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
 | Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
 | Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` (built, Phase 5) |
-| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST …/draft/generated` (Phase 8) · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` (Phase 9) |
+| Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST /api/admin/lessons/topics/{id}/generated` (built, Phase 8) · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` (Phase 9) |
 | Admin media | `GET/POST /api/admin/lessons/categories/{id}/media` · `GET/PUT/DELETE /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?expires=…&sig=…` (built, Phase 7) |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
-| knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompt-variables` · `/api/admin/ai/prompts[/resolve\|/{id}[/versions[/{v}]\|/rollback\|/archive\|/restore\|/copy\|/briefs[/{externalId}]\|/preview]]` · `POST /api/admin/ai/packages/{id}/prompts` (built, Phase 6) · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
+| knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompt-variables` · `/api/admin/ai/prompts[/resolve\|/{id}[/versions[/{v}]\|/rollback\|/archive\|/restore\|/copy\|/briefs[/{externalId}]\|/preview]]` · `POST /api/admin/ai/packages/{id}/prompts` (built, Phase 6) · `POST /api/admin/ai/lesson-generations[/plan]` · `GET /api/admin/ai/lesson-generations?topicId=` · `GET …/lesson-generations/{id}[/prompt]` · `POST …/{id}/cancel` (built, Phase 8) |
 | Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
 
 Errors use the shared Problem type. New codes:
@@ -773,3 +773,60 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
     category page links to the studio and media.
 - **Web dependencies.** `@tiptap/extension-table`, `-subscript`, `-superscript` and `-list` (3.31.2, the same as the
   other TipTap packages). Link and underline come with the starter kit.
+
+**Phase 8 (AI lesson generation, drafts only)**
+
+- **Who reads what.**
+  - knowledge-service reads the topic (title, section blocks, versions) and the tree from content-service with the
+    admin's own token, as in Phases 3 and 6.
+  - content-service confirms a generation by reading it back from knowledge-service, also with the admin's token
+    (`GET /api/admin/ai/lesson-generations/{id}`). The planned `/internal` route and `knowledge.lesson-output` scope
+    weren't needed, so there is no new identity client or secret. Only an admin who may see a request can use its
+    output.
+- **Frozen at start.** A request stores the prompt version, the evidence ids, the subtopic's objective ids, the
+  section's blocks, and the rendered system and user texts (`GET …/{id}/prompt` shows them). The job only makes the AI
+  call and runs the checks, so it needs no content-service call and can be repeated exactly.
+- **Evidence.**
+  - Only the category's own ACTIVE package that holds the subtopic is read. Every unit of an active package already
+    passed its package policy on import.
+  - TARGET_SUBTOPIC uses the subtopic's records. WITHIN_CHAPTER adds within-chapter links and prerequisites in the
+    same chapter. CROSS_CHAPTER adds those of any chapter. SYLLABUS_SYNTHESIS also follows a second link. Mandatory
+    prerequisites come first.
+  - AS drops A Level records and every link that touches one.
+  - Each record is quoted as its master row plus up to four of its `chapter_reference_lines`, in
+    `<evidence id title level objectives>` blocks. Text that would close a block is neutralised.
+  - At most 12 records and 12,000 characters.
+  - The evidence is always given: when a prompt's texts don't use `{{evidence}}`, it is appended to the user text.
+- **No package, no generation.** A category without an eligible package is blocked ("No eligible approved
+  knowledge"). Searching a category's own approved materials (ADR-018) for lessons isn't built yet; there is never a
+  fallback to another category.
+- **Output contract.** For LESSON_BLOCKS prompts the platform appends an output section to the system instruction.
+  The model replies `{blocks, citations, objectives}` in simple JSON blocks, which are easier to write correctly
+  than editor JSON:
+  - kinds: heading 2–4, paragraph, list, table, equation, callout, summary, divider, question;
+  - inline text may use `**bold**`, `*italic*` and `` `code` ``;
+  - AI never writes images, downloads or links, which need people.
+  knowledge-service checks the reply and converts it to TipTap blocks. content-service checks it again (LessonBody)
+  when it goes into a draft.
+  The P01 shared prompt's own request for "student preview + JSON + editorial note" is overridden by this contract.
+- **Checks.** A reply fails (`FAILED_VALIDATION`) when:
+  - it isn't one JSON object, or a block is malformed or not allowed by the section;
+  - its text is longer than `max_output_chars` (default 30,000);
+  - it cites nothing, cites an id not in the evidence, or cites an A Level record in an AS request;
+  - it claims an objective that isn't the subtopic's.
+  The reply is kept as `raw` for inspection and can't be inserted. JSON-format prompts are checked against their
+  schema; their output can be read but not inserted into a lesson.
+- **Failures.** A retryable provider error is retried (3 attempts in all). A budget block or an unconfigured model
+  fails at once with the gateway's message. The plan shows those problems before anything starts.
+- **Reuse first.** Starting is refused (409 with `reuse`) when an APPROVED or PUBLISHED version of the topic came
+  from a request with the same prompt version, until the admin confirms. content-service's version headers now carry
+  `generationRequestIds` for this.
+- **Using output.** In the studio:
+  - Insert at cursor and Replace selection run in the editor; the next save sends `generationRequestIds`.
+  - Add to end of draft (`APPEND`, with the edit version) and Start a draft with it (`NEW_DRAFT`) run on the server.
+  Either way the draft records the request ids, prompt references, models, cited knowledge ids, `package@version`
+  and summed cost, each request once. `LESSON_AI_OUTPUT_USED` is audited.
+- **Source type.** `AI` means AI output not yet edited. Any later save by a person, or combining AI output with
+  existing text, makes it `MIXED`. Publishing still needs review (Phase 9).
+- **Prompts in use.** A prompt with generation requests can't be deleted (archive instead). The database refuses it
+  too.

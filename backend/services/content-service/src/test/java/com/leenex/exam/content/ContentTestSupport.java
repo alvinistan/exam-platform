@@ -51,6 +51,10 @@ public abstract class ContentTestSupport {
     protected static final Map<UUID, Set<UUID>> PLANS = new ConcurrentHashMap<>();
     /** When true the subscription stub answers 503. */
     protected static volatile boolean subscriptionDown;
+    /** AI generation requests the knowledge-service stub knows (id → its JSON), and the tokens it was asked with. */
+    protected static final Map<String, String> GENERATIONS = new ConcurrentHashMap<>();
+    protected static final java.util.List<String> GENERATION_TOKENS = java.util.Collections.synchronizedList(
+            new java.util.ArrayList<>());
     /** Learning access decisions the subscription stub answered. */
     protected static final java.util.concurrent.atomic.AtomicInteger DECISIONS = new java.util.concurrent.atomic.AtomicInteger();
     static final HttpServer STUB = startStub();
@@ -68,6 +72,7 @@ public abstract class ContentTestSupport {
         registry.add("content.service-client.token-uri", () -> base + "/oauth2/token");
         registry.add("content.service-client.client-secret", () -> "test-secret");
         registry.add("content.media.dir", () -> MEDIA_DIR);
+        registry.add("content.knowledge-url", () -> base);
     }
 
     /** Lesson media files of this test run. */
@@ -97,6 +102,8 @@ public abstract class ContentTestSupport {
         PLANS.clear();
         subscriptionDown = false;
         DECISIONS.set(0);
+        GENERATIONS.clear();
+        GENERATION_TOKENS.clear();
     }
 
     /** A category the catalogue knows, with Learning turned on and the given levels (chapter level named). */
@@ -191,6 +198,12 @@ public abstract class ContentTestSupport {
             server.createContext("/oauth2/token", ex -> {
                 boolean basic = String.valueOf(ex.getRequestHeaders().getFirst("Authorization")).startsWith("Basic ");
                 send(ex, basic ? 200 : 401, "{\"access_token\":\"service-token\",\"expires_in\":300}");
+            });
+            server.createContext("/api/admin/ai/lesson-generations/", ex -> {
+                GENERATION_TOKENS.add(String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
+                String id = ex.getRequestURI().getPath().replaceAll(".*/", "");
+                String body = GENERATIONS.get(id);
+                send(ex, body == null ? 404 : 200, body == null ? "{}" : body);
             });
             server.createContext("/internal/learning-access-decisions", ex -> {
                 if (subscriptionDown || !"Bearer service-token".equals(ex.getRequestHeaders().getFirst("Authorization"))) {

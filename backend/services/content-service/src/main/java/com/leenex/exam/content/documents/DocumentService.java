@@ -1,9 +1,11 @@
 package com.leenex.exam.content.documents;
 
 import com.leenex.exam.content.media.LessonMediaService;
+import com.leenex.exam.content.support.AuditLog;
 import com.leenex.exam.platform.web.ApiException;
 import com.leenex.exam.platform.web.ProblemCode;
 import com.leenex.exam.platform.web.UuidV7;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -42,14 +44,22 @@ public class DocumentService {
                             UUID categoryId, List<String> allowedBlocks) {
     }
 
+    /** @param generationRequestIds the AI generation requests whose output went into the version */
     public record VersionHeader(UUID id, int number, String status, String sourceType, String validationStatus,
-                                UUID updatedBy, OffsetDateTime updatedAt, OffsetDateTime createdAt) {
+                                List<UUID> generationRequestIds, UUID updatedBy, OffsetDateTime updatedAt,
+                                OffsetDateTime createdAt) {
     }
 
+    /**
+     * A version in full. The provenance fields come from knowledge-service's generation requests (Learning Phase 8),
+     * never from the browser: which prompts and models wrote parts of it, the knowledge records cited, the package,
+     * and the AI cost.
+     */
     public record Version(UUID id, int number, String status, JsonNode body, String sourceType, String validationStatus,
                           List<Check> validationReport, int editVersion, Integer baseVersionNumber,
-                          List<String> mediaKeys, int words, UUID updatedBy, OffsetDateTime updatedAt,
-                          OffsetDateTime createdAt) {
+                          List<String> mediaKeys, int words, List<UUID> generationRequestIds, JsonNode promptRefs,
+                          JsonNode modelRefs, List<String> knowledgeIds, String packageVersion, BigDecimal costUsd,
+                          UUID updatedBy, OffsetDateTime updatedAt, OffsetDateTime createdAt) {
     }
 
     public record Event(UUID id, int versionNumber, String action, String fromStatus, String toStatus, String note,
@@ -72,11 +82,16 @@ public class DocumentService {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final LessonMediaService media;
+    private final KnowledgeClient knowledge;
+    private final AuditLog audit;
 
-    public DocumentService(JdbcClient jdbc, JsonMapper json, LessonMediaService media) {
+    public DocumentService(JdbcClient jdbc, JsonMapper json, LessonMediaService media, KnowledgeClient knowledge,
+                           AuditLog audit) {
         this.jdbc = jdbc;
         this.json = json;
         this.media = media;
+        this.knowledge = knowledge;
+        this.audit = audit;
     }
 
     // --- reading ----------------------------------------------------------------------------------------------------
@@ -162,6 +177,17 @@ public class DocumentService {
         }
         JsonNode body = base == null ? json.readTree("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}")
                 : base.body();
+        openDraft(documentId, topic, body, base == null ? null : base.id(), "MANUAL",
+                base == null ? null : "From version " + base.number(), actor);
+        return forTopic(topicId);
+    }
+
+    /** Inserts the document's draft. A body that no longer fits the section is kept, marked FAILED, to be fixed. */
+    private UUID openDraft(UUID documentId, TopicInfo topic, JsonNode body, UUID baseId, String sourceType, String note,
+                           UUID actor) {
+        if (draftRow(documentId).isPresent()) {
+            throw new ApiException(ProblemCode.CONFLICT, "This topic already has a draft. Open it, or discard it first.");
+        }
         Checked checked = check(topic, body);
         // numbers are never reused, not even a discarded draft's (its events keep it)
         int number = jdbc.sql("""
@@ -169,27 +195,36 @@ public class DocumentService {
                                         (SELECT coalesce(max(version_number), 0) FROM version_event WHERE document_id = :d)) + 1""")
                 .param("d", documentId).query(Integer.class).single();
         UUID versionId = UuidV7.generate();
-        // a copied body that no longer fits the section (its blocks changed) is kept, marked FAILED, to be fixed
         jdbc.sql("""
                 INSERT INTO document_version (id, document_id, number, status, body, body_text, media_keys,
                                               base_version_id, source_type, validation_status, validation_report,
                                               created_by, updated_by)
-                VALUES (:id, :d, :n, 'DRAFT', CAST(:body AS jsonb), :text, :keys, :base, 'MANUAL', :status,
+                VALUES (:id, :d, :n, 'DRAFT', CAST(:body AS jsonb), :text, :keys, :base, :source, :status,
                         CAST(:report AS jsonb), :actor, :actor)""")
                 .param("id", versionId).param("d", documentId).param("n", number)
                 .param("body", json.writeValueAsString(checked.result().valid() ? checked.result().body() : body))
                 .param("text", checked.result().text())
                 .param("keys", checked.result().mediaKeys().toArray(String[]::new))
-                .param("base", base == null ? null : base.id()).param("status", checked.status())
+                .param("base", baseId).param("source", sourceType).param("status", checked.status())
                 .param("report", json.writeValueAsString(checked.report())).param("actor", actor).update();
-        event(documentId, versionId, number, "DRAFT_CREATED", null, "DRAFT",
-                base == null ? null : "From version " + base.number(), actor);
-        return forTopic(topicId);
+        event(documentId, versionId, number, "DRAFT_CREATED", null, "DRAFT", note, actor);
+        return versionId;
     }
 
     /** Autosave: replaces the draft's body when {@code editVersion} is still current. */
     @Transactional
     public Version saveDraft(UUID documentId, int editVersion, JsonNode body, UUID actor) {
+        return saveDraft(documentId, editVersion, body, List.of(), null, actor);
+    }
+
+    /**
+     * Autosave, also recording AI output the editor inserted ({@code generationRequestIds}). Each request is read
+     * back from knowledge-service with the admin's token and must have succeeded for this topic; its provenance is
+     * added to the draft.
+     */
+    @Transactional
+    public Version saveDraft(UUID documentId, int editVersion, JsonNode body, List<UUID> generationRequestIds,
+                             String bearer, UUID actor) {
         UUID topicId = jdbc.sql("SELECT section_topic_id FROM content_document WHERE id = :d").param("d", documentId)
                 .query(UUID.class).optional()
                 .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Document not found."));
@@ -226,7 +261,150 @@ public class DocumentService {
                 .param("keys", checked.result().mediaKeys().toArray(String[]::new))
                 .param("status", checked.status()).param("report", json.writeValueAsString(checked.report()))
                 .param("actor", actor).update();
-        return versionById(draft.id());
+        Version saved = versionById(draft.id());
+        List<UUID> fresh = generationRequestIds == null ? List.of() : generationRequestIds.stream().distinct()
+                .filter(id -> !saved.generationRequestIds().contains(id)).toList();
+        if (!fresh.isEmpty()) {
+            if (fresh.size() > 20) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "Record at most 20 AI outputs at once.");
+            }
+            List<Generated> gens = fresh.stream().map(id -> generated(bearer, id, topic)).toList();
+            addProvenance(saved, gens, "MIXED", actor);
+            return versionById(draft.id());
+        }
+        // a person saved it: output that came only from AI is now edited
+        if ("AI".equals(saved.sourceType())) {
+            jdbc.sql("UPDATE document_version SET source_type = 'MIXED' WHERE id = :id").param("id", draft.id()).update();
+            return versionById(draft.id());
+        }
+        return saved;
+    }
+
+    // --- AI output (Learning Phase 8) -------------------------------------------------------------------------------
+
+    /** A successful generation request, as knowledge-service describes it. */
+    record Generated(UUID requestId, JsonNode doc, List<String> citations, Map<String, Object> promptRef,
+                     Map<String, Object> modelRef, BigDecimal cost, String packageVersion) {
+    }
+
+    /**
+     * Puts a generation's output into the topic's lesson: {@code NEW_DRAFT} opens a draft holding it (there must be
+     * none open), {@code APPEND} adds it after the draft's content (If-Match: the draft's edit version). Either way it
+     * is checked like any save and stays a draft; publishing needs review.
+     */
+    @Transactional
+    public TopicDocument useGenerated(UUID topicId, UUID requestId, String mode, Integer editVersion, String bearer,
+                                      UUID actor) {
+        TopicInfo topic = lockTopic(topicId);
+        Generated g = generated(bearer, requestId, topic);
+        if ("NEW_DRAFT".equals(mode)) {
+            UUID documentId = documentOf(topicId).orElseGet(() -> {
+                UUID id = UuidV7.generate();
+                jdbc.sql("""
+                        INSERT INTO content_document (id, section_topic_id, category_id, created_by)
+                        VALUES (:id, :t, :c, :actor)""")
+                        .param("id", id).param("t", topicId).param("c", topic.categoryId()).param("actor", actor).update();
+                return id;
+            });
+            Checked checked = check(topic, g.doc());
+            if (!checked.result().valid()) {
+                throw invalid(checked.result().problems());
+            }
+            UUID versionId = openDraft(documentId, topic, g.doc(), null, "AI",
+                    "From AI: " + g.promptRef().get("promptName") + ", version " + g.promptRef().get("promptVersion"),
+                    actor);
+            addProvenance(versionById(versionId), List.of(g), "AI", actor);
+        } else if ("APPEND".equals(mode)) {
+            UUID documentId = documentOf(topicId)
+                    .orElseThrow(() -> new ApiException(ProblemCode.CONFLICT, "This topic has no draft to add to."));
+            Version draft = draftRow(documentId).map(this::versionById)
+                    .orElseThrow(() -> new ApiException(ProblemCode.CONFLICT, "This topic has no draft to add to."));
+            if (editVersion == null || editVersion != draft.editVersion()) {
+                throw new ApiException(ProblemCode.CONFLICT,
+                        "The draft changed since you opened it. Reload, then add the output again.",
+                        Map.of("currentEditVersion", draft.editVersion()));
+            }
+            tools.jackson.databind.node.ObjectNode merged = json.createObjectNode().put("type", "doc");
+            tools.jackson.databind.node.ArrayNode content = merged.putArray("content");
+            boolean hadContent = !LessonBody.check(draft.body(), java.util.Set.copyOf(topic.allowedBlocks())).empty();
+            if (hadContent) {
+                draft.body().path("content").forEach(content::add);
+            }
+            g.doc().path("content").forEach(content::add);
+            Version saved = saveDraft(documentId, draft.editVersion(), merged, actor);
+            addProvenance(saved, List.of(g), hadContent || !"MANUAL".equals(draft.sourceType()) ? "MIXED" : "AI", actor);
+        } else {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Choose NEW_DRAFT or APPEND.");
+        }
+        return forTopic(topicId);
+    }
+
+    /** Reads a generation back and checks it belongs to this topic and succeeded with lesson blocks. */
+    private Generated generated(String bearer, UUID requestId, TopicInfo topic) {
+        JsonNode r = knowledge.generation(bearer, requestId);
+        if (!topic.topicId().toString().equals(r.path("sectionTopicId").asString())
+                || !topic.categoryId().toString().equals(r.path("categoryId").asString())) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "That AI output was written for another topic.");
+        }
+        if (!"SUCCEEDED".equals(r.path("status").asString())) {
+            throw new ApiException(ProblemCode.CONFLICT, "That AI output didn’t pass its checks, so it can’t be used.");
+        }
+        JsonNode doc = r.path("output").path("doc");
+        if (!"LESSON_BLOCKS".equals(r.path("outputFormat").asString()) || !doc.isObject()) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "That AI output isn’t lesson text.");
+        }
+        List<String> citations = new ArrayList<>();
+        r.path("output").path("citations").forEach(c -> citations.add(c.asString()));
+        Map<String, Object> promptRef = new LinkedHashMap<>();
+        promptRef.put("requestId", requestId.toString());
+        promptRef.put("promptId", r.path("promptId").asString());
+        promptRef.put("promptVersionId", r.path("promptVersionId").asString());
+        promptRef.put("promptVersion", r.path("promptVersionNumber").asInt());
+        promptRef.put("promptName", r.path("promptName").asString());
+        Map<String, Object> modelRef = new LinkedHashMap<>();
+        modelRef.put("provider", r.path("provider").asString(null));
+        modelRef.put("model", r.path("model").asString(null));
+        String pkg = r.path("packageCode").isString() ? r.path("packageCode").asString() + "@"
+                + r.path("packageVersion").asString("") : null;
+        BigDecimal cost = r.path("costUsd").isNumber() ? r.path("costUsd").decimalValue() : BigDecimal.ZERO;
+        return new Generated(requestId, doc, citations, promptRef, modelRef, cost, pkg);
+    }
+
+    /** Adds generations to a draft's provenance (each once) and sets where its content came from. */
+    private void addProvenance(Version v, List<Generated> gens, String sourceType, UUID actor) {
+        List<UUID> ids = new ArrayList<>(v.generationRequestIds());
+        List<Object> prompts = new ArrayList<>();
+        v.promptRefs().forEach(prompts::add);
+        List<Object> models = new ArrayList<>();
+        v.modelRefs().forEach(models::add);
+        Set<String> knowledgeIds = new LinkedHashSet<>(v.knowledgeIds());
+        BigDecimal cost = v.costUsd();
+        String pkg = v.packageVersion();
+        for (Generated g : gens) {
+            if (ids.contains(g.requestId())) {
+                continue;
+            }
+            ids.add(g.requestId());
+            prompts.add(g.promptRef());
+            if (models.stream().noneMatch(m -> json.valueToTree(m).equals(json.valueToTree(g.modelRef())))) {
+                models.add(g.modelRef());
+            }
+            knowledgeIds.addAll(g.citations());
+            cost = cost.add(g.cost());
+            pkg = g.packageVersion() != null ? g.packageVersion() : pkg;
+        }
+        jdbc.sql("""
+                UPDATE document_version
+                   SET generation_request_ids = :ids, prompt_refs = CAST(:prompts AS jsonb),
+                       model_refs = CAST(:models AS jsonb), knowledge_ids = :knowledge, cost_usd = :cost,
+                       package_version = :pkg, source_type = :source
+                 WHERE id = :id AND status = 'DRAFT'""")
+                .param("id", v.id()).param("ids", ids.toArray(UUID[]::new))
+                .param("prompts", json.writeValueAsString(prompts)).param("models", json.writeValueAsString(models))
+                .param("knowledge", knowledgeIds.toArray(String[]::new)).param("cost", cost).param("pkg", pkg)
+                .param("source", sourceType).update();
+        audit.record(actor, "LESSON_AI_OUTPUT_USED", "LESSON_VERSION", v.id(), Map.of("requests",
+                gens.stream().map(g -> g.requestId().toString()).toList(), "version", v.number()));
     }
 
     @Transactional
@@ -357,13 +535,14 @@ public class DocumentService {
 
     private Document document(UUID documentId) {
         List<VersionHeader> versions = jdbc.sql("""
-                        SELECT id, number, status, source_type, validation_status, updated_by, updated_at, created_at
+                        SELECT id, number, status, source_type, validation_status, generation_request_ids, updated_by,
+                               updated_at, created_at
                           FROM document_version WHERE document_id = :d ORDER BY number DESC""")
                 .param("d", documentId)
                 .query((rs, i) -> new VersionHeader(rs.getObject("id", UUID.class), rs.getInt("number"),
                         rs.getString("status"), rs.getString("source_type"), rs.getString("validation_status"),
-                        rs.getObject("updated_by", UUID.class), rs.getObject("updated_at", OffsetDateTime.class),
-                        rs.getObject("created_at", OffsetDateTime.class)))
+                        uuids(rs.getArray("generation_request_ids")), rs.getObject("updated_by", UUID.class),
+                        rs.getObject("updated_at", OffsetDateTime.class), rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
         Version draft = draftRow(documentId).map(this::versionById).orElse(null);
         VersionHeader published = versions.stream().filter(v -> "PUBLISHED".equals(v.status())).findFirst().orElse(null);
@@ -400,9 +579,15 @@ public class DocumentService {
                 json.readTree(rs.getString("body")), rs.getString("source_type"), rs.getString("validation_status"),
                 List.of(json.readValue(rs.getString("validation_report"), Check[].class)),
                 rs.getInt("edit_version"), (Integer) rs.getObject("base_number"),
-                LessonMediaService.strings(rs.getArray("media_keys")), words,
-                rs.getObject("updated_by", UUID.class), rs.getObject("updated_at", OffsetDateTime.class),
-                rs.getObject("created_at", OffsetDateTime.class));
+                LessonMediaService.strings(rs.getArray("media_keys")), words, uuids(rs.getArray("generation_request_ids")),
+                json.readTree(rs.getString("prompt_refs")), json.readTree(rs.getString("model_refs")),
+                LessonMediaService.strings(rs.getArray("knowledge_ids")), rs.getString("package_version"),
+                rs.getBigDecimal("cost_usd"), rs.getObject("updated_by", UUID.class),
+                rs.getObject("updated_at", OffsetDateTime.class), rs.getObject("created_at", OffsetDateTime.class));
+    }
+
+    private static List<UUID> uuids(java.sql.Array array) throws SQLException {
+        return array == null ? List.of() : List.of((UUID[]) array.getArray());
     }
 
     private void event(UUID documentId, UUID versionId, int number, String action, String from, String to,

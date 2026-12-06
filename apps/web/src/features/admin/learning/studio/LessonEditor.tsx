@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from '@tiptap/react';
 import 'katex/dist/katex.min.css';
 import {
   Bold,
@@ -73,7 +73,10 @@ export function LessonEditor({
   onMedia,
   onChange,
   label,
+  onEditor,
 }: {
+  /** Gives the page the editor, to insert AI output at the cursor. */
+  onEditor?: (editor: Editor | null) => void;
   categoryId: string;
   allowed: BlockKey[];
   initial: JSONContent;
@@ -117,6 +120,10 @@ export function LessonEditor({
     }),
   });
   const [editing, setEditing] = useState<Editing | null>(null);
+  useEffect(() => {
+    onEditor?.(editor);
+    return () => onEditor?.(null);
+  }, [editor, onEditor]);
 
   const context: LessonNodeContext = useMemo(
     () => ({ media, edit: (type, pos, attrs) => setEditing({ type, pos, attrs }) }),

@@ -50,6 +50,8 @@ content:
     client-secret: ${CONTENT_SERVICE_CLIENT_SECRET:}
     timeout: 2s
 
+  # Learning Phase 8: knowledge-service, asked (with the admin's own token) about AI output going into a draft
+  knowledge-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
   # Learning Phase 7: lesson media files (contentmedia volume) and their signed links. Without a signing key one is made
   # at start-up; links already handed out then stop working after a restart, which is harmless as they last minutes.
   media:

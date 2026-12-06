@@ -788,6 +788,37 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/topics/{topicId}/generated:
+    post:
+      tags: [Admin lessons]
+      operationId: useLessonGeneration
+      summary: Put AI output into the topic's lesson, as a draft (Learning Phase 8)
+      description: >-
+        The request is read from knowledge-service with the admin's own token and must have SUCCEEDED for this topic
+        with lesson blocks. NEW_DRAFT opens a draft with it (none may be open); APPEND adds it after the open draft's
+        content (editVersion = the draft's edit version). The body is checked like any save; provenance (prompt,
+        model, cited knowledge, package, cost) is recorded. Never publishes.
+      parameters:
+        - { $ref: '#/components/parameters/TopicId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, mode]
+              properties:
+                requestId: { type: string, format: uuid }
+                mode: { type: string, enum: [NEW_DRAFT, APPEND] }
+                editVersion: { type: [integer, 'null'] }
+      responses:
+        '200': { description: The topic's document., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: knowledge-service didn't answer. }
   /api/admin/lessons/nodes/{nodeId}/documents:
     get:
       tags: [Admin lessons]
@@ -823,6 +854,11 @@ paths:
               required: [body]
               properties:
                 body: { $ref: '#/components/schemas/LessonBody' }
+                generationRequestIds:
+                  type: array
+                  maxItems: 20
+                  description: AI output inserted in the editor since the last save; each is confirmed with knowledge-service (admin's token) and recorded.
+                  items: { type: string, format: uuid }
       responses:
         '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/DocumentVersion' } } } }
         '400': { $ref: './common.yaml#/components/responses/BadRequest' }
@@ -1035,10 +1071,11 @@ components:
         path: { type: [string, 'null'] }
     VersionHeader:
       type: object
-      required: [id, number, status, sourceType, validationStatus, updatedBy, updatedAt, createdAt]
+      required: [id, number, status, sourceType, validationStatus, generationRequestIds, updatedBy, updatedAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, minimum: 1 }
+        generationRequestIds: { type: array, items: { type: string, format: uuid }, description: AI generation requests whose output went into the version. }
         status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, SUPERSEDED, ARCHIVED, REJECTED] }
         sourceType: { type: string, enum: [MANUAL, AI, IMPORT, MIXED] }
         validationStatus: { type: string, enum: [NOT_CHECKED, PASSED, WARNINGS, FAILED] }
@@ -1049,7 +1086,8 @@ components:
       allOf:
         - { $ref: '#/components/schemas/VersionHeader' }
         - type: object
-          required: [body, validationReport, editVersion, baseVersionNumber, mediaKeys, words]
+          required: [body, validationReport, editVersion, baseVersionNumber, mediaKeys, words, promptRefs, modelRefs, knowledgeIds,
+                     packageVersion, costUsd]
           properties:
             body: { $ref: '#/components/schemas/LessonBody' }
             validationReport: { type: array, items: { $ref: '#/components/schemas/ValidationCheck' } }
@@ -1057,6 +1095,26 @@ components:
             baseVersionNumber: { type: [integer, 'null'] }
             mediaKeys: { type: array, items: { type: string } }
             words: { type: integer }
+            promptRefs:
+              type: array
+              items:
+                type: object
+                properties:
+                  requestId: { type: string, format: uuid }
+                  promptId: { type: string, format: uuid }
+                  promptVersionId: { type: string, format: uuid }
+                  promptVersion: { type: integer }
+                  promptName: { type: string }
+            modelRefs:
+              type: array
+              items:
+                type: object
+                properties:
+                  provider: { type: [string, 'null'] }
+                  model: { type: [string, 'null'] }
+            knowledgeIds: { type: array, items: { type: string }, description: Knowledge records cited by its AI output. }
+            packageVersion: { type: [string, 'null'], examples: [cambridge-biology-9700@1.1] }
+            costUsd: { type: number }
     TopicDocument:
       type: object
       required: [topic, document, media]

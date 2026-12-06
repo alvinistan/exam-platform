@@ -194,6 +194,8 @@ services:
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8085
       IDENTITY_TOKEN_URI: http://identity-service:8081/oauth2/token
       CONTENT_SERVICE_CLIENT_SECRET: ${CONTENT_SERVICE_CLIENT_SECRET:-}
+      # Learning Phase 8: AI output going into a draft is confirmed with knowledge-service (admin's own token).
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8086
       # Learning Phase 7: lesson images and PDFs. The signing key is optional (one is made at start-up otherwise).
       CONTENT_MEDIA_DIR: /data/media
       CONTENT_MEDIA_SIGNING_KEY: ${CONTENT_MEDIA_SIGNING_KEY:-}
