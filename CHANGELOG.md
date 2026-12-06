@@ -1,5 +1,19 @@
 # Changelog
 
+## Learning area — Phase 10 (progress, saved lessons and exam practice)
+
+- **Mark as done.** Each published topic has **Mark as done**. The page shows how many of its topics are done, and the
+  chapter page shows it for every subtopic. When a lesson is published again after a student finished it, the topic
+  says **Updated since you read it**.
+- **Save.** Students can save a page or a single topic and find them under **Learn → Saved lessons**.
+- **Practise with exam questions.** Admins link a subtopic to exam topics (Topics page → **Exam practice**). Students
+  get a link that starts Practice mode with those topics already chosen. Only published exams of the same category
+  are shown, and renamed or deleted exams are kept in step automatically.
+- **Media.** A picture or PDF that students can see in a published lesson can't lose its known rights or its check.
+- content-service V6 (progress, bookmarks, exam links, its own event feed with LessonTopicCompleted); identity client
+  `content-service` gets scope `catalog.internal`; 16 schema checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_10.md` (no new secrets).
+
 ## Learning area — Phase 9 (review and publication)
 
 - **Send for review.** A saved draft goes to review from the Content Studio. It is checked again first; a draft with

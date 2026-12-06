@@ -71,7 +71,24 @@ public class LessonCatalogService {
      */
     public record SubtopicPage(UUID categoryId, List<PublicLevel> levels, List<PublicNode> path, PublicNode chapter,
                                PublicNode subtopic, DisplayService.Display display, String access, String reason,
-                               boolean preview, List<PageSection> sections, Neighbour previous, Neighbour next) {
+                               boolean preview, List<PageSection> sections, Neighbour previous, Neighbour next,
+                               Progress progress, boolean bookmarked) {
+    }
+
+    /**
+     * Topics a student finished out of those with a published lesson on the sections they see (Learning Phase 10).
+     * Counted from topic_progress, never stored.
+     */
+    public record Progress(int completed, int total) {
+    }
+
+    /** A subtopic's progress for a student (the chapter page). */
+    public record NodeProgress(UUID nodeId, int completed, int total) {
+    }
+
+    /** A topic a signed-in student may read now: visible, on a shown section, open to them (Phase 10). */
+    public record ReadableTopic(UUID categoryId, UUID nodeId, String nodeExternalId, UUID topicId, String sectionKey,
+                                Integer publishedVersion) {
     }
 
     /** Whether the student's plan unlocks this category's paid chapters (free ones are open to every student). */
@@ -89,8 +106,14 @@ public class LessonCatalogService {
     public record Lesson(int versionNumber, String status, JsonNode body, java.time.OffsetDateTime publishedAt) {
     }
 
-    /** A topic of a section with its lesson, or {@code lesson} null while it is being written. */
-    public record TopicLesson(UUID id, String title, String description, Lesson lesson) {
+    /**
+     * A topic of a section with its lesson, or {@code lesson} null while it is being written.
+     *
+     * @param completedVersion the published version the student marked done, or null (always null in a preview)
+     * @param bookmarked       whether the student saved this topic
+     */
+    public record TopicLesson(UUID id, String title, String description, Lesson lesson, Integer completedVersion,
+                              boolean bookmarked) {
     }
 
     /** A file a lesson uses, as students get it: what to show and a short-lived signed link, nothing internal. */
@@ -185,7 +208,7 @@ public class LessonCatalogService {
             LearningAccessClient.Decision d = access.decide(studentId, categoryId);
             reason = d.allowed() ? null : d.reason();
         }
-        return page(categoryId, n, v, reason, false);
+        return page(categoryId, n, v, reason, false, studentId);
     }
 
     /** What a student would see, for an admin: any state, no access check (Admin → Learning → Preview). */
@@ -203,7 +226,7 @@ public class LessonCatalogService {
             throw new ApiException(ProblemCode.VALIDATION_FAILED, "Preview a " + levels.getLast().name().toLowerCase()
                     + "; that's where sections and topics are.");
         }
-        return page(categoryId, n, v, null, true);
+        return page(categoryId, n, v, null, true, null);
     }
 
     /**
@@ -214,11 +237,137 @@ public class LessonCatalogService {
     public SectionLessons sectionLessons(UUID nodeId, UUID sectionId, UUID studentId) {
         UUID categoryId = categoryOf(nodeId);
         Visible v = visible(categoryId);
+        Node n = visiblePage(nodeId, v);
+        requireShownSection(nodeId, sectionId);
+        requireAccess(categoryId, n, v, studentId);
+        return lessons(categoryId, nodeId, sectionId, studentId);
+    }
+
+    /**
+     * A topic a signed-in student may read now (Phase 10: progress and bookmarks): enabled and visible, on a published
+     * subtopic, in a section shown there, and open to them. 404 otherwise; 403 SUBSCRIPTION_REQUIRED when locked.
+     */
+    public ReadableTopic readableTopic(UUID topicId, UUID studentId, boolean needAccess) {
+        record Row(UUID nodeId, UUID sectionId, String sectionKey) {
+        }
+        Row row = jdbc.sql("""
+                        SELECT t.node_id, t.section_id, s.key FROM section_topic t
+                          JOIN section_definition s ON s.id = t.section_id
+                         WHERE t.id = :t AND t.enabled AND t.student_visible""")
+                .param("t", topicId)
+                .query((rs, i) -> new Row(rs.getObject("node_id", UUID.class), rs.getObject("section_id", UUID.class),
+                        rs.getString("key")))
+                .optional().orElseThrow(LessonCatalogService::notFound);
+        UUID categoryId = categoryOf(row.nodeId());
+        Visible v = visible(categoryId);
+        Node n = visiblePage(row.nodeId(), v);
+        requireShownSection(row.nodeId(), row.sectionId());
+        if (needAccess) {
+            requireAccess(categoryId, n, v, studentId);
+        }
+        Integer published = jdbc.sql("""
+                        SELECT v.number FROM content_document d
+                          JOIN document_version v ON v.document_id = d.id AND v.status = 'PUBLISHED'
+                         WHERE d.section_topic_id = :t""")
+                .param("t", topicId).query(Integer.class).optional().orElse(null);
+        return new ReadableTopic(categoryId, n.id(), n.externalId(), topicId, row.sectionKey(), published);
+    }
+
+    /** A published subtopic's titles for a bookmark list: its chapter and the topics students see on it. */
+    public record SubtopicTitles(UUID chapterId, String chapterTitle, String title, String externalId,
+                                 Map<UUID, String> topics) {
+    }
+
+    /** 404 when the subtopic is no longer published (or its chapter or anything above it isn't). */
+    public SubtopicTitles subtopicTitles(UUID nodeId) {
+        UUID categoryId = categoryOf(nodeId);
+        Visible v = visible(categoryId);
+        Node n = visiblePage(nodeId, v);
+        PublicNode chapter = chapterOf(n, v);
+        Set<UUID> shown = sections.forItem(nodeId).sections().stream().filter(s -> s.shown() && s.studentVisible())
+                .map(SectionService.ItemSection::sectionId).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, String> topics = new java.util.LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT id, section_id, title FROM section_topic
+                         WHERE node_id = :n AND enabled AND student_visible ORDER BY position""")
+                .param("n", nodeId)
+                .query((rs, i) -> {
+                    if (shown.contains(rs.getObject("section_id", UUID.class))) {
+                        topics.put(rs.getObject("id", UUID.class), rs.getString("title"));
+                    }
+                    return null;
+                })
+                .list();
+        return new SubtopicTitles(chapter.id(), chapter.title(), n.title(), n.externalId(), topics);
+    }
+
+    /** A published subtopic a student can open (no access check; Phase 10 bookmarks of locked pages are fine). */
+    public UUID visibleSubtopic(UUID nodeId) {
+        UUID categoryId = categoryOf(nodeId);
+        visiblePage(nodeId, visible(categoryId));
+        return categoryId;
+    }
+
+    /** The subtopics of a published chapter, with the student's progress on each. */
+    public List<NodeProgress> chapterProgress(UUID chapterId, UUID studentId) {
+        ChapterView view = chapter(chapterId);
+        int deepest = view.levels().stream().filter(PublicLevel::sections).findFirst().map(PublicLevel::depth).orElse(-1);
+        List<UUID> pages = view.nodes().stream().filter(x -> x.depth() == deepest).map(PublicNode::id).toList();
+        Map<UUID, Progress> counts = progress(pages, studentId);
+        return pages.stream().map(id -> {
+            Progress p = counts.getOrDefault(id, new Progress(0, 0));
+            return new NodeProgress(id, p.completed(), p.total());
+        }).toList();
+    }
+
+    /**
+     * Per subtopic: topics with a published lesson on the sections the student sees, and how many they finished.
+     * {@code studentId} null counts nothing finished (a preview).
+     */
+    Map<UUID, Progress> progress(List<UUID> nodeIds, UUID studentId) {
+        Map<UUID, Progress> out = new HashMap<>();
+        if (nodeIds.isEmpty()) {
+            return out;
+        }
+        Map<UUID, Set<UUID>> shown = new HashMap<>();
+        for (UUID id : nodeIds) {
+            shown.put(id, sections.forItem(id).sections().stream().filter(s -> s.shown() && s.studentVisible())
+                    .map(SectionService.ItemSection::sectionId).collect(java.util.stream.Collectors.toSet()));
+        }
+        Map<UUID, int[]> counts = new HashMap<>();
+        jdbc.sql("""
+                        SELECT t.node_id, t.section_id, (p.student_id IS NOT NULL) AS done
+                          FROM section_topic t
+                          JOIN content_document d ON d.section_topic_id = t.id
+                          JOIN document_version v ON v.document_id = d.id AND v.status = 'PUBLISHED'
+                          LEFT JOIN topic_progress p ON p.section_topic_id = t.id AND p.student_id = CAST(:s AS uuid)
+                         WHERE t.node_id = ANY(:nodes) AND t.enabled AND t.student_visible""")
+                .param("s", studentId).param("nodes", nodeIds.toArray(new UUID[0]))
+                .query((rs, i) -> {
+                    UUID node = rs.getObject("node_id", UUID.class);
+                    if (shown.getOrDefault(node, Set.of()).contains(rs.getObject("section_id", UUID.class))) {
+                        int[] c = counts.computeIfAbsent(node, k -> new int[2]);
+                        c[1]++;
+                        if (rs.getBoolean("done")) {
+                            c[0]++;
+                        }
+                    }
+                    return null;
+                })
+                .list();
+        counts.forEach((k, c) -> out.put(k, new Progress(c[0], c[1])));
+        return out;
+    }
+
+    private Node visiblePage(UUID nodeId, Visible v) {
         Node n = v.byId().get(nodeId);
         if (n == null || n.depth() != sectionDepth(v.levels())) {
             throw notFound();
         }
-        requireShownSection(nodeId, sectionId);
+        return n;
+    }
+
+    private void requireAccess(UUID categoryId, Node n, Visible v, UUID studentId) {
         PublicNode chapter = chapterOf(n, v);
         if (!Boolean.TRUE.equals(chapter.free())) {
             LearningAccessClient.Decision d = access.decide(studentId, categoryId);
@@ -229,7 +378,6 @@ public class LessonCatalogService {
                         Map.of("reason", d.reason() == null ? "NO_PLAN" : d.reason()));
             }
         }
-        return lessons(categoryId, nodeId, sectionId, false);
     }
 
     /**
@@ -243,7 +391,7 @@ public class LessonCatalogService {
         if (!section) {
             throw notFound();
         }
-        return lessons(categoryId, nodeId, sectionId, true);
+        return lessons(categoryId, nodeId, sectionId, null);
     }
 
     private void requireShownSection(UUID nodeId, UUID sectionId) {
@@ -254,7 +402,9 @@ public class LessonCatalogService {
         }
     }
 
-    private SectionLessons lessons(UUID categoryId, UUID nodeId, UUID sectionId, boolean preview) {
+    /** {@code studentId} null is the admin preview. */
+    private SectionLessons lessons(UUID categoryId, UUID nodeId, UUID sectionId, UUID studentId) {
+        boolean preview = studentId == null;
         String versions = preview ? """
                 LEFT JOIN LATERAL (SELECT x.* FROM document_version x
                                     WHERE x.document_id = d.id AND x.status IN ('DRAFT', 'IN_REVIEW', 'APPROVED', 'PUBLISHED')
@@ -266,14 +416,18 @@ public class LessonCatalogService {
         List<TopicLesson> topics = jdbc.sql("""
                         SELECT t.id, t.title, t.description, v.number, v.status, v.body, v.media_keys,
                                (SELECT max(e.created_at) FROM version_event e
-                                 WHERE e.version_id = v.id AND e.action IN ('PUBLISHED', 'ROLLED_BACK')) AS published_at
+                                 WHERE e.version_id = v.id AND e.action IN ('PUBLISHED', 'ROLLED_BACK')) AS published_at,
+                               (SELECT p.version_number FROM topic_progress p
+                                 WHERE p.section_topic_id = t.id AND p.student_id = CAST(:student AS uuid)) AS completed_version,
+                               EXISTS (SELECT 1 FROM bookmark b WHERE b.section_topic_id = t.id
+                                        AND b.student_id = CAST(:student AS uuid)) AS bookmarked
                           FROM section_topic t
                           LEFT JOIN content_document d ON d.section_topic_id = t.id
                         """ + versions + """
 
                          WHERE t.node_id = :n AND t.section_id = :s AND t.enabled AND (t.student_visible OR :preview)
                          ORDER BY t.position""")
-                .param("n", nodeId).param("s", sectionId).param("preview", preview)
+                .param("n", nodeId).param("s", sectionId).param("preview", preview).param("student", studentId)
                 .query((rs, i) -> {
                     Lesson lesson = null;
                     if (rs.getObject("number") != null) {
@@ -282,7 +436,8 @@ public class LessonCatalogService {
                                 rs.getObject("published_at", java.time.OffsetDateTime.class));
                     }
                     return new TopicLesson(rs.getObject("id", UUID.class), rs.getString("title"),
-                            rs.getString("description"), lesson);
+                            rs.getString("description"), lesson, (Integer) rs.getObject("completed_version"),
+                            rs.getBoolean("bookmarked"));
                 })
                 .list();
         Map<String, LessonFile> files = new java.util.LinkedHashMap<>();
@@ -297,7 +452,7 @@ public class LessonCatalogService {
         return new CategoryAccess(categoryId, d.allowed(), d.reason(), d.until());
     }
 
-    private SubtopicPage page(UUID categoryId, Node n, Visible v, String lockedReason, boolean preview) {
+    private SubtopicPage page(UUID categoryId, Node n, Visible v, String lockedReason, boolean preview, UUID studentId) {
         int chapterDepth = chapterDepth(v.levels());
         List<PublicNode> path = new ArrayList<>();
         for (UUID p = n.parentId(); p != null; p = v.byId().get(p).parentId()) {
@@ -325,7 +480,12 @@ public class LessonCatalogService {
         return new SubtopicPage(categoryId, levels(v.levels()), path, chapter,
                 view(n, v, chapterDepth), display.effectiveFor(chapter.id()), locked ? "LOCKED" : "OPEN", lockedReason,
                 preview, shown, at > 0 ? neighbour(pages.get(at - 1), v) : null,
-                at >= 0 && at < pages.size() - 1 ? neighbour(pages.get(at + 1), v) : null);
+                at >= 0 && at < pages.size() - 1 ? neighbour(pages.get(at + 1), v) : null,
+                progress(List.of(n.id()), studentId).getOrDefault(n.id(), new Progress(0, 0)),
+                studentId != null && jdbc.sql("""
+                                SELECT EXISTS (SELECT 1 FROM bookmark WHERE student_id = :s AND node_id = :n
+                                                AND section_topic_id IS NULL)""")
+                        .param("s", studentId).param("n", n.id()).query(Boolean.class).single());
     }
 
     private Neighbour neighbour(Node n, Visible v) {

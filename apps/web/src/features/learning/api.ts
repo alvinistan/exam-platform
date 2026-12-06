@@ -92,6 +92,10 @@ export interface SubtopicPage {
   sections: PageSection[];
   previous: Neighbour | null;
   next: Neighbour | null;
+  /** Topics with a published lesson on the shown sections, and how many the student marked done (Phase 10). */
+  progress: { completed: number; total: number };
+  /** The student saved this page. */
+  bookmarked: boolean;
 }
 
 export interface CategoryAccess {
@@ -140,6 +144,9 @@ export interface TopicLesson {
   description: string | null;
   /** Null while the lesson is being written. */
   lesson: Lesson | null;
+  /** The published version the student marked done, or null; lower than the lesson's means it was updated since. */
+  completedVersion: number | null;
+  bookmarked: boolean;
 }
 
 /** contracts/openapi/content-service.yaml → SectionLessons. */
@@ -160,7 +167,81 @@ export const learningKeys = {
   access: (categoryId: string) => [...learningKeys.all, 'access', categoryId] as const,
   preview: (nodeId: string) => [...learningKeys.all, 'preview', nodeId] as const,
   section: (path: string) => [...learningKeys.all, 'section', path] as const,
+  chapterProgress: (chapterId: string) => [...learningKeys.all, 'chapter-progress', chapterId] as const,
+  bookmarks: () => [...learningKeys.all, 'bookmarks'] as const,
+  practice: (nodeId: string) => [...learningKeys.all, 'practice', nodeId] as const,
 };
+
+// --- progress, bookmarks and exam practice (Learning Phase 10) ------------------------------------------------------
+
+export interface NodeProgress {
+  nodeId: string;
+  completed: number;
+  total: number;
+}
+
+export interface Bookmark {
+  id: string;
+  categoryId: string;
+  chapterId: string;
+  chapterTitle: string;
+  nodeId: string;
+  nodeTitle: string;
+  nodeExternalId: string | null;
+  /** Null when the whole page is saved. */
+  topicId: string | null;
+  topicTitle: string | null;
+  createdAt: string;
+}
+
+export interface PracticeExam {
+  examId: string;
+  title: string;
+  slug: string;
+  /** The exam offers Practice mode; otherwise link to its page. */
+  practice: boolean;
+  topics: { topicId: string; title: string }[];
+}
+
+export function useChapterProgress(chapterId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: learningKeys.chapterProgress(chapterId),
+    queryFn: ({ signal }) => apiFetch<NodeProgress[]>(`/lessons/chapters/${chapterId}/progress`, { signal }),
+    enabled,
+  });
+}
+
+export function useBookmarks(enabled = true) {
+  return useQuery({
+    queryKey: learningKeys.bookmarks(),
+    queryFn: ({ signal }) => apiFetch<Bookmark[]>('/lessons/bookmarks', { signal }),
+    enabled,
+  });
+}
+
+export function usePractice(nodeId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: learningKeys.practice(nodeId),
+    queryFn: ({ signal }) => apiFetch<PracticeExam[]>(`/lessons/subtopics/${nodeId}/practice`, { signal }),
+    enabled,
+  });
+}
+
+/** The lesson was published again after the student marked it done. */
+export const updatedSinceRead = (t: TopicLesson) =>
+  t.completedVersion !== null && t.lesson !== null && t.lesson.versionNumber > t.completedVersion;
+
+export const markDone = (topicId: string) =>
+  apiFetch<{ topicId: string; versionNumber: number; completedAt: string }>(`/lessons/topics/${topicId}/progress`, {
+    method: 'PUT',
+  });
+
+export const markNotDone = (topicId: string) => apiFetch<undefined>(`/lessons/topics/${topicId}/progress`, { method: 'DELETE' });
+
+export const saveBookmark = (nodeId: string, topicId: string | null) =>
+  apiFetch<Bookmark>('/lessons/bookmarks', { method: 'POST', json: topicId ? { nodeId, topicId } : { nodeId } });
+
+export const removeBookmark = (id: string) => apiFetch<undefined>(`/lessons/bookmarks/${id}`, { method: 'DELETE' });
 
 /**
  * One section's lessons, from the path the page gives (the student's, or the admin preview's). Media links last a few

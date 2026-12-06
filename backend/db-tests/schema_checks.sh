@@ -541,4 +541,28 @@ ok   content "discarding a draft keeps its event" "DELETE FROM document_version 
 deny content "a topic with a published lesson isn't removed by deleting its item" "BEGIN; DELETE FROM learning_node WHERE id='$LN2'; ROLLBACK"
 ok   content "the category purge removes it all" "BEGIN; SELECT set_config('content.purge','on',true); DELETE FROM category_learning WHERE category_id='$LC'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM document_version) OR EXISTS (SELECT 1 FROM media_asset WHERE category_id='$LC') OR EXISTS (SELECT 1 FROM version_event) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$; ROLLBACK"
 
+echo "== content: progress, bookmarks, exam links and events (Learning Phase 10)"
+ST1=89000000-0000-0000-0000-000000000001; ST2=89000000-0000-0000-0000-000000000002
+EX1=89000000-0000-0000-0000-000000000010; ETP=89000000-0000-0000-0000-000000000011
+PG="INSERT INTO topic_progress (student_id,section_topic_id,category_id,version_number) VALUES"
+BM="INSERT INTO bookmark (id,student_id,category_id,node_id,section_topic_id) VALUES"
+ok   content "a topic done"                      "${PG} ('$ST1','$LTP','$LC',1)"
+deny content "the same topic done twice"         "${PG} ('$ST1','$LTP','$LC',2)"
+deny content "progress in another category"      "${PG} ('$ST2','$LTP','$LC2',1)"
+deny content "progress for version 0"            "${PG} ('$ST2','$LTP','$LC',0)"
+ok   content "a saved page and a saved topic"    "${BM} (gen_random_uuid(),'$ST1','$LC','$LN2',NULL),(gen_random_uuid(),'$ST1','$LC','$LN2','$LTP')"
+deny content "the same page saved twice"         "${BM} (gen_random_uuid(),'$ST1','$LC','$LN2',NULL)"
+deny content "a topic saved under another page"  "${BM} (gen_random_uuid(),'$ST2','$LC','$LN1','$LTP')"
+deny content "a page saved in another category"  "${BM} (gen_random_uuid(),'$ST2','$LC2','$LN2',NULL)"
+ok   content "a moved topic takes its bookmark along" "BEGIN; UPDATE section_topic SET node_id='$LN1' WHERE id='$LTP'; DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM bookmark WHERE section_topic_id='$LTP' AND node_id='$LN1') THEN RAISE EXCEPTION 'not moved'; END IF; END \$\$; ROLLBACK"
+LX="INSERT INTO linked_exam (exam_id,category_id,title,slug,status,as_of) VALUES"
+NX="INSERT INTO node_exam_topic (node_id,category_id,exam_id,topic_id,topic_title,position) VALUES"
+ok   content "a linked exam and topic"           "${LX} ('$EX1','$LC','Biology','biology-9700','PUBLISHED',now()); ${NX} ('$LN2','$LC','$EX1','$ETP','Lenses',0)"
+deny content "a link to an exam of another category" "${NX} ('$LND','$LCD','$EX1',gen_random_uuid(),'Lenses',0)"
+deny content "a bad exam address"                "${LX} (gen_random_uuid(),'$LC','X','Bad Slug','PUBLISHED',now())"
+deny content "an unknown exam status"            "${LX} (gen_random_uuid(),'$LC','X','x','LIVE',now())"
+ok   content "a deleted exam takes its links"    "BEGIN; DELETE FROM linked_exam WHERE exam_id='$EX1'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM node_exam_topic) THEN RAISE EXCEPTION 'left'; END IF; END \$\$; ROLLBACK"
+ok   content "an outgoing event"                 "INSERT INTO outbox_event (id,aggregate_type,aggregate_id,event_type,payload) VALUES (gen_random_uuid(),'LessonTopic','$LTP','LessonTopicCompleted','{}')"
+ok   content "the category purge takes progress, bookmarks and links" "BEGIN; SELECT set_config('content.purge','on',true); DELETE FROM category_learning WHERE category_id='$LC'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM topic_progress) OR EXISTS (SELECT 1 FROM bookmark) OR EXISTS (SELECT 1 FROM node_exam_topic) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$; ROLLBACK"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

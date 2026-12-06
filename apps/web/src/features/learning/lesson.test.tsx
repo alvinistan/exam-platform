@@ -56,6 +56,8 @@ function page(overrides: Partial<SubtopicPage> = {}): SubtopicPage {
     ],
     previous: null,
     next: { id: 'n-s02', title: 'Organelles', chapterId: 'n-c01' },
+    progress: { completed: 0, total: 0 },
+    bookmarked: false,
     ...overrides,
   };
 }
@@ -67,7 +69,7 @@ function lessons(data: SubtopicPage, sectionId: string, given: Record<string, Se
     nodeId: data.subtopic.id,
     sectionId,
     preview: false,
-    topics: (s?.topics ?? []).map((t) => ({ ...t, lesson: given[t.id] ?? null })),
+    topics: (s?.topics ?? []).map((t) => ({ ...t, lesson: given[t.id] ?? null, completedVersion: null, bookmarked: false })),
     media: {},
   };
 }
@@ -81,6 +83,8 @@ function routes(data: SubtopicPage | null, status = 200) {
   );
   return {
     ...sectionRoutes,
+    'GET /api/lessons/bookmarks': () => jsonResponse([]),
+    'GET /api/lessons/subtopics/n-s01/practice': () => jsonResponse([]),
     ...signedIn(),
     'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
     'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam' }]),

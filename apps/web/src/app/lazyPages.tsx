@@ -116,6 +116,7 @@ export const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPa
 export const LearningTopicsPage = lazy(() =>
   import('@/features/admin/learning/TopicsPage').then((m) => ({ default: m.TopicsPage })),
 );
+export const LearnSavedPage = lazy(() => import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnSavedPage })));
 export const LearnSubtopicPage = lazy(() =>
   import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnSubtopicPage })),
 );

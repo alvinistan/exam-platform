@@ -1,23 +1,16 @@
 package com.leenex.exam.content.lessons;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
@@ -39,30 +32,20 @@ public class LearningAccessClient {
     }
 
     private final RestClient http;
-    private final String tokenUri;
-    private final String clientId;
-    private final String clientSecret;
-    private final Clock clock;
-    private String token;
-    private Instant renewAt = Instant.EPOCH;
+    private final com.leenex.exam.content.support.ServiceToken token;
 
     public LearningAccessClient(@Value("${content.subscription-url:http://localhost:8085}") String subscriptionUrl,
-                                @Value("${content.service-client.token-uri:http://localhost:8081/oauth2/token}") String tokenUri,
-                                @Value("${content.service-client.client-id:content-service}") String clientId,
-                                @Value("${content.service-client.client-secret:}") String clientSecret,
-                                @Value("${content.service-client.timeout:2s}") Duration timeout, Clock clock) {
+                                @Value("${content.service-client.timeout:2s}") Duration timeout,
+                                com.leenex.exam.content.support.ServiceToken token) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(timeout);
         factory.setReadTimeout(timeout);
         this.http = RestClient.builder().baseUrl(subscriptionUrl).requestFactory(factory).build();
-        this.tokenUri = tokenUri;
-        this.clientId = clientId;
-        this.clientSecret = clientSecret;
-        this.clock = clock;
+        this.token = token;
     }
 
     public Decision decide(UUID studentId, UUID categoryId) {
-        if (clientSecret == null || clientSecret.isBlank()) {
+        if (!token.configured()) {
             log.warn("content.service-client.client-secret is not set: paid chapters stay locked");
             return Decision.UNAVAILABLE;
         }
@@ -73,7 +56,7 @@ public class LearningAccessClient {
                 if (e.getStatusCode().value() != 401) {
                     throw e;
                 }
-                invalidate(); // keys rotated: one retry with a new token
+                token.invalidate(); // keys rotated: one retry with a new token
                 return ask(studentId, categoryId);
             }
         } catch (RuntimeException e) {
@@ -84,7 +67,7 @@ public class LearningAccessClient {
 
     private Decision ask(UUID studentId, UUID categoryId) {
         JsonNode body = http.post().uri("/internal/learning-access-decisions")
-                .header("Authorization", "Bearer " + token()).contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + token.get()).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("studentId", studentId, "categoryId", categoryId)).retrieve().body(JsonNode.class);
         if (body == null || body.get("allowed") == null) {
             return Decision.UNAVAILABLE;
@@ -94,31 +77,5 @@ public class LearningAccessClient {
         JsonNode until = body.get("until");
         return new Decision(allowed, allowed ? null : reason == null || reason.isNull() ? "NO_PLAN" : reason.asString(),
                 until == null || until.isNull() ? null : OffsetDateTime.parse(until.asString()));
-    }
-
-    private synchronized String token() {
-        if (token != null && clock.instant().isBefore(renewAt)) {
-            return token;
-        }
-        String basic = Base64.getEncoder().encodeToString((URLEncoder.encode(clientId, StandardCharsets.UTF_8) + ":"
-                + URLEncoder.encode(clientSecret, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
-        JsonNode body = http.post().uri(java.net.URI.create(tokenUri)).header("Authorization", "Basic " + basic)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body("grant_type=client_credentials&scope=billing.learning-access").retrieve()
-                .onStatus(HttpStatusCode::isError, (req, res) -> {
-                    throw new RestClientException("service token refused: HTTP " + res.getStatusCode().value());
-                })
-                .body(JsonNode.class);
-        if (body == null || body.get("access_token") == null) {
-            throw new RestClientException("service token missing");
-        }
-        token = body.get("access_token").asString();
-        long lifetime = body.get("expires_in") == null ? 300 : body.get("expires_in").asLong();
-        renewAt = clock.instant().plusSeconds(Math.max(10, lifetime - 60));
-        return token;
-    }
-
-    private synchronized void invalidate() {
-        token = null;
     }
 }
