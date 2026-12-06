@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_EMAIL, apiJson, chooseFirstAnswer, newStudentEmail, questionTotal, sampleExam, signIn } from './support';
 
@@ -288,4 +289,10 @@ test('screenshots of the developed system', async ({ page, browser }) => {
   await visit(s, subtopicPath, '37-mobile-lesson');
   await visit(s, '/dashboard', '13-mobile-dashboard');
   await student.close();
+
+  // the pictures also go into the log as text, for readers that can't download the artifact
+  for (const f of readdirSync(OUT).sort()) {
+    const b64 = readFileSync(`${OUT}/${f}`).toString('base64');
+    for (let i = 0; i < b64.length; i += 3000) console.log(`SHOT ${f} ${i / 3000} ${b64.slice(i, i + 3000)}`);
+  }
 });
