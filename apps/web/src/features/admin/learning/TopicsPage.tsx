@@ -5,7 +5,9 @@ import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import {
   Alert,
   Badge,
+  Breadcrumbs,
   Button,
+  buttonClasses,
   Card,
   CheckboxField,
   Dialog,
@@ -13,7 +15,6 @@ import {
   Skeleton,
   TextAreaField,
   TextField,
-  buttonClasses,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -66,16 +67,13 @@ export function TopicsPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`Topics · ${title} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link>
-        {path.slice(0, -1).map((n) => (
-          <span key={n.id}>
-            {' '}
-            <span aria-hidden="true">/</span> {n.title}
-          </span>
-        ))}
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          ...path.slice(0, -1).map((n) => ({ label: n.title, key: n.id })),
+        ]}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {levelName && <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelName}</p>}

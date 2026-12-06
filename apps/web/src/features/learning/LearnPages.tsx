@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { Badge, Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories, type Category } from '@/features/exams/api';
@@ -150,9 +150,7 @@ export function LearnCategoryPage() {
   const chapterLevel = levelAt(levels, chapterDepth);
   return (
     <Page title={category.name}>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span> {category.name}
-      </nav>
+      <Breadcrumbs items={[{ label: 'Learn', to: '/learn' }, { label: category.name }]} />
       <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
       {nodes.length === 0 ? (
         <EmptyState icon={BookOpen} title="Nothing published yet">
@@ -290,16 +288,13 @@ export function LearnChapterPage() {
   const below = levelAt(levels, ch.depth + 1);
   return (
     <Page title={ch.title}>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/learn/${categorySlug}`}>{category?.name ?? 'Lessons'}</Link>
-        {path.map((p) => (
-          <span key={p.id}>
-            {' '}
-            <span aria-hidden="true">/</span> {p.title}
-          </span>
-        ))}
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learn', to: '/learn' },
+          { label: category?.name ?? 'Lessons', to: `/learn/${categorySlug}` },
+          ...path.map((p) => ({ label: p.title, key: p.id })),
+        ]}
+      />
       <div className="flex flex-col gap-2">
         <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelAt(levels, ch.depth)?.name}</p>
         <div className="flex flex-wrap items-center gap-3">
@@ -408,9 +403,7 @@ export function LearnSavedPage() {
   const slug = (categoryId: string) => categories.data?.find((c) => c.id === categoryId)?.slug;
   return (
     <Page title="Saved lessons">
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span> Saved
-      </nav>
+      <Breadcrumbs items={[{ label: 'Learn', to: '/learn' }, { label: 'Saved' }]} />
       <h1 className="text-3xl font-extrabold tracking-tight">Saved lessons</h1>
       {!signedIn || bookmarks.isPending || categories.isPending ? (
         <Loading label="Loading what you saved…" />
@@ -512,17 +505,17 @@ export function LearnSubtopicPage() {
         sectionPath={(sectionId) => `/lessons/subtopics/${data.subtopic.id}/sections/${sectionId}`}
         linkFor={(n) => `/learn/${categorySlug}/chapters/${n.chapterId}/subtopics/${n.id}`}
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="text-sm text-muted">
-            <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span>{' '}
-            <Link to={`/learn/${categorySlug}`}>{category?.name ?? 'Lessons'}</Link>
-            {data.path.map((p) => (
-              <span key={p.id}>
-                {' '}
-                <span aria-hidden="true">/</span>{' '}
-                {p.id === data.chapter.id ? <Link to={`/learn/${categorySlug}/chapters/${p.id}`}>{p.title}</Link> : p.title}
-              </span>
-            ))}
-          </nav>
+          <Breadcrumbs
+            items={[
+              { label: 'Learn', to: '/learn' },
+              { label: category?.name ?? 'Lessons', to: `/learn/${categorySlug}` },
+              ...data.path.map((p) => ({
+                label: p.title,
+                key: p.id,
+                to: p.id === data.chapter.id ? `/learn/${categorySlug}/chapters/${p.id}` : undefined,
+              })),
+            ]}
+          />
         }
       />
     </Page>

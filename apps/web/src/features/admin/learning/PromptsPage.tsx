@@ -2,7 +2,19 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Alert, Badge, Button, Card, CheckboxField, Dialog, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Card,
+  CheckboxField,
+  Dialog,
+  ErrorState,
+  SelectField,
+  Skeleton,
+  TextField,
+} from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -51,10 +63,13 @@ export function PromptsPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`Prompts · ${categoryName} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link> <span aria-hidden="true">/</span> Prompts
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          { label: 'Prompts' },
+        ]}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Prompts</h1>

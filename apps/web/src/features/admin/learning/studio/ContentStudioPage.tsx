@@ -3,7 +3,18 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Loader2, WifiOff } from 'lucide-react';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton, TextAreaField } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  TextAreaField,
+} from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -67,10 +78,13 @@ export function ContentStudioPage() {
   return (
     <div className="flex flex-col gap-4">
       <title>{`Content Studio · ${categoryName} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link> <span aria-hidden="true">/</span> Content Studio
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          { label: 'Content Studio' },
+        ]}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold tracking-tight">Content Studio</h1>
         <Link to={`/admin/learning/${categoryId}/media`} className="text-sm font-semibold">

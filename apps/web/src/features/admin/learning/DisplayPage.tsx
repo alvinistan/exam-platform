@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useBlocker, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Dialog, ErrorState, SelectField, Skeleton, buttonClasses } from '@/components/ui';
+import { Alert, Breadcrumbs, Button, buttonClasses, Card, Dialog, ErrorState, SelectField, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
 import { useAdminCategories } from '@/features/admin/catalog/api';
@@ -43,10 +43,13 @@ export function DisplayPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`Display settings · ${title} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span>{' '}
-        <Link to={`/admin/learning/${categoryId}`}>{categoryName}</Link> <span aria-hidden="true">/</span> {title}
-      </nav>
+      <Breadcrumbs
+        items={[
+          { label: 'Learning', to: '/admin/learning' },
+          { label: categoryName, to: `/admin/learning/${categoryId}` },
+          { label: title },
+        ]}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Learning display settings</h1>

@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router';
-import { Alert, ErrorState, Skeleton } from '@/components/ui';
+import { Alert, Breadcrumbs, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAdminCategories } from '@/features/admin/catalog/api';
 import { useSubtopicPreview } from '@/features/learning/api';
@@ -40,15 +40,7 @@ export function PreviewPage() {
             sectionPath={(sectionId) => `/admin/lessons/nodes/${page.data.subtopic.id}/sections/${sectionId}/preview`}
             linkFor={(n) => `/admin/learning/${categoryId}/items/${n.id}/preview`}
             breadcrumb={
-              <nav aria-label="Breadcrumb" className="text-sm text-muted">
-                {categoryName}
-                {page.data.path.map((p) => (
-                  <span key={p.id}>
-                    {' '}
-                    <span aria-hidden="true">/</span> {p.title}
-                  </span>
-                ))}
-              </nav>
+              <Breadcrumbs items={[{ label: categoryName }, ...page.data.path.map((p) => ({ label: p.title, key: p.id }))]} />
             }
           />
         </div>

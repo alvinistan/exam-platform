@@ -5,7 +5,9 @@ import { ArrowDown, ArrowUp, GraduationCap, Plus, Trash2 } from 'lucide-react';
 import {
   Alert,
   Badge,
+  Breadcrumbs,
   Button,
+  buttonClasses,
   Card,
   CheckboxField,
   Dialog,
@@ -15,7 +17,6 @@ import {
   Skeleton,
   TextAreaField,
   TextField,
-  buttonClasses,
   type BadgeTone,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
@@ -174,9 +175,7 @@ export function LearningCategoryPage() {
   return (
     <div className="flex flex-col gap-5">
       <title>{`Learning · ${name} · Leenex Labs`}</title>
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span> {name}
-      </nav>
+      <Breadcrumbs items={[{ label: 'Learning', to: '/admin/learning' }, { label: name }]} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">{name}</h1>
         {settings.data && (

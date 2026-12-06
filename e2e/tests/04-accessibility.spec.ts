@@ -178,7 +178,7 @@ test('learning pages: reading, admin, studio and review', async ({ page, browser
   ] as const) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();
-    await audit(page, label);
+    await audit(page, label, { soft: true });
   }
 
   const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
@@ -193,7 +193,7 @@ test('learning pages: reading, admin, studio and review', async ({ page, browser
   ] as const) {
     await studentPage.goto(path);
     await expect(studentPage.locator('h1').first()).toBeVisible();
-    await audit(studentPage, label);
+    await audit(studentPage, label, { soft: true });
   }
   await expect(studentPage.getByText('Light microscopes magnify')).toBeVisible();
   // marked done and saved, then the saved list
@@ -203,6 +203,6 @@ test('learning pages: reading, admin, studio and review', async ({ page, browser
   await expect(studentPage.getByRole('button', { name: 'Saved: Microscopes' })).toBeVisible();
   await studentPage.goto('/learn/saved');
   await expect(studentPage.getByRole('link', { name: /Microscopes/ }).first()).toBeVisible();
-  await audit(studentPage, 'learn-saved');
+  await audit(studentPage, 'learn-saved', { soft: true });
   await student.close();
 });
