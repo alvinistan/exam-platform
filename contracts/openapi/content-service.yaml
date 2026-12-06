@@ -1449,6 +1449,7 @@ components:
                   promptVersionId: { type: string, format: uuid }
                   promptVersion: { type: integer }
                   promptName: { type: string }
+                  editorialNote: { type: string, description: "The AI's note to the reviewer (Learning Phase 11); never part of the lesson." }
             modelRefs:
               type: array
               items:

@@ -367,6 +367,11 @@ public class DocumentService {
         promptRef.put("promptVersionId", r.path("promptVersionId").asString());
         promptRef.put("promptVersion", r.path("promptVersionNumber").asInt());
         promptRef.put("promptName", r.path("promptName").asString());
+        // Learning Phase 11: the AI's note to the reviewer (P01 asks for one); kept with the version, never in the body
+        JsonNode note = r.path("output").path("editorialNote");
+        if (note.isString() && !note.asString().isBlank()) {
+            promptRef.put("editorialNote", note.asString());
+        }
         Map<String, Object> modelRef = new LinkedHashMap<>();
         modelRef.put("provider", r.path("provider").asString(null));
         modelRef.put("model", r.path("model").asString(null));

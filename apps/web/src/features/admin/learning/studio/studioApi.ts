@@ -57,7 +57,14 @@ export interface VersionHeader {
 
 export interface DocumentVersion extends VersionHeader {
   body: JSONContent;
-  promptRefs: { requestId: string; promptId: string; promptVersion: number; promptName: string }[];
+  promptRefs: {
+    requestId: string;
+    promptId: string;
+    promptVersion: number;
+    promptName: string;
+    /** The AI's note to the reviewer (Learning Phase 11); never part of the lesson. */
+    editorialNote?: string;
+  }[];
   modelRefs: { provider: string | null; model: string | null }[];
   knowledgeIds: string[];
   packageVersion: string | null;
@@ -289,7 +296,15 @@ export interface GenerationRequest {
   retrievedIds: string[];
   status: GenerationStatus;
   /** SUCCEEDED: {doc, citations, objectives} or {json}; FAILED_VALIDATION: {raw}. */
-  output: { doc?: JSONContent; citations?: string[]; objectives?: string[]; json?: unknown; raw?: string } | null;
+  output: {
+    doc?: JSONContent;
+    citations?: string[];
+    objectives?: string[];
+    /** For the reviewer only (Phase 11). */
+    editorialNote?: string;
+    json?: unknown;
+    raw?: string;
+  } | null;
   validation: { level: string; code: string; message: string }[];
   tokensIn: number | null;
   tokensOut: number | null;

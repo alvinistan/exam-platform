@@ -287,7 +287,15 @@ describe('Review lessons', () => {
     documentId: 'd1',
     version: version(2, status, 'Light microscopes magnify up to 1500 times.', {
       sourceType: 'MIXED',
-      promptRefs: [{ requestId: 'r1', promptId: 'p1', promptVersion: 3, promptName: 'Core explanation' }],
+      promptRefs: [
+        {
+          requestId: 'r1',
+          promptId: 'p1',
+          promptVersion: 3,
+          promptName: 'Core explanation',
+          editorialNote: 'No figure for the drawing task.',
+        },
+      ],
       knowledgeIds: ['C01-S01-K001'],
     }),
     published: version(1, 'PUBLISHED', 'Light microscopes magnify.'),
@@ -348,6 +356,8 @@ describe('Review lessons', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Core Explanation' })).toBeInTheDocument();
     expect(screen.getByText(/AI prompts: Core explanation \(version 3\)/)).toBeInTheDocument();
     expect(screen.getByText('C01-S01-K001')).toBeInTheDocument();
+    expect(screen.getByText('AI’s note to the reviewer (Core explanation)')).toBeInTheDocument();
+    expect(screen.getByText('No figure for the drawing task.')).toBeInTheDocument();
     // a reviewer can't publish
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
 
