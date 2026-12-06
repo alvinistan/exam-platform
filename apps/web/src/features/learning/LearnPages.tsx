@@ -1,17 +1,23 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { BookOpen, ChevronRight, Lock } from 'lucide-react';
+import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories, type Category } from '@/features/exams/api';
 import {
   levelAt,
+  removeBookmark,
+  useBookmarks,
   useCategoryAccess,
+  useChapterProgress,
   useLearningCategories,
   useLearningChapter,
   useLearningTree,
   useSubtopicPage,
+  learningKeys,
+  type NodeProgress,
   type PublicLevel,
   type PublicNode,
 } from './api';
@@ -43,6 +49,7 @@ const notFound = (error: unknown) => error instanceof ApiError && error.status =
 
 /** /learn — categories with published lessons (Learning area, ADR-021). */
 export function LearnPage() {
+  const signedIn = useAuth().state.status === 'signedIn';
   const learning = useLearningCategories();
   const categories = useCategories();
   const pending = learning.isPending || categories.isPending;
@@ -55,6 +62,13 @@ export function LearnPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-extrabold tracking-tight">Learn</h1>
         <p className="text-muted">Study chapter by chapter, then practise with exam questions.</p>
+        {signedIn && (
+          <p className="text-sm">
+            <Link to="/learn/saved" className="inline-flex items-center gap-1">
+              <Bookmark aria-hidden="true" className="size-4" /> Saved lessons
+            </Link>
+          </p>
+        )}
       </div>
       {pending ? (
         <Loading label="Loading lessons…" />
@@ -246,6 +260,7 @@ export function LearnChapterPage() {
   const category = categories.data?.find((c) => c.slug === categorySlug);
   const { state } = useAuth();
   const access = useCategoryAccess(chapter.data?.categoryId, state.status === 'signedIn' && chapter.data?.chapter.free === false);
+  const progress = useChapterProgress(chapterId, state.status === 'signedIn' && chapter.isSuccess);
 
   if (chapter.isPending) {
     return (
@@ -309,6 +324,7 @@ export function LearnChapterPage() {
               parentId={ch.id}
               pageDepth={levels.find((l) => l.sections)?.depth ?? -1}
               linkFor={(n) => `/learn/${categorySlug}/chapters/${ch.id}/subtopics/${n.id}`}
+              progress={progress.data}
             />
           )}
         </Card>
@@ -323,11 +339,14 @@ function NestedList({
   parentId,
   pageDepth,
   linkFor,
+  progress,
 }: {
   nodes: PublicNode[];
   parentId: string;
   pageDepth: number;
   linkFor: (n: PublicNode) => string;
+  /** The signed-in student's progress per page (Phase 10). */
+  progress?: NodeProgress[] | undefined;
 }) {
   const children = nodes.filter((n) => n.parentId === parentId);
   if (children.length === 0) return null;
@@ -336,17 +355,109 @@ function NestedList({
       {children.map((n) => (
         <li key={n.id}>
           {n.depth === pageDepth ? (
-            <Link to={linkFor(n)} className="font-semibold">
-              {n.title}
-            </Link>
+            <>
+              <Link to={linkFor(n)} className="font-semibold">
+                {n.title}
+              </Link>
+              <PageDone p={progress?.find((x) => x.nodeId === n.id)} />
+            </>
           ) : (
             <span className="font-semibold">{n.title}</span>
           )}
           {n.description && <span className="block text-sm text-muted">{n.description}</span>}
-          <NestedList nodes={nodes} parentId={n.id} pageDepth={pageDepth} linkFor={linkFor} />
+          <NestedList nodes={nodes} parentId={n.id} pageDepth={pageDepth} linkFor={linkFor} progress={progress} />
         </li>
       ))}
     </ol>
+  );
+}
+
+function PageDone({ p }: { p: NodeProgress | undefined }) {
+  if (!p || p.total === 0) return null;
+  const all = p.completed === p.total;
+  return (
+    <span className={`ml-2 inline-flex items-center gap-1 text-sm ${all ? 'text-success-ink' : 'text-muted'}`}>
+      {all && <CheckCircle2 aria-hidden="true" className="size-3.5" />}
+      {p.completed} of {p.total} done
+    </span>
+  );
+}
+
+/** /learn/saved — the signed-in student's saved pages and topics (Phase 10). */
+export function LearnSavedPage() {
+  const { state, signIn } = useAuth();
+  const signedIn = state.status === 'signedIn';
+  const bookmarks = useBookmarks(signedIn);
+  const categories = useCategories();
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: removeBookmark,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: learningKeys.all }),
+  });
+  if (state.status === 'signedOut') {
+    return (
+      <Page title="Saved lessons">
+        <EmptyState icon={Bookmark} title="Sign in to see what you saved" headingLevel="h1">
+          <p className="mt-3">
+            <Button onClick={() => signIn('/learn/saved')}>Sign in</Button>
+          </p>
+        </EmptyState>
+      </Page>
+    );
+  }
+  const slug = (categoryId: string) => categories.data?.find((c) => c.id === categoryId)?.slug;
+  return (
+    <Page title="Saved lessons">
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <Link to="/learn">Learn</Link> <span aria-hidden="true">/</span> Saved
+      </nav>
+      <h1 className="text-3xl font-extrabold tracking-tight">Saved lessons</h1>
+      {!signedIn || bookmarks.isPending || categories.isPending ? (
+        <Loading label="Loading what you saved…" />
+      ) : bookmarks.isError ? (
+        <ErrorState title="We couldn’t load what you saved" onRetry={() => void bookmarks.refetch()} />
+      ) : bookmarks.data.length === 0 ? (
+        <EmptyState icon={Bookmark} title="Nothing saved yet">
+          <p>Use Save on a lesson page or a topic to come back to it here.</p>
+        </EmptyState>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          {bookmarks.data.map((b) => {
+            const categorySlug = slug(b.categoryId);
+            const to = categorySlug
+              ? `/learn/${categorySlug}/chapters/${b.chapterId}/subtopics/${b.nodeId}${b.topicId ? `#topic-${b.topicId}` : ''}`
+              : null;
+            const title = b.topicTitle ?? b.nodeTitle;
+            return (
+              <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <span>
+                  {to ? (
+                    <Link to={to} className="font-semibold">
+                      {title}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold">{title}</span>
+                  )}
+                  <span className="block text-sm text-muted">
+                    {b.chapterTitle}
+                    {b.topicTitle && ` › ${b.nodeTitle}`}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${title}`}
+                  loading={remove.isPending && remove.variables === b.id}
+                  onClick={() => remove.mutate(b.id)}
+                >
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Page>
   );
 }
 

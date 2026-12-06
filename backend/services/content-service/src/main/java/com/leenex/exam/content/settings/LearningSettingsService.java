@@ -211,6 +211,8 @@ public class LearningSettingsService {
         // lesson versions that left DRAFT are deleted only with their whole category
         jdbc.sql("SELECT set_config('content.purge', 'on', true)").query(String.class).single();
         jdbc.sql("DELETE FROM category_learning WHERE category_id = :c").param("c", categoryId).update();
+        // exams its subtopics linked to (their links went with the subtopics)
+        jdbc.sql("DELETE FROM linked_exam WHERE category_id = :c").param("c", categoryId).update();
         media.deleteFilesAfterCommit(files);
         audit.record(actor, "LEARNING_CATEGORY_PURGED", "CATEGORY", categoryId, Map.of("nodes", usage.nodes()));
         return usage;

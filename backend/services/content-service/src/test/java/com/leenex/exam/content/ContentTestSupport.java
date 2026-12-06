@@ -55,6 +55,10 @@ public abstract class ContentTestSupport {
     protected static final Map<String, String> GENERATIONS = new ConcurrentHashMap<>();
     protected static final java.util.List<String> GENERATION_TOKENS = java.util.Collections.synchronizedList(
             new java.util.ArrayList<>());
+    /** Learning Phase 10: exams (id → admin exam JSON), the subject library (JSON array items) and feed events. */
+    protected static final Map<String, String> EXAMS = new ConcurrentHashMap<>();
+    protected static final java.util.List<String> SUBJECTS = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    protected static final java.util.List<String> FEED = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     /** Learning access decisions the subscription stub answered. */
     protected static final java.util.concurrent.atomic.AtomicInteger DECISIONS = new java.util.concurrent.atomic.AtomicInteger();
     static final HttpServer STUB = startStub();
@@ -73,6 +77,8 @@ public abstract class ContentTestSupport {
         registry.add("content.service-client.client-secret", () -> "test-secret");
         registry.add("content.media.dir", () -> MEDIA_DIR);
         registry.add("content.knowledge-url", () -> base);
+        registry.add("content.catalog-feed.enabled", () -> "false");
+        registry.add("content.outbox.visible-after", () -> "0s");
     }
 
     /** Lesson media files of this test run. */
@@ -97,6 +103,11 @@ public abstract class ContentTestSupport {
         // category purge does); the audit log is append-only
         jdbc.execute("DO $$ BEGIN PERFORM set_config('content.purge', 'on', true); "
                 + "DELETE FROM category_learning; END $$");
+        jdbc.execute("DELETE FROM linked_exam; DELETE FROM feed_cursor; DELETE FROM processed_event; "
+                + "DELETE FROM outbox_event");
+        EXAMS.clear();
+        SUBJECTS.clear();
+        FEED.clear();
         CATALOG.clear();
         catalogDown = false;
         PLANS.clear();
@@ -204,6 +215,28 @@ public abstract class ContentTestSupport {
                 String id = ex.getRequestURI().getPath().replaceAll(".*/", "");
                 String body = GENERATIONS.get(id);
                 send(ex, body == null ? 404 : 200, body == null ? "{}" : body);
+            });
+            server.createContext("/api/admin/catalog/exams/", ex -> {
+                String id = ex.getRequestURI().getPath().replaceAll(".*/", "");
+                String body = EXAMS.get(id);
+                boolean admin = String.valueOf(ex.getRequestHeaders().getFirst("Authorization")).equals("Bearer " + ADMIN);
+                send(ex, !admin ? 403 : body == null ? 404 : 200, body == null || !admin ? "{}" : body);
+            });
+            server.createContext("/api/admin/catalog/subjects", ex -> send(ex, 200, String.join(",", SUBJECTS)
+                    .transform(s -> "[" + s + "]")));
+            server.createContext("/internal/events", ex -> {
+                if (!"Bearer service-token".equals(ex.getRequestHeaders().getFirst("Authorization"))) {
+                    send(ex, 401, "{}");
+                    return;
+                }
+                long after = Long.parseLong(ex.getRequestURI().getQuery().replaceAll(".*after=(\\d+).*", "$1"));
+                List<String> events = new java.util.ArrayList<>();
+                synchronized (FEED) {
+                    for (int i = (int) after; i < FEED.size(); i++) {
+                        events.add(FEED.get(i));
+                    }
+                }
+                send(ex, 200, "[" + String.join(",", events) + "]");
             });
             server.createContext("/internal/learning-access-decisions", ex -> {
                 if (subscriptionDown || !"Bearer service-token".equals(ex.getRequestHeaders().getFirst("Authorization"))) {

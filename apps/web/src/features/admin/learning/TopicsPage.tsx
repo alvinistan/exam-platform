@@ -19,6 +19,7 @@ import { ApiError } from '@/lib/api/problem';
 import { useAdminCategories } from '@/features/admin/catalog/api';
 import { SectionIcon } from '@/features/learning/SectionIcon';
 import { useAdminLessonTree, type LessonNode } from './api';
+import { ExamPracticeCard } from './ExamPracticeCard';
 import {
   copyTopics,
   createTopic,
@@ -79,7 +80,7 @@ export function TopicsPage() {
         <div>
           {levelName && <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelName}</p>}
           <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
-          <p className="text-muted">The topics inside each section. Titles are free text; content comes in a later phase.</p>
+          <p className="text-muted">The topics inside each section, and the exam topics students practise after them.</p>
         </div>
         {topics.isSuccess && (
           <div className="flex flex-wrap gap-2">
@@ -136,6 +137,7 @@ export function TopicsPage() {
           />
         ))
       )}
+      {topics.isSuccess && <ExamPracticeCard categoryId={categoryId} nodeId={nodeId} />}
       {editing && (
         <TopicDialog
           topic={editing}

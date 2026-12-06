@@ -243,6 +243,19 @@ public class LessonMediaService {
         if (knowledge.size() > 50) {
             throw invalid("Link at most 50 knowledge records.");
         }
+        // Learning Phase 10: a file students see now keeps known rights and its check, as publishing required
+        if (("UNKNOWN".equals(rights) && !"UNKNOWN".equals(current.rightsStatus()))
+                || ("UNCHECKED".equals(review) && "CHECKED".equals(current.reviewStatus()))) {
+            int published = jdbc.sql("""
+                            SELECT count(*) FROM document_version
+                             WHERE status = 'PUBLISHED' AND media_keys @> ARRAY[CAST(:key AS text)]""")
+                    .param("key", key).query(Integer.class).single();
+            if (published > 0) {
+                throw new ApiException(ProblemCode.CONFLICT, "A published lesson shows this file, so its rights must "
+                        + "stay known and it must stay checked. Unpublish that lesson first, or replace the file in a "
+                        + "new version.");
+            }
+        }
         jdbc.sql("""
                 UPDATE media_asset
                    SET alt_text = :alt, caption = :caption, attribution = :attribution, rights_status = :rights,

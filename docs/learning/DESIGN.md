@@ -449,7 +449,7 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 |---|---|
 | Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{categoryId}` (subjects → chapters, free flags) · `GET /api/lessons/chapters/{id}` — public, like the exam catalogue (built) |
 | Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/categories/{id}/access` (built, Phase 5) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (published topic bodies; Accordion loads on expand, Scroll loads every section; built, Phase 9) |
-| Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
+| Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET /api/lessons/chapters/{id}/progress` · `GET/POST /api/lessons/bookmarks` · `DELETE /api/lessons/bookmarks/{id}` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) · admin `GET/PUT /api/admin/lessons/nodes/{id}/exam-topics` · `GET /internal/events` (built, Phase 10) |
 | Admin settings | `GET /api/admin/lessons/categories` · `GET/PUT …/categories/{id}/settings` · `GET/PUT …/categories/{id}/levels` (the whole list at once) · `GET …/usage` · `POST …/purge` (built) · `GET/POST …/categories/{id}/sections` · `PUT …/sections/order` · `POST …/sections/defaults` · `PUT/DELETE /api/admin/lessons/sections/{id}` (built, Phase 4) |
 | Admin tree | `GET …/categories/{id}/tree` · `POST …/categories/{id}/nodes` · `PUT/DELETE /api/admin/lessons/nodes/{id}` · `POST …/nodes/{id}/move` (built) · `GET /api/admin/lessons/nodes/{id}/sections` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` (built, Phase 4) · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` (built, Phase 5) |
 | Admin topics and documents | `GET/POST /api/admin/lessons/nodes/{id}/topics` · `POST …/topics/copy` · `PUT/DELETE /api/admin/lessons/topics/{id}` · `POST …/topics/{id}/move` (built, Phase 4) · `GET /api/admin/lessons/topics/{id}/document` · `POST /api/admin/lessons/topics/{id}/draft` · `GET /api/admin/lessons/nodes/{id}/documents` · `PUT/DELETE /api/admin/lessons/documents/{id}/draft` (If-Match) · `GET …/documents/{id}/versions/{n}` (built, Phase 7) · `POST /api/admin/lessons/topics/{id}/generated` (built, Phase 8) · `POST /api/admin/lessons/documents/{id}/submit` (If-Match) · `POST …/versions/{n}/publish\|rollback` · `POST …/documents/{id}/unpublish` · `GET /api/admin/lessons/nodes/{id}/sections/{sectionId}/preview` · review (ADMIN or REVIEWER): `GET /api/review/lessons/queue` · `GET …/documents/{id}/versions/{n}` · `POST …/versions/{n}/approve\|send-back\|reject` (built, Phase 9) |
@@ -532,7 +532,8 @@ same major version as the TipTap packages in use.
 | 6 | knowledge | V18 | prompt tables (§5.2) |
 | 7 | content | V4 | `content_document`, `document_version`, `version_event`, `media_asset` (+ volume `contentmedia`) |
 | 8 | knowledge | V19 | `lesson_generation_request` |
-| 10 | content | V5 | `topic_progress`, `bookmark`, `node_exam_topic`, `outbox_event` (first events) |
+| 9 | content | V5 | allowed version moves, one version in progress (built) |
+| 10 | content | V6 | `topic_progress`, `bookmark`, `linked_exam`, `node_exam_topic`, `feed_cursor`, `processed_event`, `outbox_event` (built) |
 
 Every migration only adds. Each has a db-tests check:
 
@@ -863,3 +864,29 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
   shows the lesson, a block-by-block comparison with the published version computed in the browser, where AI
   output came from, and the history. The studio shows the version in review or approved (read only, with Publish),
   Unpublish on a published lesson, and Put back on replaced and archived versions.
+
+**Phase 10 (progress, bookmarks, Exam Practice, media rule)**
+
+- **Migration number.** Phase 9 used V5, so these tables are V6. `section_topic` gains unique `(id, category_id)` and
+  `(id, node_id)` so progress and bookmarks can't cross categories and a bookmark's topic is always on its page (and
+  follows a moved topic, `ON UPDATE CASCADE`).
+- **Progress (D9).** `PUT /api/lessons/topics/{id}/progress` records the published version read, only for a topic the
+  student may read now (same access rule as the page) that has a published lesson. Marking again after a newer version
+  records the newer one; the web shows "Updated since you read it" when the lesson's version is higher. Page and
+  chapter counts are computed from topic rows over the sections students see, never stored. `DELETE` clears it.
+- **Event.** Each change publishes `LessonTopicCompleted` {studentId, categoryId, nodeId, nodeExternalId, topicId,
+  sectionKey, versionNumber, completedAt, examTopicIds} to content's own outbox, read from `GET /internal/events`
+  (service tokens only, ADR-006). No consumer yet; learning-service can use it later.
+- **Bookmarks.** A page or a topic on it; saving again returns the same one; at most 500 per student; locked pages may
+  be saved (titles only). The list leaves out pages and topics students can no longer see, but keeps the rows.
+- **Exam Practice (D3).** Admins link a subtopic to topics of exams in the same catalogue category (Topics page →
+  Exam practice). content checks the exam and topics with catalog-service using the admin's own token and copies the
+  titles into `linked_exam` and `node_exam_topic`. Students see published exams only, with a link to the exam's
+  Practice start with those topics chosen (`?topics=`), or to the exam page when Practice is off.
+- **Kept current from the catalogue feed.** content-service reads catalog-service's `GET /internal/events` with its
+  own token. The identity client `content-service` now also has scope `catalog.internal` (no new secret). Exam
+  events update linked exams only when newer (`as_of`); `ExamDeleted`, or an exam moving to another category, removes
+  its links. Without the secret the feed isn't read and links keep the titles they had.
+- **Media.** A file shown by a published lesson can't be set to unknown rights or unchecked (409); unpublish first.
+  The other media rules (types, rights, signed links, references kept across versions) were built in Phases 7 and 9.
+- **Purge.** A category purge also removes its `linked_exam` rows; progress, bookmarks and links go with the tree.

@@ -5,8 +5,11 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
+/** Scheduling runs the catalogue feed poller (Learning Phase 10). */
 @Configuration(proxyBeanMethods = false)
+@EnableScheduling
 public class ContentConfig {
 
     /**

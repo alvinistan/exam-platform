@@ -292,4 +292,101 @@ describe('Admin → Learning → sections', () => {
     expect(await screen.findByText('3 topics copied to 1 item.')).toBeInTheDocument();
     expect(calls).toContainEqual({ path: 'copy', body: { targetIds: ['n-s02'] } });
   });
+
+  it('links exam topics to a subtopic for Exam Practice', async () => {
+    let links: {
+      examId: string;
+      title: string;
+      slug: string;
+      status: string;
+      modes: string[];
+      topics: { topicId: string; title: string }[];
+    }[] = [];
+    const puts: unknown[] = [];
+    const exam = (id: string, title: string, status = 'PUBLISHED') => ({
+      id,
+      title,
+      slug: title.toLowerCase().replace(/\s+/g, '-'),
+      categoryId: 'c-cam',
+      status,
+      modes: ['PRACTICE'],
+      subjectIds: ['sub-1'],
+    });
+    mockApi(
+      routes({
+        'GET /api/admin/lessons/nodes/n-s01/topics': () =>
+          jsonResponse({ nodeId: 'n-s01', categoryId: 'c-cam', title: 'Microscopes', sections: [] }),
+        'GET /api/admin/lessons/nodes/n-s01/exam-topics': () =>
+          jsonResponse({ nodeId: 'n-s01', categoryId: 'c-cam', exams: links }),
+        'PUT /api/admin/lessons/nodes/n-s01/exam-topics': ({ body }) => {
+          puts.push(body);
+          const b = body as { examId: string; topicIds: string[] };
+          links = b.topicIds.length
+            ? [
+                {
+                  examId: b.examId,
+                  title: 'Biology 9700',
+                  slug: 'biology-9700',
+                  status: 'PUBLISHED',
+                  modes: ['PRACTICE'],
+                  topics: [{ topicId: 'x2', title: 'Staining' }],
+                },
+              ]
+            : [];
+          return jsonResponse({ nodeId: 'n-s01', categoryId: 'c-cam', exams: links });
+        },
+        'GET /api/admin/catalog/exams': ({ url }) => {
+          expect(url.searchParams.get('categoryId')).toBe('c-cam');
+          return jsonResponse({
+            items: [exam('e1', 'Biology 9700')],
+            page: { number: 0, size: 25, totalElements: 1, totalPages: 1 },
+          });
+        },
+        'GET /api/admin/catalog/exams/e1': () => jsonResponse(exam('e1', 'Biology 9700')),
+        'GET /api/admin/catalog/subjects': () =>
+          jsonResponse([
+            {
+              id: 'sub-1',
+              title: 'Biology',
+              status: 'ACTIVE',
+              modules: [
+                {
+                  id: 'm1',
+                  title: 'Cells',
+                  status: 'ACTIVE',
+                  topics: [
+                    { id: 'x1', title: 'Lenses', status: 'ACTIVE' },
+                    { id: 'x2', title: 'Staining', status: 'ACTIVE' },
+                    { id: 'x3', title: 'Old', status: 'ARCHIVED' },
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'sub-2',
+              title: 'Chemistry',
+              status: 'ACTIVE',
+              modules: [{ id: 'm2', title: 'Atoms', status: 'ACTIVE', topics: [{ id: 'y1', title: 'Moles', status: 'ACTIVE' }] }],
+            },
+          ]),
+      }),
+    );
+    renderRoute('/admin/learning/c-cam/items/n-s01');
+    expect(await screen.findByText('No exam topics linked yet.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Link exam topics' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Link exam topics' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('Exam'), 'e1');
+    // only the exam's subjects, archived topics left out
+    expect(await within(dialog).findByLabelText('Staining')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Moles')).toBeNull();
+    expect(within(dialog).queryByLabelText('Old')).toBeNull();
+    await userEvent.click(within(dialog).getByLabelText('Staining'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Biology 9700')).toBeInTheDocument();
+    expect(puts).toEqual([{ examId: 'e1', topicIds: ['x2'] }]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Unlink Biology 9700' }));
+    expect(await screen.findByText('No exam topics linked yet.')).toBeInTheDocument();
+    expect(puts.at(-1)).toEqual({ examId: 'e1', topicIds: [] });
+  });
 });

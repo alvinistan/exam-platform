@@ -4,8 +4,17 @@ import { ArrowLeft, ArrowRight, ChevronDown, Lock } from 'lucide-react';
 import { Alert, Badge, buttonClasses, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { LessonContent } from './LessonContent';
+import { PageProgress, PracticePanel, TopicActions } from './ProgressControls';
 import { SectionIcon } from './SectionIcon';
-import { useSectionLessons, type LockReason, type Neighbour, type PageSection, type PageTopic, type SubtopicPage } from './api';
+import {
+  updatedSinceRead,
+  useSectionLessons,
+  type LockReason,
+  type Neighbour,
+  type PageSection,
+  type PageTopic,
+  type SubtopicPage,
+} from './api';
 
 const LOCK_TEXT: Record<LockReason, { title: string; body: string }> = {
   NO_PLAN: {
@@ -41,6 +50,8 @@ export function LessonView({
   const locked = page.access === 'LOCKED';
   const level = page.levels.find((l) => l.depth === page.subtopic.depth);
   const lock = locked ? LOCK_TEXT[page.reason ?? 'NO_PLAN'] : null;
+  // a student's own page: progress, saving and practice; the admin preview has none of these
+  const student = page.preview ? null : page.subtopic.id;
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,6 +68,7 @@ export function LessonView({
           )}
         </div>
         {page.subtopic.description && <p className="text-muted">{page.subtopic.description}</p>}
+        {!page.preview && <PageProgress page={page} />}
       </header>
       {lock && (
         <Alert tone={page.reason === 'UNAVAILABLE' ? 'warning' : 'premium'} title={lock.title}>
@@ -79,10 +91,12 @@ export function LessonView({
           openFirst={page.display.defaultExpandedSectionId}
           locked={locked}
           sectionPath={sectionPath}
+          student={student}
         />
       ) : (
-        <ScrollLayout sections={page.sections} locked={locked} sectionPath={sectionPath} />
+        <ScrollLayout sections={page.sections} locked={locked} sectionPath={sectionPath} student={student} />
       )}
+      {!page.preview && <PracticePanel nodeId={page.subtopic.id} />}
       {(page.previous || page.next) && (
         <nav
           aria-label={`Other ${level?.pluralName.toLowerCase() ?? 'pages'}`}
@@ -119,10 +133,13 @@ function Topics({
   section,
   locked,
   sectionPath,
+  student,
 }: {
   section: PageSection;
   locked: boolean;
   sectionPath: (id: string) => string;
+  /** The subtopic's id on a student's page; null in the admin preview. */
+  student: string | null;
 }) {
   const topics = section.topics;
   const lessons = useSectionLessons(sectionPath(section.id), !locked && topics.length > 0);
@@ -154,10 +171,19 @@ function Topics({
                 published
               </Badge>
             )}
+            {student && updatedSinceRead(t) && <Badge tone="primary">Updated since you read it</Badge>}
+            {student && t.completedVersion !== null && !updatedSinceRead(t) && (
+              <Badge tone="free">
+                <span className="sr-only">Topic </span>Done
+              </Badge>
+            )}
           </h3>
           {t.description && <p className="text-[15px] text-ink-2">{t.description}</p>}
           {t.lesson ? (
-            <LessonContent body={t.lesson.body} media={media} label={t.title} />
+            <>
+              <LessonContent body={t.lesson.body} media={media} label={t.title} />
+              {student && <TopicActions nodeId={student} topic={t} />}
+            </>
           ) : (
             <p className="text-[13px] text-muted">The lesson for this topic is being written.</p>
           )}
@@ -187,10 +213,12 @@ function ScrollLayout({
   sections,
   locked,
   sectionPath,
+  student,
 }: {
   sections: PageSection[];
   locked: boolean;
   sectionPath: (id: string) => string;
+  student: string | null;
 }) {
   const anchor = (s: PageSection) => `section-${s.key}`;
   return (
@@ -236,7 +264,7 @@ function ScrollLayout({
               <SectionIcon iconKey={s.iconKey} className="size-5 text-primary" />
               {s.name}
             </h2>
-            <Topics section={s} locked={locked} sectionPath={sectionPath} />
+            <Topics section={s} locked={locked} sectionPath={sectionPath} student={student} />
           </section>
         ))}
       </div>
@@ -254,12 +282,14 @@ function AccordionLayout({
   openFirst,
   locked,
   sectionPath,
+  student,
 }: {
   sections: PageSection[];
   singleOpen: boolean;
   openFirst: string | null;
   locked: boolean;
   sectionPath: (id: string) => string;
+  student: string | null;
 }) {
   const first = openFirst && sections.some((s) => s.id === openFirst) ? openFirst : sections[0]?.id;
   const [open, setOpen] = useState<string[]>(first ? [first] : []);
@@ -326,7 +356,7 @@ function AccordionLayout({
               hidden={!expanded}
               className="px-5 pb-5"
             >
-              {expanded && <Topics section={s} locked={locked} sectionPath={sectionPath} />}
+              {expanded && <Topics section={s} locked={locked} sectionPath={sectionPath} student={student} />}
             </div>
           </div>
         );

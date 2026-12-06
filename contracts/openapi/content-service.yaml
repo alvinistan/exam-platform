@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: content-service
-  version: 0.3.0
+  version: 0.4.0
   description: >-
     Learning area (ADR-021): per-category Learning settings, the levels and items of each category's lesson tree, and
     the public Learn catalogue. Routed under /api/lessons and /api/admin/lessons. Operations tagged "Planned" are the
@@ -698,6 +698,168 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/topics/{topicId}/progress:
+    put:
+      tags: [Lessons]
+      operationId: completeLessonTopic
+      summary: Mark a topic done for its published version (Learning Phase 10)
+      description: >-
+        Only a topic the student may read now (the page's access rule) with a published lesson; 409 otherwise. Marking
+        it again after a newer version records the newer one. Each change publishes LessonTopicCompleted.
+      parameters:
+        - { name: topicId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [topicId, versionNumber, completedAt]
+                properties:
+                  topicId: { type: string, format: uuid }
+                  versionNumber: { type: integer }
+                  completedAt: { type: string, format: date-time }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Lessons]
+      operationId: reopenLessonTopic
+      summary: Take the done mark away (the student's own)
+      parameters:
+        - { name: topicId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Removed (or there was none). }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+  /api/lessons/chapters/{nodeId}/progress:
+    get:
+      tags: [Lessons]
+      operationId: getChapterProgress
+      summary: The student's progress on each subtopic of a published chapter
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200':
+          description: One entry per subtopic, in reading order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [nodeId, completed, total]
+                  properties:
+                    nodeId: { type: string, format: uuid }
+                    completed: { type: integer }
+                    total: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/bookmarks:
+    get:
+      tags: [Lessons]
+      operationId: listLessonBookmarks
+      summary: The student's saved pages and topics, newest first
+      description: Pages or topics students can no longer see are left out (the bookmark is kept).
+      responses:
+        '200': { description: The bookmarks., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/LessonBookmark' } } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+    post:
+      tags: [Lessons]
+      operationId: saveLessonBookmark
+      summary: Save a published subtopic, or a topic on it (saving again returns the same bookmark; at most 500)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nodeId]
+              properties:
+                nodeId: { type: string, format: uuid }
+                topicId: { type: [string, 'null'], format: uuid }
+      responses:
+        '201': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/LessonBookmark' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/lessons/bookmarks/{bookmarkId}:
+    delete:
+      tags: [Lessons]
+      operationId: removeLessonBookmark
+      summary: Remove one of the student's bookmarks
+      parameters:
+        - { name: bookmarkId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/lessons/subtopics/{nodeId}/practice:
+    get:
+      tags: [Lessons]
+      operationId: getSubtopicPractice
+      summary: Published exams and topics to practise for this subtopic (decision D3)
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200':
+          description: The exams, in the order they were first linked.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [examId, title, slug, practice, topics]
+                  properties:
+                    examId: { type: string, format: uuid }
+                    title: { type: string }
+                    slug: { type: string }
+                    practice: { type: boolean, description: The exam offers Practice mode. }
+                    topics: { type: array, items: { $ref: '#/components/schemas/LinkedExamTopic' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/nodes/{nodeId}/exam-topics:
+    get:
+      tags: [Admin lessons]
+      operationId: getNodeExamTopics
+      summary: The exam topics a subtopic links to (any exam status)
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200': { description: The links., content: { application/json: { schema: { $ref: '#/components/schemas/NodeExamLinks' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin lessons]
+      operationId: putNodeExamTopics
+      summary: Replace the subtopic's topics of one exam (an empty list unlinks it)
+      description: >-
+        The exam and its topics are read from catalog-service with the admin's own token. The exam must be in the
+        subtopic's catalogue category; each topic in one of its subjects and not archived. At most 50 topics per exam
+        and 10 exams per subtopic. Titles are copied and kept current from catalog-service's event feed.
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examId, topicIds]
+              properties:
+                examId: { type: string, format: uuid }
+                topicIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+      responses:
+        '200': { description: The links now., content: { application/json: { schema: { $ref: '#/components/schemas/NodeExamLinks' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: catalog-service didn't answer. }
   /api/admin/lessons/nodes/{nodeId}/display:
     get:
       tags: [Admin lessons]
@@ -1356,6 +1518,44 @@ components:
         pendingStatus: { type: [string, 'null'], enum: [IN_REVIEW, APPROVED, null] }
         publishedNumber: { type: [integer, 'null'] }
         updatedAt: { type: [string, 'null'], format: date-time }
+    LessonBookmark:
+      type: object
+      required: [id, categoryId, chapterId, chapterTitle, nodeId, nodeTitle, nodeExternalId, topicId, topicTitle, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        chapterId: { type: string, format: uuid }
+        chapterTitle: { type: string }
+        nodeId: { type: string, format: uuid }
+        nodeTitle: { type: string }
+        nodeExternalId: { type: [string, 'null'] }
+        topicId: { type: [string, 'null'], format: uuid, description: Null when the whole page is saved. }
+        topicTitle: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    LinkedExamTopic:
+      type: object
+      required: [topicId, title]
+      properties:
+        topicId: { type: string, format: uuid }
+        title: { type: string }
+    NodeExamLinks:
+      type: object
+      required: [nodeId, categoryId, exams]
+      properties:
+        nodeId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        exams:
+          type: array
+          items:
+            type: object
+            required: [examId, title, slug, status, modes, topics]
+            properties:
+              examId: { type: string, format: uuid }
+              title: { type: string }
+              slug: { type: string }
+              status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+              modes: { type: array, items: { type: string } }
+              topics: { type: array, items: { $ref: '#/components/schemas/LinkedExamTopic' } }
     VersionNote:
       type: object
       properties:
@@ -1408,11 +1608,15 @@ components:
           type: array
           items:
             type: object
-            required: [id, title, description, lesson]
+            required: [id, title, description, lesson, completedVersion, bookmarked]
             properties:
               id: { type: string, format: uuid }
               title: { type: string }
               description: { type: [string, 'null'] }
+              completedVersion:
+                type: [integer, 'null']
+                description: The published version the student marked done; lower than the lesson's means it was updated since. Null in a preview.
+              bookmarked: { type: boolean }
               lesson:
                 oneOf:
                   - type: 'null'
@@ -1510,7 +1714,7 @@ components:
       description: "UNAVAILABLE: the plan couldn't be checked, so the page stays locked."
     SubtopicPage:
       type: object
-      required: [categoryId, levels, path, chapter, subtopic, display, access, preview, sections]
+      required: [categoryId, levels, path, chapter, subtopic, display, access, preview, sections, progress, bookmarked]
       properties:
         categoryId: { type: string, format: uuid }
         levels: { type: array, items: { $ref: '#/components/schemas/PublicLevel' } }
@@ -1542,6 +1746,14 @@ components:
                     description: { type: [string, 'null'], description: Left out while locked. }
         previous: { oneOf: [{ $ref: '#/components/schemas/Neighbour' }, { type: 'null' }] }
         next: { oneOf: [{ $ref: '#/components/schemas/Neighbour' }, { type: 'null' }] }
+        progress:
+          type: object
+          description: 'Topics with a published lesson on the sections shown, and how many the student marked done (0 in a preview).'
+          required: [completed, total]
+          properties:
+            completed: { type: integer }
+            total: { type: integer }
+        bookmarked: { type: boolean, description: The student saved this page. }
     Neighbour:
       type: object
       required: [id, title, chapterId]

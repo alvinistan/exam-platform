@@ -52,6 +52,17 @@ content:
 
   # Learning Phase 8: knowledge-service, asked (with the admin's own token) about AI output going into a draft
   knowledge-url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8086}
+  # Learning Phase 10: linked exams are kept current from catalog-service's event feed (GET /internal/events), read
+  # with this service's own token (scope catalog.internal). Without CONTENT_SERVICE_CLIENT_SECRET it isn't read and
+  # exam links keep the titles they had when linked.
+  catalog-feed:
+    enabled: ${CONTENT_CATALOG_FEED_ENABLED:true}
+    interval: 5s
+    batch-size: 100
+  # this service's own events (LessonTopicCompleted) are offered at GET /internal/events once this old
+  outbox:
+    visible-after: 5s
+
   # Learning Phase 7: lesson media files (contentmedia volume) and their signed links. Without a signing key one is made
   # at start-up; links already handed out then stop working after a restart, which is harmless as they last minutes.
   media:
