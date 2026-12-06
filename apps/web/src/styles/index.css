@@ -182,6 +182,7 @@
     vertical-align: top;
     /* fixed columns: long words wrap inside their own cell instead of running into the next */
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .lesson-body th {
     background: var(--color-surface-2);
