@@ -7,6 +7,7 @@ apis:
   learning: { root: learning-service.yaml }
   subscription: { root: subscription-service.yaml }
   knowledge: { root: knowledge-service.yaml }
+  content: { root: content-service.yaml }
 extends:
   - recommended
 rules:

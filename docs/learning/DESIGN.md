@@ -1,0 +1,583 @@
+# Learning area — architecture and data model (Phase 1)
+
+_Status: proposed, 5 Dec 2026. Decisions: [ADR-021](../adr/ADR-021-learning-content-in-a-new-content-service.md),
+[ADR-022](../adr/ADR-022-knowledge-packages-and-a-prompt-store-in-knowledge-service.md). Audit:
+[PHASE_0_AUDIT.md](PHASE_0_AUDIT.md). API draft: [`contracts/openapi/content-service.yaml`](../../contracts/openapi/content-service.yaml)._
+
+The Learning area adds a **Learn** entry to the main navigation. Students go Category → Subject → Chapter →
+Subtopic and study configurable learning sections there. Every name, level, section and prompt is data. The only
+fixed values in code are lifecycle states and display modes, enforced by `CHECK` constraints.
+
+## 1. Owner decisions this design follows
+
+| # | Decision | Source |
+|---|---|---|
+| D1 | New `content-service` with its own `content` database | Phase 0 default, accepted |
+| D2 | First chapter of each subject free to signed-in students; the rest by plans | Owner, 5 Dec |
+| D3 | A subtopic can link to exam topics; Exam Practice starts a real Practice attempt | Phase 0 default |
+| D4 | Leenex Labs brand (primary #0B3EFB, Figtree), not the prompt's purple | Owner, 5 Dec |
+| D5 | REVIEWER or ADMIN approves; only ADMIN publishes | Phase 0 default |
+| D6 | Fake AI until a provider key and a monthly budget are set | Phase 0 default |
+| D7 | P02 prompts imported disabled until the P02 framework v3.0 arrives | Phase 0 default |
+| D8 | **New:** existing plans get Learning scope `NONE`; an admin opts each plan in | This design (ADR-021 §4) |
+| D9 | **New:** lesson progress and bookmarks live in content-service, not learning-service | This design (ADR-021 §1) |
+
+D8 and D9 are new; the owner can change either before Phase 2.
+
+## 2. Services and data flow
+
+```mermaid
+flowchart LR
+  web[Web app: /learn, /admin/lessons] --> gw[Gateway]
+  gw -->|/api/lessons/**, /api/admin/lessons/**| content[content-service]
+  gw -->|/api/admin/ai/**| knowledge[knowledge-service]
+  content -->|POST /internal/learning-access-decisions| sub[subscription-service]
+  content -->|GET /internal/lesson-generations/id| knowledge
+  knowledge -->|POST /internal/lessons/tree-import| content
+  content -->|reads /internal/events| catalog[catalog-service]
+  catalog -->|usage check + purge before category delete| content
+  content -->|POST attempts, Exam Practice link| assessment[assessment-service]
+```
+
+- **content-service** owns the tree, sections, topics, documents, versions, display settings, lesson media,
+  review/publication, delivery, progress and bookmarks.
+- **knowledge-service** owns knowledge packages, the prompt store and generation jobs.
+- **subscription-service** answers Learning access for locked chapters.
+- **catalog-service** stays the owner of categories, exams and exam topics.
+
+Service tokens (ADR-005), new client scopes:
+
+| Client | Scope | Used for |
+|---|---|---|
+| content-service | `billing.learning-access` | access decisions |
+| content-service | `knowledge.lesson-output` | reading generation results |
+| content-service | `catalog.internal` | event feed, category/exam topic reads |
+| knowledge-service | `content.tree-import` | creating chapters/subtopics from a package |
+| catalog-service | `content.category-admin` | usage check and purge before deleting a category |
+
+## 3. content-service data model (database `content`, schema `content`)
+
+```mermaid
+erDiagram
+  category_learning ||--o{ node_type : defines
+  category_learning ||--o{ learning_node : holds
+  category_learning ||--o{ section_definition : "configures"
+  node_type ||--o{ learning_node : "typed as"
+  learning_node ||--o{ learning_node : parent
+  learning_node ||--o| display_setting : "chapter layout"
+  learning_node ||--o{ section_override : "subject/chapter/subtopic overrides"
+  section_definition ||--o{ section_override : overridden
+  learning_node ||--o{ section_topic : "subtopic holds"
+  section_definition ||--o{ section_topic : "in section"
+  section_topic ||--|| content_document : has
+  content_document ||--o{ document_version : versions
+  document_version ||--o{ version_event : "review trail"
+  learning_node ||--o{ node_exam_topic : "Exam Practice link"
+  section_topic ||--o{ topic_progress : "student done"
+  learning_node ||--o{ bookmark : "student saved"
+  media_asset }o--o{ document_version : "referenced by key"
+```
+
+Common columns everywhere: `id uuid` (UUIDv7), `created_at`, `updated_at`, `version integer` (optimistic lock), and
+`created_by` / `updated_by uuid` where an admin acts. Lifecycle values are text with `CHECK` constraints.
+
+### 3.1 Category settings and node types
+
+**`category_learning`** — one row per catalogue category that uses Learning.
+
+| Column | Type | Rule |
+|---|---|---|
+| `category_id` | uuid PK | catalogue id, no FK (ADR-003) |
+| `enabled` | boolean | Learn hidden for the category when false |
+| `free_chapter_count` | integer, default 1 | D2; 0 = nothing free; ≤ 50 |
+| `default_display_mode` | text | `SCROLL` or `ACCORDION`, default `SCROLL` |
+| `default_accordion_single_open` | boolean | default false |
+| `status` | text | `ACTIVE` or `ARCHIVED` |
+
+**`node_type`** — the levels a category's tree uses, for example Subject → Chapter → Subtopic, or Grade → Unit.
+
+| Column | Type | Rule |
+|---|---|---|
+| `category_id` | uuid | FK `category_learning` |
+| `key` | text | slug, unique per category |
+| `name`, `plural_name` | text | shown to students ("Chapter", "Chapters") |
+| `parent_type_id` | uuid null | FK `node_type`; null = top level |
+| `holds_display_settings` | boolean | the "chapter" role: free rule and Scroll/Accordion apply here |
+| `holds_sections` | boolean | the "subtopic" role: learning sections live here |
+
+Database rules:
+
+- at most one `holds_sections` type per category (partial unique index);
+- one `holds_display_settings` type per category.
+
+Service rules:
+
+- the display-settings type is the section type or an ancestor of it;
+- types form a single chain, so a level's depth is unambiguous;
+- a type in use cannot be deleted.
+
+### 3.2 The tree
+
+**`learning_node`**
+
+| Column | Type | Rule |
+|---|---|---|
+| `category_id` | uuid | FK `category_learning`, copied for filtering |
+| `type_id` | uuid | FK `node_type`; must be the child type of the parent's type |
+| `parent_id` | uuid null | FK `learning_node` |
+| `title`, `slug`, `description` | text | slug unique among siblings |
+| `position` | integer | order among siblings |
+| `external_id` | text null | canonical id from a package (`C01`, `C01-S02`); unique per category when set |
+| `state` | text | `DRAFT` (admins only), `PUBLISHED`, `HIDDEN`, `ARCHIVED` |
+| `free_override` | boolean null | null = follow the free rule; true = always free; false = always paid |
+
+Indexes: `(category_id, parent_id, position)` and `(category_id, external_id)`.
+
+**`node_exam_topic`** (D3): `node_id` FK, `exam_id`, `topic_id`, both catalogue ids, no FK. Exam Practice offers the
+linked topics. `ExamDeleted` events remove the rows.
+
+### 3.3 Sections, overrides and section topics
+
+**`section_definition`** — a category's learning sections. `category_id` null = global template.
+
+| Column | Type | Rule |
+|---|---|---|
+| `category_id` | uuid null | null = global template |
+| `key` | text | slug, unique per category; also the prompt-collection key (ADR-022) |
+| `name`, `description`, `icon_key` | text | icon from a fixed Lucide allowlist |
+| `position` | integer | default order |
+| `enabled` | boolean | off = hidden everywhere in this category |
+| `student_visible` | boolean | false = admin-only working section |
+| `content_types` | text[] | allowed blocks, from the block allowlist (§3.5) |
+
+- The nine defaults (Learn … Mistake Revision) are **global template rows inserted by migration V2 as data**. They
+  are not in frontend code.
+- Enabling Learning for a category copies the templates into category rows. The admin then renames, reorders,
+  disables, deletes or adds sections. Another category can define a completely different set.
+
+**`section_override`** — subject, chapter or subtopic overrides. Key `(node_id, section_id)`. Columns `enabled`,
+`position` and `name` are all nullable: null means "inherit".
+
+How a subtopic's sections are resolved:
+
+1. Start from the category's definitions.
+2. Walk the node's ancestors from the top down. For each field, the override on the nearest node wins.
+3. Drop sections that are not enabled, or that students may not see. Sort by the effective position.
+
+The chapter's **Learning Display Settings** screen edits section order and visibility as overrides on the chapter
+node. It does not store a copy.
+
+**`section_topic`** — topics inside one section of one subtopic, for example Learn → Core Explanation, Key Concepts.
+
+| Column | Type | Rule |
+|---|---|---|
+| `node_id` | uuid | FK `learning_node`; its type must hold sections |
+| `section_id` | uuid | FK `section_definition` of the same category |
+| `title`, `description` | text | free text; never an enum |
+| `position` | integer | order inside the section |
+| `enabled`, `student_visible` | boolean | |
+
+### 3.4 Display settings (per chapter)
+
+**`display_setting`** — keyed by `node_id` (PK). The node's type must hold display settings.
+
+| Column | Type | Rule |
+|---|---|---|
+| `mode` | text null | `SCROLL` or `ACCORDION`; null = inherit the category default |
+| `accordion_single_open` | boolean null | null = inherit |
+| `default_expanded_section_id` | uuid null | FK `section_definition`; Accordion only |
+| `config_version` | integer | increases on every save; shown as "version n" |
+
+- The effective setting is the chapter row, then the category default, then `SCROLL` (for older chapters with no
+  row).
+- **Inheritance is explicit.**
+  - Saving the Display Settings screen stores real values for that chapter.
+  - A chapter inherits only when the admin picks "Use category default" (stored as null), or when it was never
+    configured.
+  - Changing the category default shows how many chapters inherit it and asks for confirmation before saving. One
+    chapter's save never touches another chapter's row.
+- The setting changes presentation only. Its table has no link to documents, prompts, knowledge or versions, so
+  saving it cannot change them. A test checks this.
+
+### 3.5 Documents and versions
+
+**`content_document`** — one per section topic (`section_topic_id` unique). It points at
+`published_version_id` (null until published) and `draft_version_id` (null when there is no open draft).
+
+**`document_version`**
+
+| Column | Type | Rule |
+|---|---|---|
+| `document_id`, `number` | | unique; number increases |
+| `status` | text | `DRAFT`, `IN_REVIEW`, `APPROVED`, `PUBLISHED`, `SUPERSEDED`, `ARCHIVED`, `REJECTED` |
+| `body` | jsonb | TipTap document, checked against the allowlist on every write; ≤ 512 KB |
+| `body_text` | text | plain text for search; generated on save |
+| `base_version_id` | uuid null | the version it was edited from |
+| `source_type` | text | `MANUAL`, `AI`, `IMPORT`, `MIXED` |
+| `generation_request_ids` | uuid[] | knowledge-service requests whose output went in; verified over `/internal` |
+| `prompt_refs` | jsonb | `[{promptId, promptVersion}]` copied from those requests |
+| `model_refs` | jsonb | `[{provider, model}]` |
+| `knowledge_ids` | text[] | union of cited IDs |
+| `package_version` | text null | for example `CAMBRIDGE-9700@1.1` |
+| `validation_status` | text | `NOT_CHECKED`, `PASSED`, `WARNINGS`, `FAILED` |
+| `validation_report` | jsonb | the last checks |
+| `cost_usd` | numeric(12,6) | sum over its generation requests |
+
+Database rules:
+
+- partial unique indexes: at most one `DRAFT` and at most one `PUBLISHED` per document;
+- only `DRAFT` rows can change (trigger); every other status is frozen, which is the ADR-008 pattern;
+- `validation_status = FAILED` cannot move to `IN_REVIEW` (`CHECK`, through a guard column).
+
+Lifecycle and roles (D5):
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT: create / edit published / insert AI output
+  DRAFT --> IN_REVIEW: submit (validation not FAILED)
+  IN_REVIEW --> APPROVED: approve (REVIEWER or ADMIN)
+  IN_REVIEW --> DRAFT: send back with note
+  IN_REVIEW --> REJECTED: reject with reason
+  APPROVED --> PUBLISHED: publish (ADMIN)
+  PUBLISHED --> SUPERSEDED: a newer version is published
+  SUPERSEDED --> PUBLISHED: roll back (ADMIN) — the current one becomes SUPERSEDED
+  PUBLISHED --> ARCHIVED: unpublish (ADMIN)
+```
+
+Every transition writes **`version_event`**: version id, action, note, actor, time, `from_status`, `to_status`.
+Version comparison is a text and block diff of two `body` values, computed in the browser.
+
+**Block allowlist** (server and editor share one list in `contracts/lesson-blocks.json`):
+
+- headings 1–6 (heading 1 is kept for the page title, so documents use 2–6);
+- paragraph, bold, italic, underline, sub/sup, code, link (`https:` and `mailto:` only), bullet and ordered lists;
+- table (header row, ≤ 20 × 20, cells with inline content);
+- image (`mediaKey`, `alt` required, `caption`);
+- equation (LaTeX, typeset with KaTeX as in ADR-017);
+- callout (`info`, `tip`, `warning`, `misconception`);
+- summary block, divider;
+- question:
+  - MCQ or short answer;
+  - the answer, hint and feedback sit in hidden child nodes that open on request;
+  - the content is learning material, not exam bank content.
+- download (`mediaKey` of a PDF ≤ 10 MB).
+
+Anything else is refused with `LESSON_BODY_INVALID`. AI output is converted to these blocks and checked the same way.
+
+### 3.6 Lesson media
+
+**`media_asset`** (key PK)
+
+| Column | Rule |
+|---|---|
+| `content_type` | PNG, JPEG, WebP or SVG (SVG is sanitised and its scripts removed), or PDF for downloads |
+| `size_bytes`, `sha256` | images ≤ 5 MB, PDFs ≤ 10 MB |
+| `alt_text`, `caption` | |
+| `attribution`, `rights_status` | `OWNED`, `LICENSED`, `CC_BY`, `CC_BY_SA`, `CC_BY_NC_SA`, `PUBLIC_DOMAIN`, `UNKNOWN`; plus `licence_note` |
+| `knowledge_ids` | text[] |
+| `category_id` | |
+| `review_status` | `UNCHECKED` or `CHECKED` |
+
+- Files live in a new `contentmedia` volume, with the ADR-012 design: an index row, signed short-lived URLs, type
+  checked by content, not by extension.
+- Publishing a version that uses an image with `rights_status = UNKNOWN` or `review_status = UNCHECKED` is refused.
+  The specification says not to assume generated diagrams are correct.
+
+### 3.7 Student progress and bookmarks (D9)
+
+- `topic_progress`: `student_id`, `section_topic_id`, `completed_at`, `version_number`. The version number shows
+  "updated since you read it".
+- `bookmark`: `student_id`, `node_id`, `section_topic_id` (null for a whole subtopic), `created_at`.
+- Section and subtopic completion are computed from topic rows; nothing is stored twice.
+- An outbox event `LessonTopicCompleted` (ADR-006) is published for learning-service to use later.
+
+### 3.8 Audit and outbox
+
+`audit_event` and `outbox_event` follow the existing services. Audited:
+
+- settings, tree, section and display changes;
+- every version transition;
+- media rights changes;
+- category purges.
+
+## 4. Access rules (D2, ADR-021 §4)
+
+To serve a subtopic, content-service checks:
+
+1. **Visibility.** The node and all its ancestors are `PUBLISHED`, and the category has Learning `enabled`.
+   Otherwise the answer is 404 (no hint that it exists).
+2. **Sign-in.** Learning pages need a student token. Guests get 401.
+3. **Free rule.** Take the subtopic's display-settings ancestor (its chapter). It is free if `free_override = true`,
+   or if `free_override` is null and its position among the published chapters of its parent subject is less than
+   `free_chapter_count`. Chapters are counted in order of `position`.
+4. **Paid.** Otherwise, `POST /internal/learning-access-decisions {studentId, categoryId}` answers allowed, or not
+   with a reason.
+   - It is allowed when the student holds an active entitlement whose Learning scope is `ALL`, or is `CATEGORIES`
+     and includes the category.
+   - The call has a 2 s timeout. If it fails, the chapter stays locked (fail closed).
+5. **Locked response.** Titles, the section list and topic titles only, with `access: LOCKED` and `reason`. Bodies,
+   media URLs and question answers are never sent.
+
+Admins and reviewers see every state, through `/api/admin/lessons/**` only.
+
+subscription-service changes (migration V8):
+
+- `plan.learning_scope` (`NONE`, `ALL`, `CATEGORIES`; default `NONE`, D8) and `plan_learning_category`;
+- the same copy on `entitlement` and in `plan_snapshot`, so a plan change never alters bought access (Phase 11B
+  rule);
+- the Admin → Plans form gets a "Learning access" field.
+
+## 5. knowledge-service additions (ADR-022)
+
+### 5.1 Package registry (migration V17)
+
+| Table | Key columns |
+|---|---|
+| `knowledge_package` | `id`, `category_id`, `code` (`CAMBRIDGE-9700`), `version` (`1.1`), `manifest_sha256`, `status` (`IMPORTING`, `ACTIVE`, `SUPERSEDED`, `FAILED`), `policy jsonb` (the P00 policy, verbatim), `report jsonb`, `imported_by/at`; unique `(code, version)`; one `ACTIVE` per category and code |
+| `package_file` | `package_id`, `path`, `sha256`, `role` (`MASTER`, `INDEX`, `REGISTRY`, `RELATIONSHIPS`, `PREREQUISITES`, `COVERAGE`, `TERMINOLOGY`, `CONCEPT_INDEX`, `POLICY`, `SCHEMA`, `MANIFEST`, `PROMPT`, `RECORD_ONLY`), `content text` (null for `RECORD_ONLY`) |
+| `package_chapter` | `package_id`, `chapter_id` (`C01`), `title`, `master_path`, `master_version`, `master_sha256` |
+| `package_subtopic` | `package_id`, `subtopic_id` (`C01-S02`), `chapter_id`, `title`, `anchor`, `line`, `approval_status` |
+| `knowledge_unit` | `package_id`, `knowledge_id` (`C01-S02-K003`), `chapter_id`, `subtopic_id`, `concept_title`, `qualification_level`, `classification`, `approval_status`, `verification_status`, `master_path`, `source_line`, `learning_unit_id`, `section_anchor`, `knowledge_version`, `reference_lines jsonb`, `record jsonb` (the full original record, for lossless provenance); PK `(package_id, knowledge_id)` |
+| `knowledge_unit_objective` | `package_id`, `knowledge_id`, `objective_id` (`1.1.3`) |
+| `knowledge_link` | `package_id`, `from_id`, `to_id`, `kind` (`WITHIN_CHAPTER`, `CROSS_CHAPTER`, `PREREQUISITE`), `mandatory`, `relation`, `approval_status`, `rationale` |
+| `syllabus_coverage` | `package_id`, `objective_id`, `chapter_id`, `subtopic_ids text[]`, `knowledge_ids text[]`, `qualification_level`, `coverage_status`, `verification_status` |
+
+**Import checks.** They mirror `verify_handover.py` and the package guide. Any failure aborts the import, and the
+report lists every problem.
+
+- Zip: ≤ 50 MB, ≤ 500 entries, no absolute paths or `..`, no symlinks; the expanded total is ≤ 100 MB.
+- The registry validates against `GLOBAL_KNOWLEDGE_SCHEMA.json`.
+- The counts match the registry: 19 / 67 / 391 for this package; the counts come from the files, not code.
+- Every chapter master and index SHA-256 matches; every manifest output hash matches.
+- Every knowledge record:
+  - has an allowed approval status (from the package's own policy);
+  - its `source_learning_unit_id` suffix appears on its `source_line` in its master.
+- No duplicate IDs.
+- Every link and prerequisite points at an existing knowledge ID in the package.
+- `AUDIT_HISTORY/`, QA, issue, progress, test and developer-guide files are stored as `RECORD_ONLY`, never indexed.
+
+**Admin flow** (Admin → Categories → *category* → Knowledge packages):
+
+1. Upload the zip.
+2. Read the report.
+3. Optionally **Create chapters and subtopics**. This calls content-service `/internal/lessons/tree-import`. It is
+   idempotent by `external_id`: existing nodes are updated in title only, never re-ordered or deleted.
+
+### 5.2 Prompt store (migration V18)
+
+| Table | Key columns |
+|---|---|
+| `prompt` | `id`, `section_key`, `key` (slug, for example `core-explanation`), `name`, `description`, `scope_level` (`GLOBAL`, `CATEGORY`, `CURRICULUM`, `QUALIFICATION`, `SUBJECT`, `CHAPTER`, `SUBTOPIC`), `category_id`, `scope_ref` (package id, qualification code or node id, depending on level), `enabled`, `status` (`ACTIVE`, `ARCHIVED`), `current_version_id`, `copied_from_id` |
+| `prompt_version` | `prompt_id`, `number`, `system_instruction`, `user_template`, `variables jsonb`, `output_format` (`LESSON_BLOCKS`, `JSON`), `output_schema jsonb`, `model_id` (null = the category's GENERATION model), `params jsonb` (`temperature`, `max_output_tokens`), `max_output_chars`, `knowledge_scope` (`TARGET_SUBTOPIC`, `WITHIN_CHAPTER`, `CROSS_CHAPTER`, `SYLLABUS_SYNTHESIS`), `qualification_filter`, `note`, `created_by/at`; immutable |
+| `prompt_brief` | `prompt_id`, `node_external_id` (`C01-S02`), `text` — the 67 P01 page prompts |
+
+Rules:
+
+- **Uniqueness.** `(section_key, key, scope_level, category_id, scope_ref)` is unique.
+- **Precedence.** For one section and key, choose SUBTOPIC > CHAPTER > SUBJECT > QUALIFICATION > CURRICULUM >
+  CATEGORY > GLOBAL. Only enabled, active prompts whose scope matches the request take part.
+- **Isolation.** A CATEGORY-or-narrower prompt only applies inside its category.
+- **The collection** shown for a section is the set of keys, each resolved this way.
+- **Deleting.** Safe deletion is allowed only for a prompt that no generation request or document version
+  references. Otherwise the admin archives it.
+
+### 5.3 Lesson generation (migration V19)
+
+**`lesson_generation_request`**
+
+| Column | Rule |
+|---|---|
+| `id`, `batch_id` | one batch per click; one request per prompt |
+| `category_id`, `node_ids` | subject, chapter and subtopic ids from content-service, checked over `/internal` |
+| `section_key`, `section_topic_id` | |
+| `prompt_id`, `prompt_version_id` | the resolved version, frozen at start |
+| `knowledge_scope`, `qualification` | |
+| `status` | `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED_VALIDATION`, `FAILED`, `CANCELLED` |
+| `output jsonb`, `validation jsonb` | |
+| `retrieved_ids text[]` | |
+| `evidence_chars` | |
+| `tokens_in/out`, `cost_usd`, `provider`, `model` | |
+| `error`, `requested_by` | |
+
+Pipeline (the specification's 20 steps):
+
+1. **Who and where (spec steps 1–3).** Authenticate, check the role (ADMIN; REVIEWER read-only), and validate the
+   category and node chain with content-service.
+2. **Which prompt (spec steps 4–5).** Resolve the prompt and its version by precedence.
+3. **What evidence (spec steps 6–9).**
+   - Take the category's ACTIVE package and filter knowledge units by the package policy.
+   - Apply the qualification filter: for AS, drop A_LEVEL units and any link that touches one.
+   - Apply the scope. TARGET_SUBTOPIC means the units of the subtopic. Wider scopes add linked units whose link and
+     both ends are allowed.
+   - Read the master row at `source_line` and its `reference_lines`.
+   - A category with no package searches its own approved materials (ADR-018).
+   - No eligible evidence means the request stops with `NO_ELIGIBLE_SOURCES`.
+4. **Reuse first (spec step 10).** If the same topic already has a PUBLISHED or APPROVED version made from the same
+   prompt version, the UI offers to reuse it. A new generation needs an explicit confirmation.
+5. **Bounded context (spec step 11).**
+   - ≤ 12 knowledge units and ≤ 12,000 evidence characters, quoted inside `<evidence id=…>` blocks;
+   - the brief, the objectives and the level limits;
+   - the prompt's template variables, from a whitelist only.
+6. **AI call (spec steps 12–13).** Use `AiGateway.complete(GENERATION, categoryId, …)`. That applies the budget,
+   model choice, usage, cost and FakeAi. Ask for JSON.
+7. **Checks (spec steps 14–16).**
+   - The output matches the prompt's output schema.
+   - Blocks match the allowlist.
+   - The text is no longer than `max_output_chars`.
+   - Cited knowledge IDs ⊆ `retrieved_ids`.
+   - Objective IDs ⊆ the subtopic's objectives.
+   - No A_LEVEL citation in an AS request.
+8. **Record and draft (spec steps 17–20).** Store the prompt, model and cost. The studio shows the output, and the
+   admin chooses one of four ways to use it. content-service writes a **DRAFT** either way; publishing needs review.
+
+| Action | Where it runs |
+|---|---|
+| Replace selection, Insert at cursor | in the editor, then saved |
+| Append | on the server |
+| New draft | on the server |
+
+Failures:
+
+- a provider error retries up to 2 times (job retries);
+- a validation failure stores the output with `FAILED_VALIDATION`, so it can be inspected but not inserted;
+- a budget block answers `AI_BUDGET_BLOCKED` as today.
+
+## 6. API outline
+
+Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by phase.
+
+| Area | Endpoints (prefix) |
+|---|---|
+| Student catalogue | `GET /api/lessons/categories` · `GET /api/lessons/categories/{slug}` (subjects → chapters, access, progress) |
+| Student pages | `GET /api/lessons/chapters/{id}` (subtopics + effective display setting) · `GET /api/lessons/subtopics/{id}` (sections + topic titles + access) · `GET /api/lessons/subtopics/{id}/sections/{sectionId}` (topic bodies; Accordion loads on expand, Scroll loads in order) |
+| Student progress | `PUT/DELETE /api/lessons/topics/{id}/progress` · `GET/POST/DELETE /api/lessons/bookmarks` · `GET /api/lessons/subtopics/{id}/practice` (linked exam topics) |
+| Admin settings | `GET/PUT /api/admin/lessons/categories/{id}/settings` · CRUD `/api/admin/lessons/categories/{id}/node-types` · CRUD + reorder `/api/admin/lessons/categories/{id}/sections` |
+| Admin tree | CRUD + move/reorder `/api/admin/lessons/nodes` · `PUT /api/admin/lessons/nodes/{id}/section-overrides` · `GET/PUT/DELETE /api/admin/lessons/nodes/{id}/display` (DELETE = back to inherit) · `GET /api/admin/lessons/nodes/{id}/preview` |
+| Admin topics and documents | CRUD + reorder `/api/admin/lessons/nodes/{id}/topics` · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
+| Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
+| Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
+| knowledge-service | `/api/admin/ai/packages[/{id}[/report\|/activate\|/tree-import]]` · `/api/admin/ai/prompts[/{id}[/versions\|/rollback\|/copy\|/test]]` · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
+| Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `POST /internal/lessons/tree-import` · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
+
+Errors use the shared Problem type. New codes:
+
+- `LESSON_LOCKED`
+- `LESSON_BODY_INVALID`
+- `LESSON_VALIDATION_FAILED`
+- `NODE_TYPE_MISMATCH`
+- `DISPLAY_NOT_ON_CHAPTER`
+- `MEDIA_RIGHTS_UNCHECKED`
+- `PACKAGE_INVALID`
+- `PACKAGE_VERSION_CONFLICT`
+- `PROMPT_SCOPE_INVALID`
+- `NO_ELIGIBLE_SOURCES`
+
+## 7. Web app
+
+**Student**
+
+- Navbar: Dashboard, Exams, **Learn**, Plans. Learn shows only when `GET /api/lessons/categories` returns at least
+  one category.
+- Routes:
+
+| Route | Shows |
+|---|---|
+| `/learn` | categories |
+| `/learn/:category` | subjects and chapters, with Free and locked badges |
+| `/learn/:category/:chapterId` | subtopics with completion |
+| `/learn/:category/:chapterId/:subtopicId` | the learning page |
+
+- There is no nine-card grid anywhere.
+- **Scroll.** Sections run vertically, each with a heading and separators. Desktop has a sticky section index; mobile
+  has a horizontal chip bar. Progress comes from topic completion. Sections load in order as they come near the
+  screen.
+- **Accordion.**
+  - Headings are `<button aria-expanded aria-controls>`; Enter and Space toggle; Up and Down move between headings.
+  - Several sections can be open at once, or one at a time if configured.
+  - The default expanded section is honoured.
+  - A section's content loads on its first expand.
+- Previous and next topic or subtopic navigation, and bookmarks. Locked chapters show titles with a lock and a link
+  to the plans, never blurred bodies.
+
+**Admin** (Admin → Learning)
+
+- category settings and node types;
+- the tree builder (drag to reorder, with keyboard alternatives);
+- sections;
+- per-chapter Learning Display Settings: mode cards that preview Scroll and Accordion, section order and visibility,
+  accordion behaviour, default section, Save / Reset, an unsaved-changes guard, and Preview as a student;
+- topics;
+- the Content Studio, a three-panel layout:
+  - left: the tree;
+  - centre: the TipTap editor, with tables, images, links, callouts, equations and questions;
+  - right: prompts, generation, knowledge refs, validation, versions and publish.
+
+  Panels fold on tablets and phones. Autosave runs after 3 s idle with If-Match. Draft recovery comes from the server
+  draft plus an in-memory copy;
+- the review queue;
+- the media library.
+
+New web dependencies (Phase 7): `@tiptap/extension-table` (+ row, cell, header), `@tiptap/extension-link`, all on the
+same major version as the TipTap packages in use.
+
+## 8. Migration plan
+
+| Phase | Service | Migration | Adds |
+|---|---|---|---|
+| 2 | content (new) | V1 | `category_learning`, `node_type`, `learning_node`, `node_exam_topic`, `audit_event`, `outbox_event` |
+| 2 | — | infra | `infra/scripts/add-content-database.sh`, compose service, gateway route, CI image, db-tests runner entry, identity client `content-service` |
+| 3 | knowledge | V17 | package tables (§5.1) |
+| 4 | content | V2 | `section_definition` (+ the nine global template rows), `section_override`, `section_topic` |
+| 5 | content | V3 | `display_setting` |
+| 5 | subscription | V8 | plan and entitlement Learning scope (§4) |
+| 6 | knowledge | V18 | prompt tables (§5.2) |
+| 7 | content | V4 | `content_document`, `document_version`, `version_event`, `media_asset` (+ volume `contentmedia`) |
+| 8 | knowledge | V19 | `lesson_generation_request` |
+| 10 | content | V5 | `topic_progress`, `bookmark` |
+
+Every migration only adds. Each has a db-tests check:
+
+- constraints;
+- the one-draft and one-published indexes;
+- the frozen-version trigger;
+- grants to the service login.
+
+Numbers are reserved per phase; if a phase splits, the numbers move but stay in order.
+
+## 9. Backward compatibility
+
+- **Existing tables.** No existing table changes, except subscription `plan` and `entitlement`. They gain columns with
+  defaults (`NONE`), so current plans and bought access behave exactly as before.
+- **Existing routes.** No route, event or contract changes. New events are added to feeds; consumers ignore types
+  they do not know.
+- **Exams.** Exams, guests, payments and AI work run without content-service. The catalog category-delete flow treats
+  an unreachable content-service like the other services: 503 with Retry-After, nothing deleted.
+- **Older chapters.** A chapter with no display setting renders Scroll. A category with no Learning row is simply not
+  in Learn.
+- **Deployment.** Upgrades follow the existing pattern (`DEPLOYMENT_*.md` per phase plus one upgrade script). Nothing
+  needs manual SQL.
+
+## 10. Test plan (mapped to the specification)
+
+| Area | Tests | Phase |
+|---|---|---|
+| Categories | create, edit, disable, node types; a second category with Grade → Unit; others unchanged | 2 |
+| Knowledge | valid import; re-import is a no-op; bad schema; duplicate ID; dangling link; wrong hash; zip slip; version conflict; rollback by reactivation; category isolation | 3 |
+| Sections | different sets per category; reorder; disable hides from students; overrides at three levels; multiple topics | 4 |
+| Display | Scroll renders every enabled section; Accordion expand and collapse; multi- and single-open; default expanded; per-chapter independence; persistence after reload; keyboard (Testing Library + Playwright); axe WCAG 2.2; 375 / 768 / 1280 px | 5 |
+| Display isolation | saving a display setting leaves document versions, prompt versions, knowledge IDs and publication state unchanged (row hashes before and after) | 5 |
+| Access | first chapter free; chapter 2 locked without entitlement, open with an `ALL` or matching `CATEGORIES` plan; expired entitlement locked; subscription down → locked; no body in a locked response | 5 |
+| Prompts | CRUD; several per section; precedence at each level; category isolation; copy never edits the parent; version rollback; safe delete refused when referenced | 6 |
+| Studio | create, edit, autosave, reload, If-Match conflict, block allowlist (XSS cases), version history, rollback, media insert | 7 |
+| Generation | authorised; REVIEWER and student refused; correct-category retrieval; no cross-category leak (two packages); AS filter; schema failure → FAILED_VALIDATION; provider failure and retry; budget block; prompt version and cost recorded; independent jobs per prompt | 8 |
+| Publication | a draft is invisible to students; a reviewer cannot publish; the previous version is kept; rollback; FAILED validation cannot be submitted; unchecked media blocks publish | 9 |
+| Media and progress | upload type checks; rights metadata; signed URLs; progress persists; references stay valid after a new version | 10 |
+| Pilot | C01-S01…S04 end to end with P01 and P02 (P02 needs the framework) | 12 |
+| Multi-category | a test category with another tree and sections; no Cambridge leakage | 13 |
+
+## 11. Open items
+
+- The P02 master framework and roadmap v3.0 are missing. P02 prompts stay disabled (D7).
+- There is no provider key or budget. Generation is tested with the fake AI only (D6).
+- The Cambridge syllabus PDF is stored as a link, not a file. Licence permission is needed for a paid site.
+- D8 (plans opt in to Learning) and D9 (progress in content-service) need the owner's confirmation.
