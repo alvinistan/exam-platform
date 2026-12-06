@@ -52,8 +52,12 @@
 
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
   @keyframes shimmer {
-    0% { background-position: 100% 0; }
-    100% { background-position: -100% 0; }
+    0% {
+      background-position: 100% 0;
+    }
+    100% {
+      background-position: -100% 0;
+    }
   }
 }
 
@@ -75,7 +79,9 @@
   /* One focus ring everywhere: white gap + 2px primary, visible on any background. */
   :focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--color-primary);
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 0 5px var(--color-primary);
     border-radius: var(--radius-sm);
   }
 }
@@ -119,5 +125,73 @@
   .rich-text strong,
   .rich-text b {
     font-weight: 650;
+  }
+
+  /* Lesson documents (Learning Phase 7): the blocks of contracts/lesson-blocks.json, in the studio and later for students. */
+  .lesson-body > * + * {
+    margin-top: 0.75em;
+  }
+  .lesson-body h2 {
+    font-size: 1.4em;
+    font-weight: 750;
+    margin-top: 1.2em;
+  }
+  .lesson-body h3 {
+    font-size: 1.2em;
+    font-weight: 700;
+    margin-top: 1em;
+  }
+  .lesson-body h4,
+  .lesson-body h5,
+  .lesson-body h6 {
+    font-weight: 700;
+  }
+  .lesson-body ul {
+    list-style: disc;
+    padding-left: 1.4em;
+  }
+  .lesson-body ol {
+    list-style: decimal;
+    padding-left: 1.4em;
+  }
+  .lesson-body li + li {
+    margin-top: 0.2em;
+  }
+  .lesson-body code {
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    padding: 0.1em 0.35em;
+    font-size: 0.92em;
+  }
+  .lesson-body strong {
+    font-weight: 650;
+  }
+  .lesson-body a {
+    color: var(--color-primary-ink);
+    text-decoration: underline;
+  }
+  .lesson-body table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .lesson-body th,
+  .lesson-body td {
+    border: 1px solid var(--color-border);
+    padding: 0.4em 0.6em;
+    vertical-align: top;
+  }
+  .lesson-body th {
+    background: var(--color-surface-2);
+    font-weight: 650;
+    text-align: left;
+  }
+  .lesson-body .selectedCell {
+    background: var(--color-primary-soft);
+  }
+  .lesson-body hr {
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    margin: 1.2em 0;
   }
 }

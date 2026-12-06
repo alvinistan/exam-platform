@@ -681,7 +681,7 @@ paths:
     get:
       tags: [Planned]
       operationId: getLessonSectionContent
-      summary: (Phase 7) Published topic bodies of one section; 403 LESSON_LOCKED without access
+      summary: (Phase 9, with publishing) Published topic bodies of one section; locked without access
       parameters:
         - { $ref: '#/components/parameters/NodeId' }
         - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -752,6 +752,228 @@ paths:
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/topics/{topicId}/document:
+    get:
+      tags: [Admin lessons]
+      operationId: getTopicDocument
+      summary: A topic's lesson document, with its draft, versions, history and the media they use
+      description: The document is null until the topic’s first draft is opened.
+      parameters:
+        - { $ref: '#/components/parameters/TopicId' }
+      responses:
+        '200': { description: The document., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/topics/{topicId}/draft:
+    post:
+      tags: [Admin lessons]
+      operationId: createLessonDraft
+      summary: Open a draft (creating the document the first time)
+      description: >-
+        The draft starts from `fromVersion`, or from the published version, or empty. A copied body that no longer fits
+        the section's blocks is kept with validation FAILED, to be fixed. One draft per document.
+      parameters:
+        - { $ref: '#/components/parameters/TopicId' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fromVersion: { type: [integer, 'null'], minimum: 1 }
+      responses:
+        '201': { description: The draft is open., content: { application/json: { schema: { $ref: '#/components/schemas/TopicDocument' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/nodes/{nodeId}/documents:
+    get:
+      tags: [Admin lessons]
+      operationId: listTopicDocumentStates
+      summary: The draft and published version numbers of every topic on a subtopic
+      parameters:
+        - { $ref: '#/components/parameters/NodeId' }
+      responses:
+        '200':
+          description: One entry per topic, in topic order.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TopicDocumentState' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/lessons/documents/{documentId}/draft:
+    put:
+      tags: [Admin lessons]
+      operationId: saveLessonDraft
+      summary: Save the draft's body (autosave)
+      description: >-
+        The body is a TipTap document checked against contracts/lesson-blocks.json and the topic's section, and rebuilt
+        from what passes (unknown attributes are dropped). Images and downloads must be this category's media. A
+        refused body answers 400 with `bodyProblems`; a stale If-Match answers 409 with `currentEditVersion`. The
+        response's ETag is the new edit version.
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: If-Match, in: header, required: true, description: The draft's edit version you last saw., schema: { type: string, examples: ['"4"'] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { $ref: '#/components/schemas/LessonBody' }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/DocumentVersion' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin lessons]
+      operationId: discardLessonDraft
+      summary: Discard the draft (its event is kept; its number isn't reused)
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+      responses:
+        '204': { description: Discarded. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/documents/{documentId}/versions/{number}:
+    get:
+      tags: [Admin lessons]
+      operationId: getLessonVersion
+      summary: One version in full, with the media it uses
+      parameters:
+        - { $ref: '#/components/parameters/DocumentId' }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, media]
+                properties:
+                  version: { $ref: '#/components/schemas/DocumentVersion' }
+                  media: { type: object, additionalProperties: { $ref: '#/components/schemas/LessonMedia' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/categories/{categoryId}/media:
+    get:
+      tags: [Admin lessons]
+      operationId: listLessonMedia
+      summary: The category's lesson media, newest first
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+        - { name: kind, in: query, schema: { type: string, enum: [IMAGE, PDF] } }
+        - { name: q, in: query, description: 'Matches names, alt text, captions, attribution and knowledge ids.', schema: { type: string, maxLength: 200 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 24 } }
+      responses:
+        '200':
+          description: A page of files.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/LessonMedia' } }
+                  total: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Admin lessons]
+      operationId: uploadLessonMedia
+      summary: Upload an image (PNG, JPEG or WebP, ≤ 5 MB) or a PDF (≤ 10 MB)
+      description: >-
+        Identified by its bytes. Images are decoded (≤ 4096 × 4096) and re-encoded as PNG or JPEG with nothing else
+        kept. PDFs that announce scripts, launch actions, embedded files, rich media or XFA are refused. New files have
+        unknown rights and are unchecked.
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Uploaded., content: { application/json: { schema: { $ref: '#/components/schemas/LessonMedia' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/lessons/media/{key}:
+    get:
+      tags: [Admin lessons]
+      operationId: getLessonMedia
+      summary: One file's details
+      parameters:
+        - { $ref: '#/components/parameters/MediaKey' }
+      responses:
+        '200': { description: The file., content: { application/json: { schema: { $ref: '#/components/schemas/LessonMedia' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+    put:
+      tags: [Admin lessons]
+      operationId: updateLessonMedia
+      summary: Record a file's alt text, caption, rights, licence, knowledge ids and whether it is checked
+      description: An image needs alt text before it can be marked checked. Rights and check changes are audited.
+      parameters:
+        - { $ref: '#/components/parameters/MediaKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LessonMediaInput' } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/LessonMedia' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [Admin lessons]
+      operationId: deleteLessonMedia
+      summary: Delete a file no lesson version uses
+      parameters:
+        - { $ref: '#/components/parameters/MediaKey' }
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/lessons/media/{key}:
+    get:
+      tags: [Lessons]
+      operationId: openLessonMedia
+      summary: A lesson file through its signed link
+      description: >-
+        No sign-in: the short-lived signature is the permission. Images are served inline, PDFs as attachments, both
+        with nosniff and a sandboxing Content-Security-Policy. Any failure is a plain 404.
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/MediaKey' }
+        - { name: expires, in: query, required: true, schema: { type: integer } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -759,6 +981,16 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MediaKey:
+      name: key
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-f0-9]{32}\.(png|jpg|pdf)$' }
     SectionId:
       name: sectionId
       in: path
@@ -781,6 +1013,142 @@ components:
       description: The catalogue category id (catalog-service owns categories).
       schema: { type: string, format: uuid }
   schemas:
+    LessonBody:
+      type: object
+      description: >-
+        A TipTap document. Blocks: paragraph, heading (levels 2-6), bulletList / orderedList / listItem, table /
+        tableRow / tableHeader / tableCell (≤ 20 × 20, text cells), image (mediaKey, alt, caption), equation (latex),
+        callout (tone info, tip, warning or misconception), summary, horizontalRule, question (kind MCQ or SHORT,
+        prompt, options, answer, hint, feedback), download (mediaKey of a PDF, label). Inline: text with bold, italic,
+        underline, subscript, superscript, code and link (https: or mailto:), and hardBreak. ≤ 512 KB.
+      required: [type]
+      properties:
+        type: { const: doc }
+        content: { type: array, items: { type: object } }
+    ValidationCheck:
+      type: object
+      required: [level, code, message, path]
+      properties:
+        level: { type: string, enum: [ERROR, WARNING] }
+        code: { type: string, examples: [MEDIA_RIGHTS_UNKNOWN, MEDIA_UNCHECKED, EMPTY, BODY_INVALID] }
+        message: { type: string }
+        path: { type: [string, 'null'] }
+    VersionHeader:
+      type: object
+      required: [id, number, status, sourceType, validationStatus, updatedBy, updatedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, minimum: 1 }
+        status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, SUPERSEDED, ARCHIVED, REJECTED] }
+        sourceType: { type: string, enum: [MANUAL, AI, IMPORT, MIXED] }
+        validationStatus: { type: string, enum: [NOT_CHECKED, PASSED, WARNINGS, FAILED] }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        updatedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    DocumentVersion:
+      allOf:
+        - { $ref: '#/components/schemas/VersionHeader' }
+        - type: object
+          required: [body, validationReport, editVersion, baseVersionNumber, mediaKeys, words]
+          properties:
+            body: { $ref: '#/components/schemas/LessonBody' }
+            validationReport: { type: array, items: { $ref: '#/components/schemas/ValidationCheck' } }
+            editVersion: { type: integer, description: Changes on every save; send it back in If-Match. }
+            baseVersionNumber: { type: [integer, 'null'] }
+            mediaKeys: { type: array, items: { type: string } }
+            words: { type: integer }
+    TopicDocument:
+      type: object
+      required: [topic, document, media]
+      properties:
+        topic:
+          type: object
+          required: [topicId, title, description, nodeId, nodeTitle, nodeExternalId, sectionId, sectionKey, sectionName, categoryId, allowedBlocks]
+          properties:
+            topicId: { type: string, format: uuid }
+            title: { type: string }
+            description: { type: [string, 'null'] }
+            nodeId: { type: string, format: uuid }
+            nodeTitle: { type: string }
+            nodeExternalId: { type: [string, 'null'] }
+            sectionId: { type: string, format: uuid }
+            sectionKey: { type: string }
+            sectionName: { type: string }
+            categoryId: { type: string, format: uuid }
+            allowedBlocks: { type: array, items: { type: string }, description: The section's blocks (contracts/lesson-blocks.json keys). }
+        document:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [id, draft, published, versions, events]
+              properties:
+                id: { type: string, format: uuid }
+                draft: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/DocumentVersion' }] }
+                published: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VersionHeader' }] }
+                versions: { type: array, items: { $ref: '#/components/schemas/VersionHeader' } }
+                events:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, versionNumber, action, fromStatus, toStatus, note, actorId, createdAt]
+                    properties:
+                      id: { type: string, format: uuid }
+                      versionNumber: { type: integer }
+                      action: { type: string, enum: [DRAFT_CREATED, DRAFT_DISCARDED, SUBMITTED, APPROVED, SENT_BACK, REJECTED, PUBLISHED, ROLLED_BACK, UNPUBLISHED] }
+                      fromStatus: { type: [string, 'null'] }
+                      toStatus: { type: [string, 'null'] }
+                      note: { type: [string, 'null'] }
+                      actorId: { type: [string, 'null'], format: uuid }
+                      createdAt: { type: string, format: date-time }
+        media: { type: object, additionalProperties: { $ref: '#/components/schemas/LessonMedia' } }
+    TopicDocumentState:
+      type: object
+      required: [topicId, documentId, draftNumber, draftValidation, publishedNumber, updatedAt]
+      properties:
+        topicId: { type: string, format: uuid }
+        documentId: { type: [string, 'null'], format: uuid }
+        draftNumber: { type: [integer, 'null'] }
+        draftValidation: { type: [string, 'null'] }
+        publishedNumber: { type: [integer, 'null'] }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    RightsStatus:
+      type: string
+      enum: [OWNED, LICENSED, CC_BY, CC_BY_SA, CC_BY_NC_SA, PUBLIC_DOMAIN, UNKNOWN]
+    LessonMediaInput:
+      type: object
+      required: [version]
+      properties:
+        altText: { type: [string, 'null'], maxLength: 500 }
+        caption: { type: [string, 'null'], maxLength: 1000 }
+        attribution: { type: [string, 'null'], maxLength: 500 }
+        rightsStatus: { $ref: '#/components/schemas/RightsStatus' }
+        licenceNote: { type: [string, 'null'], maxLength: 1000 }
+        knowledgeIds: { type: array, maxItems: 50, items: { type: string, maxLength: 60 } }
+        reviewStatus: { type: string, enum: [UNCHECKED, CHECKED] }
+        version: { type: integer }
+    LessonMedia:
+      type: object
+      required: [key, categoryId, contentType, sizeBytes, width, height, fileName, altText, caption, attribution, rightsStatus,
+                 licenceNote, knowledgeIds, reviewStatus, usedBy, version, createdAt, url]
+      properties:
+        key: { type: string, examples: [3f2a9c0b1d4e5f60718293a4b5c6d7e8.png] }
+        categoryId: { type: string, format: uuid }
+        contentType: { type: string, enum: [image/png, image/jpeg, application/pdf] }
+        sizeBytes: { type: integer }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        fileName: { type: [string, 'null'] }
+        altText: { type: [string, 'null'] }
+        caption: { type: [string, 'null'] }
+        attribution: { type: [string, 'null'] }
+        rightsStatus: { $ref: '#/components/schemas/RightsStatus' }
+        licenceNote: { type: [string, 'null'] }
+        knowledgeIds: { type: array, items: { type: string } }
+        reviewStatus: { type: string, enum: [UNCHECKED, CHECKED] }
+        usedBy: { type: integer, description: Lesson versions that use the file. }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        url: { type: string, description: 'A signed link (/api/lessons/media/{key}?expires=…&sig=…) valid for minutes.' }
     Display:
       type: object
       required: [mode, accordionSingleOpen]

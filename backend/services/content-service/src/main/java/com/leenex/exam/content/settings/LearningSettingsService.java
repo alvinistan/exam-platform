@@ -1,6 +1,7 @@
 package com.leenex.exam.content.settings;
 
 import com.leenex.exam.content.sections.SectionService;
+import com.leenex.exam.content.media.LessonMediaService;
 import com.leenex.exam.content.support.AuditLog;
 import com.leenex.exam.content.support.CatalogCategories;
 import com.leenex.exam.platform.web.ApiException;
@@ -54,12 +55,15 @@ public class LearningSettingsService {
     private final CatalogCategories catalog;
     private final AuditLog audit;
     private final SectionService sections;
+    private final LessonMediaService media;
 
-    public LearningSettingsService(JdbcClient jdbc, CatalogCategories catalog, AuditLog audit, SectionService sections) {
+    public LearningSettingsService(JdbcClient jdbc, CatalogCategories catalog, AuditLog audit, SectionService sections,
+                                   LessonMediaService media) {
         this.jdbc = jdbc;
         this.catalog = catalog;
         this.audit = audit;
         this.sections = sections;
+        this.media = media;
     }
 
     public List<Settings> list() {
@@ -203,7 +207,11 @@ public class LearningSettingsService {
         if (usage.publishedNodes() > 0) {
             throw new ApiException(ProblemCode.CONFLICT, "This category has published lessons. Unpublish them first.");
         }
+        List<String> files = media.keysOf(categoryId);
+        // lesson versions that left DRAFT are deleted only with their whole category
+        jdbc.sql("SELECT set_config('content.purge', 'on', true)").query(String.class).single();
         jdbc.sql("DELETE FROM category_learning WHERE category_id = :c").param("c", categoryId).update();
+        media.deleteFilesAfterCommit(files);
         audit.record(actor, "LEARNING_CATEGORY_PURGED", "CATEGORY", categoryId, Map.of("nodes", usage.nodes()));
         return usage;
     }

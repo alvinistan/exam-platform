@@ -202,6 +202,7 @@ function SectionBlock({
     },
   });
   const name = section.effective.name;
+  const { categoryId = '' } = useParams();
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
@@ -236,6 +237,13 @@ function SectionBlock({
                 {t.description && <p className="text-[13px] text-muted">{t.description}</p>}
               </div>
               <div className="flex flex-wrap gap-1">
+                <Link
+                  className={buttonClasses('ghost', 'sm')}
+                  aria-label={`Write the lesson for ${t.title}`}
+                  to={`/admin/learning/${categoryId}/studio?node=${nodeId}&topic=${t.id}`}
+                >
+                  Write
+                </Link>
                 <Button size="sm" variant="ghost" aria-label={`Edit ${t.title}`} onClick={() => onEdit(t)}>
                   Edit
                 </Button>

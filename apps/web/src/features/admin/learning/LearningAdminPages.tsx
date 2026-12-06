@@ -180,9 +180,17 @@ export function LearningCategoryPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">{name}</h1>
         {settings.data && (
-          <Link className={buttonClasses('secondary', 'md')} to={`/admin/learning/${categoryId}/prompts`}>
-            Prompts
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClasses('primary', 'md')} to={`/admin/learning/${categoryId}/studio`}>
+              Content Studio
+            </Link>
+            <Link className={buttonClasses('secondary', 'md')} to={`/admin/learning/${categoryId}/media`}>
+              Media
+            </Link>
+            <Link className={buttonClasses('secondary', 'md')} to={`/admin/learning/${categoryId}/prompts`}>
+              Prompts
+            </Link>
+          </div>
         )}
       </div>
       {settings.isPending ? (

@@ -125,3 +125,9 @@ export const LearningPromptsPage = lazy(() =>
 export const LearningPromptPage = lazy(() =>
   import('@/features/admin/learning/PromptPage').then((m) => ({ default: m.PromptPage })),
 );
+export const ContentStudioPage = lazy(() =>
+  import('@/features/admin/learning/studio/ContentStudioPage').then((m) => ({ default: m.ContentStudioPage })),
+);
+export const LessonMediaPage = lazy(() =>
+  import('@/features/admin/learning/studio/MediaLibraryPage').then((m) => ({ default: m.MediaLibraryPage })),
+);

@@ -15,7 +15,9 @@ class EndpointSecurityTests extends ContentTestSupport {
     static final Set<String> PUBLIC = Set.of(
             "GET /api/lessons/categories",
             "GET /api/lessons/categories/{categoryId}",
-            "GET /api/lessons/chapters/{nodeId}");
+            "GET /api/lessons/chapters/{nodeId}",
+            // lesson media links carry a short-lived signature, which is the permission (ADR-012 design)
+            "GET /api/lessons/media/{key:[a-f0-9]{32}\\.(?:png|jpg|pdf)}");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

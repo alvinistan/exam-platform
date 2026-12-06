@@ -29,7 +29,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,7 +67,12 @@ public abstract class ContentTestSupport {
         registry.add("content.subscription-url", () -> base);
         registry.add("content.service-client.token-uri", () -> base + "/oauth2/token");
         registry.add("content.service-client.client-secret", () -> "test-secret");
+        registry.add("content.media.dir", () -> MEDIA_DIR);
     }
+
+    /** Lesson media files of this test run. */
+    protected static final String MEDIA_DIR = System.getProperty("java.io.tmpdir") + "/content-media-test-"
+            + UUID.randomUUID();
 
     protected static final UUID ADMIN_ID = UUID.randomUUID();
     protected static final String ADMIN = TestTokens.admin(ADMIN_ID);
@@ -83,7 +88,10 @@ public abstract class ContentTestSupport {
 
     @BeforeEach
     void emptyDatabase() {
-        jdbc.update("DELETE FROM category_learning"); // nodes and levels cascade; the audit log is append-only
+        // nodes, levels, documents and media cascade (lesson versions past DRAFT only with content.purge set, as the
+        // category purge does); the audit log is append-only
+        jdbc.execute("DO $$ BEGIN PERFORM set_config('content.purge', 'on', true); "
+                + "DELETE FROM category_learning; END $$");
         CATALOG.clear();
         catalogDown = false;
         PLANS.clear();
@@ -135,7 +143,7 @@ public abstract class ContentTestSupport {
         return call(put("/api/admin/lessons/nodes/" + nodeId), ADMIN, body, expectedStatus);
     }
 
-    protected MockHttpServletResponse call(MockHttpServletRequestBuilder request, String token, Object body,
+    protected MockHttpServletResponse call(AbstractMockHttpServletRequestBuilder<?> request, String token, Object body,
                                            int expectedStatus) throws Exception {
         if (token != null) {
             request.header("Authorization", "Bearer " + token);

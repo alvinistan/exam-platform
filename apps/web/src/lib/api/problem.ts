@@ -42,6 +42,10 @@ export interface Problem {
   problems?: string[];
   /** With CONFLICT on starting a mock exam: the one already in progress. */
   attemptId?: string;
+  /** With VALIDATION_FAILED on saving a lesson draft: where the body breaks the block allowlist. */
+  bodyProblems?: { path: string; message: string }[];
+  /** With CONFLICT on saving a lesson draft: the draft's edit version now. */
+  currentEditVersion?: number;
 }
 
 /** Thrown by the API client for any non-2xx response, and for network failures (status 0). */

@@ -2,6 +2,7 @@ package com.leenex.exam.content.tree;
 
 import com.leenex.exam.content.settings.LearningSettingsService;
 import com.leenex.exam.content.settings.Level;
+import com.leenex.exam.content.documents.DocumentService;
 import com.leenex.exam.content.support.AuditLog;
 import com.leenex.exam.content.support.Slugs;
 import com.leenex.exam.platform.web.ApiException;
@@ -40,11 +41,13 @@ public class TreeService {
     }
 
     private final JdbcClient jdbc;
+    private final DocumentService documents;
     private final AuditLog audit;
 
-    public TreeService(JdbcClient jdbc, AuditLog audit) {
+    public TreeService(JdbcClient jdbc, AuditLog audit, DocumentService documents) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.documents = documents;
     }
 
     public AdminTree tree(UUID categoryId) {
@@ -185,6 +188,10 @@ public class TreeService {
                 .query(Integer.class).single();
         if (children > 0) {
             throw new ApiException(ProblemCode.CONFLICT, "Delete or move the items inside it first.");
+        }
+        if (documents.lockedVersionsUnderNode(nodeId) > 0) {
+            throw new ApiException(ProblemCode.CONFLICT, "This item has lessons that were reviewed or published. "
+                    + "Hide or archive it instead.");
         }
         jdbc.sql("DELETE FROM learning_node WHERE id = :id").param("id", nodeId).update();
         renumber(siblings(categoryId, node.parentId()));

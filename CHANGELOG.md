@@ -1,5 +1,26 @@
 # Changelog
 
+## Learning area — Phase 7 (the Content Studio and lesson media)
+
+- **Write lessons.** Admin → Learning → *category* → **Content Studio**, or **Write** on any topic.
+  - Pick a subtopic and one of its topics; the editor offers only the blocks that topic's section allows: headings,
+    text with links, lists, tables, images, equations, callouts, summaries, dividers, practice questions and PDF
+    downloads.
+  - Drafts save themselves a few seconds after each change. Two people editing the same draft can't overwrite each
+    other unknowingly: the second is asked whose version to keep. Nothing typed is lost when the connection drops.
+  - The side panel shows the draft's checks, its versions and history, and the subtopic's approved knowledge records.
+- **Lesson rules on the server.** Every save is checked against the block list and the section, and anything else
+  (scripts, unknown formatting, unsafe links) is refused or dropped. A version that has left draft can never change.
+- **Media library.** Admin → Learning → *category* → **Media**.
+  - Upload images (PNG, JPEG, WebP) and PDFs. Images are cleaned on upload; PDFs with scripts or attachments are
+    refused.
+  - Record each file's alt text, caption, rights, licence and knowledge records, and mark it checked. A lesson can be
+    published (next phases) only with files whose rights are known and that are checked.
+  - Files in use can't be deleted.
+- content-service V4 (`content_document`, `document_version`, `version_event`, `media_asset`) and a `contentmedia`
+  volume; 29 schema checks, contract updates, tests.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_7.md` (no required secrets; one optional).
+
 ## Learning area — Phase 6 (the prompt store)
 
 - **Prompts for each section.** Admin → Learning → *category* → **Prompts** (or **Prompts** on a section).

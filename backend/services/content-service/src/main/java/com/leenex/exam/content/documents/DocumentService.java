@@ -1,0 +1,418 @@
+package com.leenex.exam.content.documents;
+
+import com.leenex.exam.content.media.LessonMediaService;
+import com.leenex.exam.platform.web.ApiException;
+import com.leenex.exam.platform.web.ProblemCode;
+import com.leenex.exam.platform.web.UuidV7;
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Lesson documents and their versions (DESIGN §3.5). Each section topic has at most one document; a document has at
+ * most one draft, which is the only version whose content changes. Phase 7 creates, saves and discards drafts; moving a
+ * version through review and publication is Phase 9.
+ *
+ * <p>Every save checks the body against the block allowlist and the topic's section, and refuses it with the list of
+ * problems when it doesn't pass. A body that passes may still have warnings (for example an image whose rights are
+ * unknown); those are stored as its validation report.
+ */
+@Service
+public class DocumentService {
+
+    public record Check(String level, String code, String message, String path) {
+    }
+
+    public record TopicInfo(UUID topicId, String title, String description, UUID nodeId, String nodeTitle,
+                            String nodeExternalId, UUID sectionId, String sectionKey, String sectionName,
+                            UUID categoryId, List<String> allowedBlocks) {
+    }
+
+    public record VersionHeader(UUID id, int number, String status, String sourceType, String validationStatus,
+                                UUID updatedBy, OffsetDateTime updatedAt, OffsetDateTime createdAt) {
+    }
+
+    public record Version(UUID id, int number, String status, JsonNode body, String sourceType, String validationStatus,
+                          List<Check> validationReport, int editVersion, Integer baseVersionNumber,
+                          List<String> mediaKeys, int words, UUID updatedBy, OffsetDateTime updatedAt,
+                          OffsetDateTime createdAt) {
+    }
+
+    public record Event(UUID id, int versionNumber, String action, String fromStatus, String toStatus, String note,
+                        UUID actorId, OffsetDateTime createdAt) {
+    }
+
+    public record Document(UUID id, Version draft, VersionHeader published, List<VersionHeader> versions,
+                           List<Event> events) {
+    }
+
+    /** One topic's document as the studio shows it, with the media its draft and published version use. */
+    public record TopicDocument(TopicInfo topic, Document document, Map<String, LessonMediaService.Media> media) {
+    }
+
+    /** A topic's document state, for lists. */
+    public record TopicState(UUID topicId, UUID documentId, Integer draftNumber, String draftValidation,
+                             Integer publishedNumber, OffsetDateTime updatedAt) {
+    }
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final LessonMediaService media;
+
+    public DocumentService(JdbcClient jdbc, JsonMapper json, LessonMediaService media) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.media = media;
+    }
+
+    // --- reading ----------------------------------------------------------------------------------------------------
+
+    public TopicDocument forTopic(UUID topicId) {
+        TopicInfo topic = topic(topicId);
+        Optional<UUID> documentId = documentOf(topicId);
+        if (documentId.isEmpty()) {
+            return new TopicDocument(topic, null, Map.of());
+        }
+        Document document = document(documentId.get());
+        Set<String> keys = new LinkedHashSet<>();
+        if (document.draft() != null) {
+            keys.addAll(document.draft().mediaKeys());
+        }
+        if (document.published() != null) {
+            keys.addAll(version(documentId.get(), document.published().number()).mediaKeys());
+        }
+        return new TopicDocument(topic, document, media.byKeys(topic.categoryId(), keys));
+    }
+
+    /** One version of a document, with the media it uses. */
+    public Map<String, Object> versionWithMedia(UUID documentId, int number) {
+        Version v = version(documentId, number);
+        UUID categoryId = jdbc.sql("SELECT category_id FROM content_document WHERE id = :d").param("d", documentId)
+                .query(UUID.class).single();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", v);
+        out.put("media", media.byKeys(categoryId, v.mediaKeys()));
+        return out;
+    }
+
+    /** The document state of every topic on a subtopic. */
+    public List<TopicState> statesForNode(UUID nodeId) {
+        return jdbc.sql("""
+                        SELECT t.id AS topic_id, d.id AS document_id,
+                               dr.number AS draft_number, dr.validation_status AS draft_validation,
+                               pub.number AS published_number,
+                               greatest(dr.updated_at, pub.updated_at) AS updated_at
+                          FROM section_topic t
+                          LEFT JOIN content_document d ON d.section_topic_id = t.id
+                          LEFT JOIN document_version dr ON dr.document_id = d.id AND dr.status = 'DRAFT'
+                          LEFT JOIN document_version pub ON pub.document_id = d.id AND pub.status = 'PUBLISHED'
+                         WHERE t.node_id = :n
+                         ORDER BY t.position""")
+                .param("n", nodeId)
+                .query((rs, i) -> new TopicState(rs.getObject("topic_id", UUID.class),
+                        rs.getObject("document_id", UUID.class), (Integer) rs.getObject("draft_number"),
+                        rs.getString("draft_validation"), (Integer) rs.getObject("published_number"),
+                        rs.getObject("updated_at", OffsetDateTime.class)))
+                .list();
+    }
+
+    // --- drafts -----------------------------------------------------------------------------------------------------
+
+    /**
+     * Opens a draft for the topic, creating its document the first time. The draft starts from {@code fromNumber}, or
+     * from the published version, or empty.
+     */
+    @Transactional
+    public TopicDocument createDraft(UUID topicId, Integer fromNumber, UUID actor) {
+        TopicInfo topic = lockTopic(topicId);
+        UUID documentId = documentOf(topicId).orElseGet(() -> {
+            UUID id = UuidV7.generate();
+            jdbc.sql("""
+                    INSERT INTO content_document (id, section_topic_id, category_id, created_by)
+                    VALUES (:id, :t, :c, :actor)""")
+                    .param("id", id).param("t", topicId).param("c", topic.categoryId()).param("actor", actor).update();
+            return id;
+        });
+        if (draftRow(documentId).isPresent()) {
+            throw new ApiException(ProblemCode.CONFLICT, "This topic already has a draft. Open it, or discard it first.");
+        }
+        Version base = null;
+        if (fromNumber != null) {
+            base = version(documentId, fromNumber);
+        } else {
+            Integer published = jdbc.sql("SELECT number FROM document_version WHERE document_id = :d AND status = 'PUBLISHED'")
+                    .param("d", documentId).query(Integer.class).optional().orElse(null);
+            if (published != null) {
+                base = version(documentId, published);
+            }
+        }
+        JsonNode body = base == null ? json.readTree("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}")
+                : base.body();
+        Checked checked = check(topic, body);
+        // numbers are never reused, not even a discarded draft's (its events keep it)
+        int number = jdbc.sql("""
+                        SELECT greatest((SELECT coalesce(max(number), 0) FROM document_version WHERE document_id = :d),
+                                        (SELECT coalesce(max(version_number), 0) FROM version_event WHERE document_id = :d)) + 1""")
+                .param("d", documentId).query(Integer.class).single();
+        UUID versionId = UuidV7.generate();
+        // a copied body that no longer fits the section (its blocks changed) is kept, marked FAILED, to be fixed
+        jdbc.sql("""
+                INSERT INTO document_version (id, document_id, number, status, body, body_text, media_keys,
+                                              base_version_id, source_type, validation_status, validation_report,
+                                              created_by, updated_by)
+                VALUES (:id, :d, :n, 'DRAFT', CAST(:body AS jsonb), :text, :keys, :base, 'MANUAL', :status,
+                        CAST(:report AS jsonb), :actor, :actor)""")
+                .param("id", versionId).param("d", documentId).param("n", number)
+                .param("body", json.writeValueAsString(checked.result().valid() ? checked.result().body() : body))
+                .param("text", checked.result().text())
+                .param("keys", checked.result().mediaKeys().toArray(String[]::new))
+                .param("base", base == null ? null : base.id()).param("status", checked.status())
+                .param("report", json.writeValueAsString(checked.report())).param("actor", actor).update();
+        event(documentId, versionId, number, "DRAFT_CREATED", null, "DRAFT",
+                base == null ? null : "From version " + base.number(), actor);
+        return forTopic(topicId);
+    }
+
+    /** Autosave: replaces the draft's body when {@code editVersion} is still current. */
+    @Transactional
+    public Version saveDraft(UUID documentId, int editVersion, JsonNode body, UUID actor) {
+        UUID topicId = jdbc.sql("SELECT section_topic_id FROM content_document WHERE id = :d").param("d", documentId)
+                .query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Document not found."));
+        TopicInfo topic = topic(topicId);
+        record Draft(UUID id, int editVersion) {
+        }
+        Draft draft = jdbc.sql("""
+                        SELECT id, edit_version FROM document_version
+                         WHERE document_id = :d AND status = 'DRAFT' FOR UPDATE""")
+                .param("d", documentId).query((rs, i) -> new Draft(rs.getObject(1, UUID.class), rs.getInt(2)))
+                .optional()
+                .orElseThrow(() -> new ApiException(ProblemCode.CONFLICT, "This draft is no longer open."));
+        if (draft.editVersion() != editVersion) {
+            throw new ApiException(ProblemCode.CONFLICT,
+                    "Someone else saved this draft since you opened it. Reload to see their changes.",
+                    Map.of("currentEditVersion", draft.editVersion()));
+        }
+        if (body == null || json.writeValueAsString(body).getBytes(StandardCharsets.UTF_8).length > LessonBody.MAX_BYTES) {
+            throw invalid(List.of(new LessonBody.Problem("", "This lesson is larger than 512 KB; split it into more "
+                    + "topics.")));
+        }
+        Checked checked = check(topic, body);
+        if (!checked.result().valid()) {
+            throw invalid(checked.result().problems());
+        }
+        jdbc.sql("""
+                UPDATE document_version
+                   SET body = CAST(:body AS jsonb), body_text = :text, media_keys = :keys,
+                       validation_status = :status, validation_report = CAST(:report AS jsonb),
+                       edit_version = edit_version + 1, updated_by = :actor, updated_at = now()
+                 WHERE id = :id""")
+                .param("id", draft.id()).param("body", json.writeValueAsString(checked.result().body()))
+                .param("text", checked.result().text())
+                .param("keys", checked.result().mediaKeys().toArray(String[]::new))
+                .param("status", checked.status()).param("report", json.writeValueAsString(checked.report()))
+                .param("actor", actor).update();
+        return versionById(draft.id());
+    }
+
+    @Transactional
+    public void discardDraft(UUID documentId, UUID actor) {
+        record Draft(UUID id, int number) {
+        }
+        Draft draft = jdbc.sql("SELECT id, number FROM document_version WHERE document_id = :d AND status = 'DRAFT' FOR UPDATE")
+                .param("d", documentId).query((rs, i) -> new Draft(rs.getObject(1, UUID.class), rs.getInt(2)))
+                .optional().orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "There is no draft to discard."));
+        event(documentId, draft.id(), draft.number(), "DRAFT_DISCARDED", "DRAFT", null, null, actor);
+        jdbc.sql("DELETE FROM document_version WHERE id = :id").param("id", draft.id()).update();
+    }
+
+    // --- rules used elsewhere ---------------------------------------------------------------------------------------
+
+    /** Versions under a topic that have left DRAFT (reviewed, published, …); such a topic can't simply be deleted. */
+    public int lockedVersionsOfTopic(UUID topicId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM document_version v JOIN content_document d ON d.id = v.document_id
+                         WHERE d.section_topic_id = :t AND v.status <> 'DRAFT'""")
+                .param("t", topicId).query(Integer.class).single();
+    }
+
+    /** The same, for every topic on an item and the items below it. */
+    public int lockedVersionsUnderNode(UUID nodeId) {
+        return jdbc.sql("""
+                        WITH RECURSIVE sub AS (SELECT id FROM learning_node WHERE id = :n
+                                               UNION ALL SELECT c.id FROM learning_node c JOIN sub ON c.parent_id = sub.id)
+                        SELECT count(*) FROM document_version v
+                          JOIN content_document d ON d.id = v.document_id
+                          JOIN section_topic t ON t.id = d.section_topic_id
+                         WHERE t.node_id IN (SELECT id FROM sub) AND v.status <> 'DRAFT'""")
+                .param("n", nodeId).query(Integer.class).single();
+    }
+
+    // --- checks -----------------------------------------------------------------------------------------------------
+
+    private record Checked(LessonBody.Result result, String status, List<Check> report) {
+    }
+
+    /** Structure (refused when wrong), media of this category of the right kind, then warnings. */
+    private Checked check(TopicInfo topic, JsonNode body) {
+        LessonBody.Result r = LessonBody.check(body, Set.copyOf(topic.allowedBlocks()));
+        List<LessonBody.Problem> problems = new ArrayList<>(r.problems());
+        List<Check> warnings = new ArrayList<>();
+        Map<String, LessonMediaService.Media> found = media.byKeys(topic.categoryId(), r.mediaKeys());
+        for (String key : r.imageKeys()) {
+            LessonMediaService.Media m = found.get(key);
+            if (m == null || "application/pdf".equals(m.contentType())) {
+                problems.add(new LessonBody.Problem("", "An image (" + key + ") isn’t in this category’s media."));
+            }
+        }
+        for (String key : r.downloadKeys()) {
+            LessonMediaService.Media m = found.get(key);
+            if (m == null || !"application/pdf".equals(m.contentType())) {
+                problems.add(new LessonBody.Problem("", "A download (" + key + ") isn’t a PDF in this category’s media."));
+            }
+        }
+        if (!problems.isEmpty()) {
+            List<Check> report = problems.stream().map(p -> new Check("ERROR", "BODY_INVALID", p.message(), p.path()))
+                    .toList();
+            return new Checked(new LessonBody.Result(r.body(), r.text(), r.imageKeys(), r.downloadKeys(),
+                    List.copyOf(problems), r.empty()), "FAILED", report);
+        }
+        if (r.empty()) {
+            warnings.add(new Check("WARNING", "EMPTY", "This lesson has no content yet.", null));
+        }
+        for (LessonMediaService.Media m : found.values()) {
+            String name = m.fileName() != null ? m.fileName() : m.altText() != null ? m.altText() : m.key();
+            if ("UNKNOWN".equals(m.rightsStatus())) {
+                warnings.add(new Check("WARNING", "MEDIA_RIGHTS_UNKNOWN", "“" + name + "” has unknown rights; it "
+                        + "can’t be published until they are recorded in Media.", m.key()));
+            }
+            if (!"CHECKED".equals(m.reviewStatus())) {
+                warnings.add(new Check("WARNING", "MEDIA_UNCHECKED", "“" + name + "” hasn’t been checked; mark it "
+                        + "checked in Media before publishing.", m.key()));
+            }
+        }
+        return new Checked(r, warnings.isEmpty() ? "PASSED" : "WARNINGS", warnings);
+    }
+
+    private static ApiException invalid(List<LessonBody.Problem> problems) {
+        return new ApiException(ProblemCode.VALIDATION_FAILED,
+                problems.size() == 1 ? problems.get(0).message() : "This lesson has " + problems.size()
+                        + " problems; it wasn’t saved.",
+                Map.of("bodyProblems", problems));
+    }
+
+    // --- rows -------------------------------------------------------------------------------------------------------
+
+    private TopicInfo topic(UUID topicId) {
+        return jdbc.sql(TOPIC + " WHERE t.id = :t").param("t", topicId).query(this::topicRow).optional()
+                .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Topic not found."));
+    }
+
+    /** Locks the topic's category row, as other changes to its tree do, so a draft and a delete don't cross. */
+    private TopicInfo lockTopic(UUID topicId) {
+        TopicInfo topic = topic(topicId);
+        jdbc.sql("SELECT category_id FROM category_learning WHERE category_id = :c FOR UPDATE")
+                .param("c", topic.categoryId()).query(UUID.class).single();
+        return topic(topicId);
+    }
+
+    private static final String TOPIC = """
+            SELECT t.id, t.title, t.description, t.node_id, n.title AS node_title, n.external_id, t.section_id,
+                   s.key AS section_key, s.name AS section_name, t.category_id, s.content_types
+              FROM section_topic t
+              JOIN learning_node n ON n.id = t.node_id
+              JOIN section_definition s ON s.id = t.section_id""";
+
+    private TopicInfo topicRow(ResultSet rs, int i) throws SQLException {
+        return new TopicInfo(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("description"),
+                rs.getObject("node_id", UUID.class), rs.getString("node_title"), rs.getString("external_id"),
+                rs.getObject("section_id", UUID.class), rs.getString("section_key"), rs.getString("section_name"),
+                rs.getObject("category_id", UUID.class),
+                List.of((String[]) rs.getArray("content_types").getArray()));
+    }
+
+    private Optional<UUID> documentOf(UUID topicId) {
+        return jdbc.sql("SELECT id FROM content_document WHERE section_topic_id = :t").param("t", topicId)
+                .query(UUID.class).optional();
+    }
+
+    private Optional<UUID> draftRow(UUID documentId) {
+        return jdbc.sql("SELECT id FROM document_version WHERE document_id = :d AND status = 'DRAFT'")
+                .param("d", documentId).query(UUID.class).optional();
+    }
+
+    private Document document(UUID documentId) {
+        List<VersionHeader> versions = jdbc.sql("""
+                        SELECT id, number, status, source_type, validation_status, updated_by, updated_at, created_at
+                          FROM document_version WHERE document_id = :d ORDER BY number DESC""")
+                .param("d", documentId)
+                .query((rs, i) -> new VersionHeader(rs.getObject("id", UUID.class), rs.getInt("number"),
+                        rs.getString("status"), rs.getString("source_type"), rs.getString("validation_status"),
+                        rs.getObject("updated_by", UUID.class), rs.getObject("updated_at", OffsetDateTime.class),
+                        rs.getObject("created_at", OffsetDateTime.class)))
+                .list();
+        Version draft = draftRow(documentId).map(this::versionById).orElse(null);
+        VersionHeader published = versions.stream().filter(v -> "PUBLISHED".equals(v.status())).findFirst().orElse(null);
+        List<Event> events = jdbc.sql("""
+                        SELECT id, version_number, action, from_status, to_status, note, actor_id, created_at
+                          FROM version_event WHERE document_id = :d ORDER BY created_at DESC, id DESC LIMIT 50""")
+                .param("d", documentId)
+                .query((rs, i) -> new Event(rs.getObject("id", UUID.class), rs.getInt("version_number"),
+                        rs.getString("action"), rs.getString("from_status"), rs.getString("to_status"),
+                        rs.getString("note"), rs.getObject("actor_id", UUID.class),
+                        rs.getObject("created_at", OffsetDateTime.class)))
+                .list();
+        return new Document(documentId, draft, published, versions, events);
+    }
+
+    public Version version(UUID documentId, int number) {
+        return jdbc.sql(VERSION + " WHERE v.document_id = :d AND v.number = :n").param("d", documentId)
+                .param("n", number).query(this::versionRow).optional()
+                .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "Version not found."));
+    }
+
+    private Version versionById(UUID id) {
+        return jdbc.sql(VERSION + " WHERE v.id = :id").param("id", id).query(this::versionRow).single();
+    }
+
+    private static final String VERSION = """
+            SELECT v.*, b.number AS base_number FROM document_version v
+              LEFT JOIN document_version b ON b.id = v.base_version_id""";
+
+    private Version versionRow(ResultSet rs, int i) throws SQLException {
+        String text = rs.getString("body_text");
+        int words = text == null || text.isBlank() ? 0 : text.strip().split("\\s+").length;
+        return new Version(rs.getObject("id", UUID.class), rs.getInt("number"), rs.getString("status"),
+                json.readTree(rs.getString("body")), rs.getString("source_type"), rs.getString("validation_status"),
+                List.of(json.readValue(rs.getString("validation_report"), Check[].class)),
+                rs.getInt("edit_version"), (Integer) rs.getObject("base_number"),
+                LessonMediaService.strings(rs.getArray("media_keys")), words,
+                rs.getObject("updated_by", UUID.class), rs.getObject("updated_at", OffsetDateTime.class),
+                rs.getObject("created_at", OffsetDateTime.class));
+    }
+
+    private void event(UUID documentId, UUID versionId, int number, String action, String from, String to,
+                       String note, UUID actor) {
+        jdbc.sql("""
+                INSERT INTO version_event (id, document_id, version_id, version_number, action, from_status, to_status,
+                                           note, actor_id)
+                VALUES (:id, :d, :v, :n, :action, :from, :to, :note, :actor)""")
+                .param("id", UuidV7.generate()).param("d", documentId).param("v", versionId).param("n", number)
+                .param("action", action).param("from", from).param("to", to).param("note", note)
+                .param("actor", actor).update();
+    }
+}
