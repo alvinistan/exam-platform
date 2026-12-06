@@ -37,6 +37,19 @@ public class Plans {
         }
     }
 
+    /**
+     * Whether a plan also unlocks the Learn area's paid chapters (Learning Phase 5): NONE, ALL categories, or the
+     * listed CATEGORIES.
+     */
+    public record Learning(String scope, List<UUID> categoryIds) {
+
+        public static final Learning NONE = new Learning("NONE", List.of());
+
+        public boolean covers(UUID categoryId) {
+            return "ALL".equals(scope) || ("CATEGORIES".equals(scope) && categoryIds.contains(categoryId));
+        }
+    }
+
     /** A lower price between two dates (introductory offers); either currency may be absent. */
     public record Sale(Long priceLkrMinor, Long priceUsdMinor, OffsetDateTime startsAt, OffsetDateTime endsAt) {
 
@@ -52,7 +65,8 @@ public class Plans {
 
     public record Plan(UUID id, String code, String name, String description, String scopeType, UUID categoryId,
                        List<UUID> examIds, int durationMonths, Long priceLkrMinor, Long priceUsdMinor, Limits limits,
-                       boolean active, int displayOrder, int version, OffsetDateTime updatedAt, Sale sale) {
+                       boolean active, int displayOrder, int version, OffsetDateTime updatedAt, Sale sale,
+                       Learning learning) {
 
         public Long priceMinor(String currency) {
             return "USD".equals(currency) ? priceUsdMinor : "LKR".equals(currency) ? priceLkrMinor : null;
@@ -82,7 +96,7 @@ public class Plans {
     private static final String COLUMNS = """
             id, code, name, description, scope_type, category_id, duration_months, price_lkr_minor, price_usd_minor,
             limit_practice, limit_mock, limit_adaptive, active, display_order, version, updated_at,
-            sale_price_lkr_minor, sale_price_usd_minor, sale_starts_at, sale_ends_at
+            sale_price_lkr_minor, sale_price_usd_minor, sale_starts_at, sale_ends_at, learning_scope
             """;
 
     private final JdbcClient jdbc;
@@ -116,20 +130,21 @@ public class Plans {
 
     public record PlanData(String name, String description, String scopeType, UUID categoryId, List<UUID> examIds,
                            int durationMonths, Long priceLkrMinor, Long priceUsdMinor, Limits limits, boolean active,
-                           int displayOrder, Sale sale) {
+                           int displayOrder, Sale sale, Learning learning) {
     }
 
     public void insert(UUID id, String code, PlanData d) {
         jdbc.sql("""
                 INSERT INTO subscription_plan (id, code, name, description, scope_type, category_id, duration_months,
                     price_lkr_minor, price_usd_minor, limit_practice, limit_mock, limit_adaptive, active, display_order,
-                    sale_price_lkr_minor, sale_price_usd_minor, sale_starts_at, sale_ends_at)
+                    sale_price_lkr_minor, sale_price_usd_minor, sale_starts_at, sale_ends_at, learning_scope)
                 VALUES (:id, :code, :name, :description, :scope, :category, :months, :lkr, :usd, :practice, :mock,
-                    :adaptive, :active, :order, :saleLkr, :saleUsd, :saleStarts, :saleEnds)
+                    :adaptive, :active, :order, :saleLkr, :saleUsd, :saleStarts, :saleEnds, :learning)
                 """)
                 .param("id", id).param("code", code).params(params(d))
                 .update();
         replaceExams(id, d.examIds());
+        replaceLearning(id, d.learning());
     }
 
     /** False when the version doesn't match (someone else saved first). */
@@ -139,13 +154,15 @@ public class Plans {
                     category_id = :category, duration_months = :months, price_lkr_minor = :lkr, price_usd_minor = :usd,
                     limit_practice = :practice, limit_mock = :mock, limit_adaptive = :adaptive, active = :active,
                     display_order = :order, sale_price_lkr_minor = :saleLkr, sale_price_usd_minor = :saleUsd,
-                    sale_starts_at = :saleStarts, sale_ends_at = :saleEnds, updated_at = now(), version = version + 1
+                    sale_starts_at = :saleStarts, sale_ends_at = :saleEnds, learning_scope = :learning,
+                    updated_at = now(), version = version + 1
                 WHERE id = :id AND version = :version
                 """)
                 .param("id", id).param("version", version).params(params(d))
                 .update() == 1;
         if (saved) {
             replaceExams(id, d.examIds());
+            replaceLearning(id, d.learning());
         }
         return saved;
     }
@@ -159,6 +176,14 @@ public class Plans {
         for (UUID examId : examIds) {
             jdbc.sql("INSERT INTO plan_exam (plan_id, exam_id) VALUES (:p, :e)").param("p", planId).param("e", examId)
                     .update();
+        }
+    }
+
+    private void replaceLearning(UUID planId, Learning learning) {
+        jdbc.sql("DELETE FROM plan_learning_category WHERE plan_id = :id").param("id", planId).update();
+        for (UUID categoryId : learning.categoryIds()) {
+            jdbc.sql("INSERT INTO plan_learning_category (plan_id, category_id) VALUES (:p, :c)").param("p", planId)
+                    .param("c", categoryId).update();
         }
     }
 
@@ -181,6 +206,7 @@ public class Plans {
         m.put("saleUsd", sale.priceUsdMinor());
         m.put("saleStarts", sale.startsAt());
         m.put("saleEnds", sale.endsAt());
+        m.put("learning", d.learning() == null ? "NONE" : d.learning().scope());
         return m;
     }
 
@@ -194,10 +220,17 @@ public class Plans {
                 .query((rs, n) -> exams.computeIfAbsent(rs.getObject("plan_id", UUID.class), k -> new ArrayList<>())
                         .add(rs.getObject("exam_id", UUID.class)))
                 .list();
+        Map<UUID, List<UUID>> categories = new HashMap<>();
+        jdbc.sql("SELECT plan_id, category_id FROM plan_learning_category WHERE plan_id IN (:ids) ORDER BY category_id")
+                .param("ids", plans.stream().map(Plan::id).toList())
+                .query((rs, n) -> categories.computeIfAbsent(rs.getObject("plan_id", UUID.class), k -> new ArrayList<>())
+                        .add(rs.getObject("category_id", UUID.class)))
+                .list();
         return plans.stream().map(p -> new Plan(p.id(), p.code(), p.name(), p.description(), p.scopeType(),
                 p.categoryId(), List.copyOf(exams.getOrDefault(p.id(), List.of())), p.durationMonths(),
                 p.priceLkrMinor(), p.priceUsdMinor(), p.limits(), p.active(), p.displayOrder(), p.version(),
-                p.updatedAt(), p.sale())).toList();
+                p.updatedAt(), p.sale(), new Learning(p.learning().scope(),
+                        List.copyOf(categories.getOrDefault(p.id(), List.of()))))).toList();
     }
 
     static Integer nullableInt(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
@@ -221,6 +254,7 @@ public class Plans {
                 rs.getObject("updated_at", OffsetDateTime.class),
                 new Sale(nullableLong(rs, "sale_price_lkr_minor"), nullableLong(rs, "sale_price_usd_minor"),
                         rs.getObject("sale_starts_at", OffsetDateTime.class),
-                        rs.getObject("sale_ends_at", OffsetDateTime.class)));
+                        rs.getObject("sale_ends_at", OffsetDateTime.class)),
+                new Learning(rs.getString("learning_scope"), List.of()));
     }
 }

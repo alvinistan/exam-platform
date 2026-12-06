@@ -81,7 +81,7 @@ describe('Learn area', () => {
     const subject = screen.getByRole('region', { name: 'Biology' });
     const chapters = within(subject).getByRole('list', { name: 'Chapters' });
     const links = within(chapters).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['1Cell structureFree', '2Biological molecules']);
+    expect(links.map((l) => l.textContent)).toEqual(['1Cell structureFree', '2Biological molecules With a plan']);
     expect(links[0]).toHaveAttribute('href', '/learn/cambridge/chapters/n-c01');
   });
 

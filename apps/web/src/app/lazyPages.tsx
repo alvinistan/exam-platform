@@ -106,3 +106,12 @@ export const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPa
 export const LearningTopicsPage = lazy(() =>
   import('@/features/admin/learning/TopicsPage').then((m) => ({ default: m.TopicsPage })),
 );
+export const LearnSubtopicPage = lazy(() =>
+  import('@/features/learning/LearnPages').then((m) => ({ default: m.LearnSubtopicPage })),
+);
+export const LearningDisplayPage = lazy(() =>
+  import('@/features/admin/learning/DisplayPage').then((m) => ({ default: m.DisplayPage })),
+);
+export const LearningPreviewPage = lazy(() =>
+  import('@/features/admin/learning/PreviewPage').then((m) => ({ default: m.PreviewPage })),
+);

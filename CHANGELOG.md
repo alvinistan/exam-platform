@@ -1,5 +1,33 @@
 # Changelog
 
+## Learning area — Phase 5 (page layouts, lesson pages and paid chapters)
+
+- **Lesson pages for students.** A subtopic opens from its chapter page and shows its sections and topics. Signed-in
+  students read the first chapter of every subject for free; visitors are asked to sign in.
+- **Scroll or Accordion, per chapter.** Admin → Learning → *category* → **Layout** on a chapter:
+  - choose the category default, Scroll or Accordion;
+  - for Accordion, choose one or several sections open at a time, and which section opens first;
+  - also on this page: the chapter's section order and visibility, Reset, a warning before leaving unsaved, and
+    Preview as a student.
+  - Changing the category's default layout says how many chapters follow it before saving.
+- **How each layout works.**
+  - Scroll: the sections run one after another, with a section index (sticky on wide screens, chips on phones).
+  - Accordion: the section headings are buttons, and the arrow keys, Home and End move between them.
+  - Previous and next links run through the subtopics in reading order.
+- **Paid chapters.**
+  - Plans gain **Learning (lessons)**: none (the default, so existing plans don't change), every category, or chosen
+    categories. Pricing shows it.
+  - What a student buys is copied onto their access, so later plan changes don't alter it. Manual grants can include
+    every lesson.
+  - A paid chapter is checked with the student's plan on every page. Without a plan, or when the plan can't be
+    checked, it shows its titles locked with a link to Plans, never its content.
+- subscription-service V8 (`learning_scope` on plans and entitlements, `plan_learning_category`,
+  `entitlement_learning_category`) and `POST /internal/learning-access-decisions`.
+- content-service V3 (`display_setting`, linked only to its chapter and section).
+- New identity client `content-service` (scope `billing.learning-access`).
+- 15 schema checks, contract updates, a browser test, a smoke check.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_5.md` (one new secret, `CONTENT_SERVICE_CLIENT_SECRET`).
+
 ## Learning area — Phase 4 (sections and topics)
 
 - **Sections are data.** Every category with Learning starts with its own copy of nine sections: Learn, Memory

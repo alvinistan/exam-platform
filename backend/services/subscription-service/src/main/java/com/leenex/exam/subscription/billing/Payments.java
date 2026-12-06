@@ -175,16 +175,22 @@ public class Payments {
     /** A bought entitlement, with its own copy of what the plan covered and its limits. */
     public void insertSubscriptionEntitlement(UUID id, UUID studentId, UUID subscriptionId, OffsetDateTime startsAt,
                                               OffsetDateTime endsAt, String planName, String scopeType,
-                                              List<UUID> examIds, Plans.Limits limits) {
+                                              List<UUID> examIds, Plans.Limits limits, Plans.Learning learning) {
         jdbc.sql("""
                 INSERT INTO entitlement (id, student_id, source, subscription_id, starts_at, ends_at, plan_name,
-                    scope_type, limit_practice, limit_mock, limit_adaptive)
-                VALUES (:id, :student, 'SUBSCRIPTION', :sub, :starts, :ends, :name, :scope, :practice, :mock, :adaptive)
+                    scope_type, limit_practice, limit_mock, limit_adaptive, learning_scope)
+                VALUES (:id, :student, 'SUBSCRIPTION', :sub, :starts, :ends, :name, :scope, :practice, :mock, :adaptive,
+                    :learning)
                 """)
                 .param("id", id).param("student", studentId).param("sub", subscriptionId).param("starts", startsAt)
                 .param("ends", endsAt).param("name", planName).param("scope", scopeType)
                 .param("practice", limits.practice()).param("mock", limits.mock()).param("adaptive", limits.adaptive())
+                .param("learning", learning.scope())
                 .update();
+        for (UUID categoryId : learning.categoryIds()) {
+            jdbc.sql("INSERT INTO entitlement_learning_category (entitlement_id, category_id) VALUES (:e, :c)")
+                    .param("e", id).param("c", categoryId).update();
+        }
         for (UUID examId : examIds) {
             jdbc.sql("INSERT INTO entitlement_exam (entitlement_id, exam_id) VALUES (:e, :x)").param("e", id)
                     .param("x", examId).update();

@@ -26,9 +26,14 @@ public class LearningSettingsService {
 
     public static final int MAX_LEVELS = 6;
 
-    /** A category's settings with counts the admin screens show. */
+    /**
+     * A category's settings with counts the admin screens show.
+     *
+     * @param inheritingChapters chapters that follow the default page layout, so changing it changes them
+     */
     public record Settings(UUID categoryId, boolean enabled, int freeChapterCount, String defaultDisplayMode,
-                           boolean defaultAccordionSingleOpen, int version, int levels, int nodes, int publishedNodes) {
+                           boolean defaultAccordionSingleOpen, int version, int levels, int nodes, int publishedNodes,
+                           int inheritingChapters) {
     }
 
     public record SettingsInput(boolean enabled, int freeChapterCount, String defaultDisplayMode,
@@ -263,13 +268,17 @@ public class LearningSettingsService {
                    (SELECT count(*) FROM node_type t WHERE t.category_id = c.category_id) AS levels,
                    (SELECT count(*) FROM learning_node n WHERE n.category_id = c.category_id) AS nodes,
                    (SELECT count(*) FROM learning_node n WHERE n.category_id = c.category_id
-                       AND n.state = 'PUBLISHED') AS published
+                       AND n.state = 'PUBLISHED') AS published,
+                   (SELECT count(*) FROM learning_node n JOIN node_type t ON t.id = n.type_id
+                      LEFT JOIN display_setting d ON d.node_id = n.id
+                     WHERE n.category_id = c.category_id AND t.holds_display_settings AND d.mode IS NULL)
+                       AS inheriting
               FROM category_learning c""";
 
     private static Settings settingsRow(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new Settings(rs.getObject("category_id", UUID.class), rs.getBoolean("enabled"),
                 rs.getInt("free_chapter_count"), rs.getString("default_display_mode"),
                 rs.getBoolean("default_accordion_single_open"), rs.getInt("version"), rs.getInt("levels"),
-                rs.getInt("nodes"), rs.getInt("published"));
+                rs.getInt("nodes"), rs.getInt("published"), rs.getInt("inheriting"));
     }
 }

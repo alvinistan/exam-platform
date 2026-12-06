@@ -83,7 +83,9 @@ public class AdminPlanController {
             @Min(100) @Max(100_000_000_00L) Long salePriceLkrMinor,
             @Min(100) @Max(100_000_000_00L) Long salePriceUsdMinor,
             java.time.OffsetDateTime saleStartsAt,
-            java.time.OffsetDateTime saleEndsAt) {
+            java.time.OffsetDateTime saleEndsAt,
+            @Pattern(regexp = "NONE|ALL|CATEGORIES", message = "must be NONE, ALL or CATEGORIES") String learningScope,
+            @Size(max = 100) List<UUID> learningCategoryIds) {
     }
 
     @PostMapping
@@ -145,7 +147,20 @@ public class AdminPlanController {
         return new Plans.PlanData(in.name().strip(), description, in.scopeType(),
                 "ALL".equals(in.scopeType()) ? null : in.categoryId(), examIds, in.durationMonths(),
                 in.priceLkrMinor(), in.priceUsdMinor(),
-                limits, in.active(), in.displayOrder(), sale(in));
+                limits, in.active(), in.displayOrder(), sale(in), learning(in.learningScope(), in.learningCategoryIds()));
+    }
+
+    /** NONE (the default) and ALL list no categories; CATEGORIES needs at least one. */
+    static Plans.Learning learning(String scope, List<UUID> categoryIds) {
+        String s = scope == null ? "NONE" : scope;
+        List<UUID> ids = List.copyOf(new java.util.LinkedHashSet<>(categoryIds == null ? List.of() : categoryIds));
+        if (!"CATEGORIES".equals(s)) {
+            return new Plans.Learning(s, List.of());
+        }
+        if (ids.isEmpty()) {
+            throw Requests.invalid("learningCategoryIds", "choose at least one category for Learning");
+        }
+        return new Plans.Learning(s, ids);
     }
 
     /** A sale needs a lower price than the regular one, in a currency the plan is sold in, and both dates. */
@@ -185,6 +200,8 @@ public class AdminPlanController {
         m.put("priceUsdMinor", d.priceUsdMinor() == null ? "none" : d.priceUsdMinor());
         m.put("limits", d.limits().practice() + "/" + d.limits().mock() + "/" + d.limits().adaptive());
         m.put("active", d.active());
+        m.put("learningScope", d.learning().scope());
+        m.put("learningCategories", d.learning().categoryIds().size());
         return m;
     }
 }
