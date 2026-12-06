@@ -354,6 +354,35 @@ deny knowledge "more than 5 pictures per topic"  "${R} gen_random_uuid(),m.id,v.
 ok   knowledge "a writing request of figures"    "UPDATE generation_request SET mode='FIGURES' WHERE id='$GR2'"
 deny knowledge "an unknown writing mode"         "UPDATE generation_request SET mode='PICTURES' WHERE id='$GR2'"
 
+echo "== knowledge: packages (Learning Phase 3)"
+LC0=84000000-0000-0000-0000-000000000001
+KP=83000000-0000-0000-0000-000000000001; KP2=83000000-0000-0000-0000-000000000002
+H64=$(printf 'a%.0s' $(seq 1 64))
+PKG="INSERT INTO knowledge_package (id,category_id,code,name,version,manifest_sha256,status,policy,report,chapters,subtopics,knowledge_units,imported_by) VALUES"
+ok   knowledge "a package"                       "${PKG} ('$KP','$LC0','cambridge-biology-9700','Cambridge Biology 9700','1.1','$H64','ACTIVE','{}','{}',1,1,2,'$U1')"
+deny knowledge "a package code with spaces"      "${PKG} (gen_random_uuid(),'$LC0','Cambridge 9700','x','1','$H64','ACTIVE','{}','{}',0,0,0,'$U1')"
+deny knowledge "the same version twice"          "${PKG} (gen_random_uuid(),'$LC0','cambridge-biology-9700','x','1.1','$H64','SUPERSEDED','{}','{}',0,0,0,'$U1')"
+deny knowledge "two active versions"             "${PKG} (gen_random_uuid(),'$LC0','cambridge-biology-9700','x','1.2','$H64','ACTIVE','{}','{}',0,0,0,'$U1')"
+ok   knowledge "an older version kept"           "${PKG} ('$KP2','$LC0','cambridge-biology-9700','x','1.0','$H64','SUPERSEDED','{}','{}',0,0,0,'$U1')"
+deny knowledge "a bad manifest hash"             "${PKG} (gen_random_uuid(),'$LC0','other','x','1','not-a-hash','ACTIVE','{}','{}',0,0,0,'$U1')"
+PF="INSERT INTO package_file (package_id,path,sha256,size_bytes,role,content) VALUES"
+ok   knowledge "a master file and a history file" "${PF} ('$KP','C01/MASTER.md','$H64',10,'MASTER','# Cells'),('$KP','AUDIT_HISTORY/log.md','$H64',5,'RECORD_ONLY',NULL)"
+deny knowledge "history file with its content"   "${PF} ('$KP','AUDIT_HISTORY/b.md','$H64',5,'RECORD_ONLY','text')"
+deny knowledge "knowledge file without content"  "${PF} ('$KP','C02/MASTER.md','$H64',5,'MASTER',NULL)"
+deny knowledge "a path that climbs out"          "${PF} ('$KP','../etc/passwd','$H64',5,'MASTER','x')"
+ok   knowledge "a chapter and subtopic"          "INSERT INTO package_chapter VALUES ('$KP','C01','Cells',0,'C01/MASTER.md','1.1','$H64','APPROVED'); INSERT INTO package_subtopic VALUES ('$KP','C01-S01','C01','Microscopes',0,NULL,3,'APPROVED')"
+deny knowledge "a chapter with an unknown master" "INSERT INTO package_chapter VALUES ('$KP','C02','Molecules',1,'C02/MASTER.md','1.1','$H64','APPROVED')"
+KU="INSERT INTO knowledge_unit (package_id,knowledge_id,chapter_id,subtopic_id,concept_title,qualification_level,approval_status,master_path,source_line,learning_unit_id,record) VALUES"
+ok   knowledge "two records"                     "${KU} ('$KP','K1','C01','C01-S01','Magnification','AS','APPROVED','C01/MASTER.md',3,'LU1','{}'),('$KP','K2','C01','C01-S01','Resolution','AS','APPROVED','C01/MASTER.md',4,'LU1','{}')"
+deny knowledge "a record at line 0"              "${KU} ('$KP','K3','C01','C01-S01','x','AS','APPROVED','C01/MASTER.md',0,'LU1','{}')"
+deny knowledge "a record in an unknown subtopic" "${KU} ('$KP','K4','C01','C01-S09','x','AS','APPROVED','C01/MASTER.md',1,'LU1','{}')"
+KL="INSERT INTO knowledge_link (package_id,link_id,kind,from_id,to_id,relation,mandatory,approval_status,record) VALUES"
+ok   knowledge "a mandatory prerequisite"        "${KL} ('$KP','K2>K1','PREREQUISITE','K2','K1','REQUIRES',true,'APPROVED','{}')"
+deny knowledge "a mandatory link that isn't a prerequisite" "${KL} ('$KP','L1','WITHIN_CHAPTER','K1','K2','RELATES',true,'APPROVED','{}')"
+deny knowledge "a record linked to itself"       "${KL} ('$KP','L2','WITHIN_CHAPTER','K1','K1','RELATES',false,'APPROVED','{}')"
+deny knowledge "a link to an unknown record"     "${KL} ('$KP','L3','CROSS_CHAPTER','K1','K9','RELATES',false,'APPROVED','{}')"
+ok   knowledge "removing a package removes everything in it" "DELETE FROM knowledge_package WHERE id='$KP'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM knowledge_link) OR EXISTS (SELECT 1 FROM package_file) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
 echo "== content (Learning area)"
 LC=80000000-0000-0000-0000-000000000001; LC2=80000000-0000-0000-0000-000000000002
 LT0=81000000-0000-0000-0000-000000000001; LT1=81000000-0000-0000-0000-000000000002

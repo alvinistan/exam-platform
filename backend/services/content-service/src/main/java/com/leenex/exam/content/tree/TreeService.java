@@ -191,6 +191,108 @@ public class TreeService {
         audit.record(actor, "LESSON_NODE_DELETED", "LESSON_NODE", nodeId, Map.of("title", node.title()));
     }
 
+    /** One item to import: a chapter (no parent id) or an item under an earlier one, matched by canonical id. */
+    public record ImportItem(String externalId, String parentExternalId, String title) {
+    }
+
+    public record Imported(int created, int retitled, int unchanged) {
+    }
+
+    /**
+     * Creates or retitles items from a knowledge package (ADR-022 §2), matched by canonical id: an existing item keeps
+     * its place, state and children, and only takes the new title. Items without a parent id are chapters and go on the
+     * chapter level, under {@code parentNodeId} when that level isn't the top one; the others go under the item with
+     * their parent id. New items are drafts, added last. All or nothing.
+     */
+    @Transactional
+    public Imported importTree(UUID categoryId, UUID parentNodeId, List<ImportItem> items, UUID actor) {
+        requireSettings(categoryId, true);
+        List<Level> levels = levelsOrConflict(categoryId);
+        int chapterDepth = levels.stream().filter(Level::holdsDisplaySettings).mapToInt(Level::depth).findFirst()
+                .orElse(levels.size() - 1);
+        Node base = null;
+        if (chapterDepth > 0) {
+            if (parentNodeId == null) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "Choose the " + levels.get(chapterDepth - 1).name()
+                        .toLowerCase() + " the " + levels.get(chapterDepth).pluralName().toLowerCase() + " go in.");
+            }
+            if (!categoryOf(parentNodeId).equals(categoryId)) {
+                throw new ApiException(ProblemCode.NOT_FOUND, "That item isn't in this category.");
+            }
+            base = node(parentNodeId);
+            if (base.depth() != chapterDepth - 1) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "The " + levels.get(chapterDepth).pluralName()
+                        .toLowerCase() + " go in a " + levels.get(chapterDepth - 1).name().toLowerCase() + ".");
+            }
+        }
+        java.util.Map<String, Node> byExternal = new java.util.HashMap<>();
+        for (Node n : nodesOf(categoryId)) {
+            if (n.externalId() != null) {
+                byExternal.put(n.externalId(), n);
+            }
+        }
+        int created = 0;
+        int retitled = 0;
+        int unchanged = 0;
+        for (ImportItem item : items) {
+            String externalId = blankToNull(item.externalId());
+            String title = blankToNull(item.title());
+            if (externalId == null || title == null || title.length() > 200 || externalId.length() > 60) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "Every item needs an id (at most 60 characters) and a"
+                        + " title (at most 200).");
+            }
+            Node existing = byExternal.get(externalId);
+            if (existing != null) {
+                if (existing.title().equals(title)) {
+                    unchanged++;
+                } else {
+                    jdbc.sql("UPDATE learning_node SET title = :t, updated_by = :a, updated_at = now(), version = version + 1"
+                                    + " WHERE id = :id")
+                            .param("t", title).param("a", actor).param("id", existing.id()).update();
+                    retitled++;
+                }
+                continue;
+            }
+            // a chapter goes under the chosen parent (checked above to sit just above the chapter level), or at the
+            // top when the chapter level is the top one; anything else goes under its parent item
+            Node parent;
+            int depth;
+            if (item.parentExternalId() == null || item.parentExternalId().isBlank()) {
+                parent = base;
+                depth = chapterDepth;
+            } else {
+                parent = byExternal.get(item.parentExternalId().strip());
+                if (parent == null) {
+                    throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + externalId + "” names a parent “"
+                            + item.parentExternalId() + "” that isn't in the tree or earlier in the list.");
+                }
+                depth = parent.depth() + 1;
+            }
+            if (depth >= levels.size()) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + externalId + "” would be below the deepest"
+                        + " level (" + levels.getLast().name() + ").");
+            }
+            UUID parentId = parent == null ? null : parent.id();
+            String slug = slugFor(categoryId, parentId, null, title, null);
+            int position = jdbc.sql("SELECT count(*) FROM learning_node WHERE category_id = :c"
+                            + " AND parent_id IS NOT DISTINCT FROM :p")
+                    .param("c", categoryId).param("p", parentId).query(Integer.class).single();
+            UUID id = UuidV7.generate();
+            jdbc.sql("""
+                    INSERT INTO learning_node (id, category_id, type_id, parent_id, title, slug, position, external_id,
+                                               created_by, updated_by)
+                    VALUES (:id, :c, :type, :parent, :title, :slug, :position, :external, :actor, :actor)""")
+                    .param("id", id).param("c", categoryId).param("type", levels.get(depth).id()).param("parent", parentId)
+                    .param("title", title).param("slug", slug).param("position", position).param("external", externalId)
+                    .param("actor", actor).update();
+            byExternal.put(externalId, node(id));
+            created++;
+        }
+        audit.record(actor, "LESSON_TREE_IMPORTED", "CATEGORY", categoryId, java.util.Map.of("created", created,
+                "retitled", retitled, "unchanged", unchanged));
+        return new Imported(created, retitled, unchanged);
+    }
+
     /** All nodes of a category with their depth, parents before children, siblings in order. */
     public List<Node> nodesOf(UUID categoryId) {
         return jdbc.sql(SELECT_NODE + " WHERE n.category_id = :c ORDER BY t.depth, n.parent_id NULLS FIRST, n.position")

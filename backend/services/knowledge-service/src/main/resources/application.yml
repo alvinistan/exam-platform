@@ -81,6 +81,9 @@ knowledge:
     client-id: knowledge-service
     client-secret: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:}
     timeout: 10s
+  content:
+    # Learning Phase 3: "Create chapters and subtopics" sends a package's tree to content-service with the admin's own token.
+    url: ${CONTENT_SERVICE_URL:http://localhost:8087}
   virus-scan:
     # ClamAV (clamd) needs about 1 GB of memory, so it is off until the server has room. See DEPLOYMENT_PHASE_4.md.
     enabled: ${KNOWLEDGE_VIRUS_SCAN_ENABLED:false}

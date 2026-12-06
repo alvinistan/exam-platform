@@ -171,6 +171,7 @@ services:
       KNOWLEDGE_AI_ALLOW_HTTP_HOSTS: ${KNOWLEDGE_AI_ALLOW_HTTP_HOSTS:-}
       # Sending AI drafts to the question bank (Phase 9). Empty = off; the same value as in identity-service.
       CATALOG_SERVICE_URL: http://catalog-service:8082
+      CONTENT_SERVICE_URL: http://content-service:8087
       IDENTITY_TOKEN_URI: http://identity-service:8081/oauth2/token
       KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
     volumes:

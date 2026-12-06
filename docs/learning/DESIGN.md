@@ -33,7 +33,7 @@ flowchart LR
   gw -->|/api/admin/ai/**| knowledge[knowledge-service]
   content -->|POST /internal/learning-access-decisions| sub[subscription-service]
   content -->|GET /internal/lesson-generations/id| knowledge
-  knowledge -->|POST /internal/lessons/tree-import| content
+  knowledge -->|POST /api/admin/lessons/categories/id/tree-import, admin token| content
   content -->|reads /internal/events| catalog[catalog-service]
   catalog -->|usage check + purge before category delete| content
   content -->|POST attempts, Exam Practice link| assessment[assessment-service]
@@ -52,7 +52,6 @@ Service tokens (ADR-005), new client scopes. Category deletion does not need one
 | content-service | `billing.learning-access` | access decisions |
 | content-service | `knowledge.lesson-output` | reading generation results |
 | content-service | `catalog.internal` | event feed, category/exam topic reads |
-| knowledge-service | `content.tree-import` | creating chapters/subtopics from a package |
 
 ## 3. content-service data model (database `content`, schema `public`, as the other single-schema services)
 
@@ -355,12 +354,13 @@ report lists every problem.
 - Every link and prerequisite points at an existing knowledge ID in the package.
 - `AUDIT_HISTORY/`, QA, issue, progress, test and developer-guide files are stored as `RECORD_ONLY`, never indexed.
 
-**Admin flow** (Admin → Categories → *category* → Knowledge packages):
+**Admin flow** (Admin → Learning → *category* → Knowledge packages; see §12, Phase 3):
 
 1. Upload the zip.
 2. Read the report.
-3. Optionally **Create chapters and subtopics**. This calls content-service `/internal/lessons/tree-import`. It is
-   idempotent by `external_id`: existing nodes are updated in title only, never re-ordered or deleted.
+3. Optionally **Create chapters and subtopics**. This calls content-service
+   `POST /api/admin/lessons/categories/{id}/tree-import` with the admin's own token. It is idempotent by
+   `external_id`: existing nodes are updated in title only, never re-ordered or deleted.
 
 ### 5.2 Prompt store (migration V18)
 
@@ -455,8 +455,8 @@ Full draft: `contracts/openapi/content-service.yaml`. It is filled in phase by p
 | Admin topics and documents | CRUD + reorder `/api/admin/lessons/nodes/{id}/topics` · `GET /api/admin/lessons/documents/{id}` · `PUT /api/admin/lessons/documents/{id}/draft` (If-Match) · `POST …/draft/generated` · `POST …/versions/{n}/submit\|approve\|send-back\|reject\|publish\|rollback\|unpublish` · `GET …/versions` |
 | Admin media | `POST /api/admin/lessons/media` · `PATCH /api/admin/lessons/media/{key}` · `GET /api/lessons/media/{key}?sig=…` |
 | Review | `GET /api/admin/lessons/review-queue` (REVIEWER, ADMIN) |
-| knowledge-service | `/api/admin/ai/packages[/{id}[/report\|/activate\|/tree-import]]` · `/api/admin/ai/prompts[/{id}[/versions\|/rollback\|/copy\|/test]]` · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
-| Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `POST /internal/lessons/tree-import` · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
+| knowledge-service | `/api/admin/ai/packages[/{id}[/activate\|/tree-import\|/subtopics/{s}/knowledge]]` · `/api/admin/ai/categories/{c}/knowledge/{k}` · `/api/admin/ai/prompts[/{id}[/versions\|/rollback\|/copy\|/test]]` · `POST /api/admin/ai/lesson-generations` (a batch) · `GET /api/admin/ai/lesson-generations/{id}` |
+| Internal | `POST /internal/learning-access-decisions` (subscription) · `GET /internal/lesson-generations/{id}` (knowledge) · `GET /internal/lessons/nodes/{id}/chain` · `GET /internal/lessons/category-usage/{id}` · `POST /internal/lessons/categories/{id}/purge` (content) |
 
 Errors use the shared Problem type. New codes:
 
@@ -600,3 +600,21 @@ Numbers are reserved per phase; if a phase splits, the numbers move but stay in 
 - **Free flag.** It is computed and returned for chapters now (`free`). Locking paid chapters waits for lesson
   content (Phase 5).
 
+**Phase 3 (knowledge packages)**
+
+- **Synchronous import.** A package is checked and stored in one request (the Cambridge package takes a few
+  seconds), not as a background job. There are no `IMPORTING` or `FAILED` rows: a package that fails a check is not
+  stored at all, and the 400 problem carries the full report. `status` is only `ACTIVE` or `SUPERSEDED`.
+- **Upload limit.** The upload is at most 50 MB; inside the zip, at most 500 entries, 20 MB per file and 100 MB in all.
+- **Tree import.** knowledge-service calls content-service's admin endpoint
+  `POST /api/admin/lessons/categories/{id}/tree-import` with the admin's own token, the same way catalog asks other
+  services before deleting a category. There is no `content.tree-import` scope and no internal route. Chapters go on
+  the chapter level under the item the admin chooses (for example the "Biology" subject); subtopics go under their
+  chapter.
+- **Where the screens are.** The package card sits in Admin → Learning → *category*, next to the levels and the tree,
+  rather than in Admin → Categories.
+- **Record lookup.** `GET /api/admin/ai/categories/{c}/knowledge/{k}` reads only the category's active package and
+  returns the line of the chapter master the record points at, with its links in both directions. No other
+  category's package is ever searched.
+- **Table changes.** `knowledge_unit.reference_lines` is not stored separately (it stays in `record`).
+  `knowledge_link` keeps a `link_id` (for prerequisites, `from>to`) and the full original record.
