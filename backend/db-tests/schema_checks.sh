@@ -406,4 +406,26 @@ ok   content "deleting the category's Learning removes its tree" "BEGIN; DELETE 
 ok   content "audit insert"                      "INSERT INTO audit_event (id,actor_id,action,target_type) VALUES (gen_random_uuid(),'$U1','LEARNING_SETTINGS_SAVED','CATEGORY')"
 deny content "audit is append-only"              "DELETE FROM audit_event"
 
+echo "== content: sections and topics (Learning Phase 4)"
+SD="INSERT INTO section_definition (id,category_id,key,name,position,content_types) VALUES"
+LS1=85000000-0000-0000-0000-000000000001; LS2=85000000-0000-0000-0000-000000000002
+ok   content "nine default templates"            "DO \$\$ BEGIN IF (SELECT count(*) FROM section_definition WHERE category_id IS NULL) <> 9 THEN RAISE EXCEPTION 'templates'; END IF; END \$\$"
+ok   content "a category's own section"          "${SD} ('$LS1','$LC','learn','Learn',0,ARRAY['paragraph'])"
+deny content "the same key twice in a category"  "${SD} (gen_random_uuid(),'$LC','learn','Learn again',1,ARRAY['paragraph'])"
+ok   content "the same key in another category"  "${SD} ('$LS2','$LC2','learn','Learn',0,ARRAY['paragraph'])"
+deny content "a template key twice"              "${SD} (gen_random_uuid(),NULL,'learn','Learn',9,ARRAY['paragraph'])"
+deny content "an unknown block type"             "${SD} (gen_random_uuid(),'$LC','scripts','Scripts',2,ARRAY['script'])"
+deny content "no block types"                    "${SD} (gen_random_uuid(),'$LC','empty','Empty',2,ARRAY[]::text[])"
+deny content "a section key with spaces"         "${SD} (gen_random_uuid(),'$LC','Big Key','Big',2,ARRAY['paragraph'])"
+ok   content "an override on a subject"          "INSERT INTO section_override (node_id,section_id,category_id,enabled) VALUES ('$LN1','$LS1','$LC',false)"
+deny content "an override that changes nothing"  "INSERT INTO section_override (node_id,section_id,category_id) VALUES ('$LN2','$LS1','$LC')"
+deny content "an override with another category's section" "INSERT INTO section_override (node_id,section_id,category_id,enabled) VALUES ('$LN2','$LS2','$LC',false)"
+deny content "an override claiming another category" "INSERT INTO section_override (node_id,section_id,category_id,enabled) VALUES ('$LN2','$LS2','$LC2',false)"
+TP="INSERT INTO section_topic (id,node_id,section_id,category_id,title,position) VALUES"
+ok   content "a topic"                           "${TP} (gen_random_uuid(),'$LN2','$LS1','$LC','Core Explanation',0)"
+deny content "a topic in another category's section" "${TP} (gen_random_uuid(),'$LN2','$LS2','$LC2','Core Explanation',1)"
+deny content "a topic without a title"           "${TP} (gen_random_uuid(),'$LN2','$LS1','$LC','  ',1)"
+deny content "a section with topics can't be deleted" "DELETE FROM section_definition WHERE id='$LS1'"
+ok   content "deleting an item takes its topics and overrides" "BEGIN; DELETE FROM learning_node WHERE id='$LN2'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM section_topic) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$; ROLLBACK"
+
 echo; echo "Result: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

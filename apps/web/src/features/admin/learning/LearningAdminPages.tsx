@@ -42,6 +42,8 @@ import {
   type NodeState,
 } from './api';
 import { PackagesCard } from './PackagesCard';
+import { SectionOverridesDialog } from './SectionOverridesDialog';
+import { SectionsCard } from './SectionsCard';
 
 const STATE_LABEL: Record<NodeState, string> = {
   DRAFT: 'Draft',
@@ -196,6 +198,7 @@ export function LearningCategoryPage() {
                   chapterLevel={levels.data.chapterLevel}
                   inUse={levels.data.inUse}
                 />
+                <SectionsCard categoryId={categoryId} />
                 {levels.data.levels.length > 0 && <PackagesCard categoryId={categoryId} levels={levels.data.levels} />}
                 {levels.data.levels.length > 0 && <TreeCard categoryId={categoryId} />}
               </>
@@ -453,7 +456,11 @@ function LevelsCard({
   );
 }
 
-type Dialogs = { kind: 'add'; parent: LessonNode | null } | { kind: 'edit'; node: LessonNode } | null;
+type Dialogs =
+  | { kind: 'add'; parent: LessonNode | null }
+  | { kind: 'edit'; node: LessonNode }
+  | { kind: 'sections'; node: LessonNode }
+  | null;
 
 function TreeCard({ categoryId }: { categoryId: string }) {
   const refresh = useRefresh(categoryId);
@@ -497,6 +504,23 @@ function TreeCard({ categoryId }: { categoryId: string }) {
                   {n.freeOverride === false && <Badge tone="premium">Needs a plan</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1">
+                  {!child && (
+                    <Link
+                      className={buttonClasses('secondary', 'sm')}
+                      aria-label={`Topics of ${n.title}`}
+                      to={`/admin/learning/${categoryId}/items/${n.id}`}
+                    >
+                      Topics
+                    </Link>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Sections in ${n.title}`}
+                    onClick={() => setDialog({ kind: 'sections', node: n })}
+                  >
+                    Sections
+                  </Button>
                   {child && (
                     <Button
                       size="sm"
@@ -588,6 +612,17 @@ function TreeCard({ categoryId }: { categoryId: string }) {
             setDialog(null);
             setNotice(`“${n.title}” added as a draft.`);
             refresh();
+          }}
+        />
+      )}
+      {dialog?.kind === 'sections' && (
+        <SectionOverridesDialog
+          nodeId={dialog.node.id}
+          title={dialog.node.title}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setNotice(`Sections in “${dialog.node.title}” saved.`);
+            setDialog(null);
           }}
         />
       )}

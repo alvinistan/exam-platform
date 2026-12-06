@@ -1,0 +1,17 @@
+{
+  "$comment": "The blocks a lesson document may use (docs/learning/DESIGN.md §3.5). A section allows a subset of these keys. content-service's SectionCatalog and the database check on section_definition.content_types must list the same keys in this order; a test checks that. The editor (Phase 7) reads the same list.",
+  "version": 1,
+  "blocks": [
+    { "key": "heading", "label": "Headings", "notes": "Levels 2-6; level 1 is the page title." },
+    { "key": "paragraph", "label": "Paragraphs and text", "notes": "Bold, italic, underline, sub/superscript, code, links (https and mailto only)." },
+    { "key": "list", "label": "Lists", "notes": "Bullet and ordered lists." },
+    { "key": "table", "label": "Tables", "notes": "Header row, at most 20 x 20, inline content in cells." },
+    { "key": "image", "label": "Images", "notes": "Lesson media key; alt text required; optional caption." },
+    { "key": "equation", "label": "Equations", "notes": "LaTeX, typeset with KaTeX." },
+    { "key": "callout", "label": "Callouts", "notes": "info, tip, warning or misconception." },
+    { "key": "summary", "label": "Summary blocks" },
+    { "key": "divider", "label": "Dividers" },
+    { "key": "question", "label": "Questions", "notes": "MCQ or short answer; answer, hint and feedback open on request. Learning material, not exam bank content." },
+    { "key": "download", "label": "Downloads", "notes": "A PDF lesson media key, at most 10 MB." }
+  ]
+}

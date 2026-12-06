@@ -1,5 +1,25 @@
 # Changelog
 
+## Learning area — Phase 4 (sections and topics)
+
+- **Sections are data.** Every category with Learning starts with its own copy of nine sections: Learn, Memory
+  Booster, Don't Confuse, Image Challenge, Calculation Master, Practical Master, Active Recall, Exam Practice and
+  Mistake Revision.
+  - In Admin → Learning → *category* → **Sections**, the admin renames, reorders, turns off, hides from students,
+    deletes or adds sections.
+  - Each section has an icon and the kinds of blocks its pages may use.
+  - Missing defaults can be added back.
+  - Another category can have a completely different set.
+- **Overrides in the tree.** **Sections** on any subject, chapter or subtopic changes the order, names and visibility
+  for it and everything inside it, for example hiding Calculation Master in a chapter with no calculations. Anything
+  left on "Same as above" keeps following the category.
+- **Topics.** **Topics** on a subtopic opens its sections with their topics (for example Learn → Core Explanation, Key
+  Concepts, Worked Example). Topics can be added, edited, reordered and deleted, and copied to the rest of the chapter
+  or subject in one step. Duplicate titles are skipped.
+- content-service migration V2 (`section_definition` with the nine templates, `section_override`, `section_topic`),
+  17 schema checks, `contracts/lesson-blocks.json`, contract updates, a browser test.
+- **Existing servers:** see `docs/learning/DEPLOYMENT_PHASE_4.md` (no new secrets or containers).
+
 ## Learning area — Phase 3 (knowledge packages)
 
 - **Knowledge packages, in Admin → Learning → *category*.**
