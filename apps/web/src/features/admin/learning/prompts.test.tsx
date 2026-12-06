@@ -416,7 +416,7 @@ describe('Admin → Learning → prompts', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Prompts' })).toBeInTheDocument();
     expect(deleted).toBe(true);
-    expect(screen.getByRole('button', { name: 'Memory Booster' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('button', { name: 'Memory Booster' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('imports the package’s prompts and links to them from the category', async () => {
