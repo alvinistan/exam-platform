@@ -48,16 +48,86 @@ public class ContentAdmin {
         java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("parentNodeId", parentNodeId);
         body.put("nodes", items);
-        String path = "/api/admin/lessons/categories/" + categoryId + "/tree-import";
-        HttpRequest request = HttpRequest.newBuilder(URI.create(base.toString().replaceAll("/+$", "") + path))
+        JsonNode r = send(bearer, "POST", "/api/admin/lessons/categories/" + categoryId + "/tree-import", body,
+                "The Learning service refused the chapters.");
+        return json.treeToValue(r, TreeImported.class);
+    }
+
+    /** A lesson tree item, as the prompt store needs it (Learning Phase 6). */
+    public record TreeNode(UUID id, UUID parentId, int depth, String title, String externalId) {
+    }
+
+    /** A tree level: which one holds the chapter settings and which one (the deepest) holds sections. */
+    public record TreeLevel(int depth, String key, String name, boolean holdsDisplaySettings, boolean holdsSections) {
+    }
+
+    public record Tree(List<TreeLevel> levels, List<TreeNode> nodes) {
+
+        public java.util.Optional<TreeNode> node(UUID id) {
+            return nodes.stream().filter(n -> n.id().equals(id)).findFirst();
+        }
+
+        public int chapterDepth() {
+            return levels.stream().filter(TreeLevel::holdsDisplaySettings).mapToInt(TreeLevel::depth).findFirst()
+                    .orElse(levels.size() - 1);
+        }
+
+        public int deepest() {
+            return levels.isEmpty() ? -1 : levels.getLast().depth();
+        }
+
+        /** The item and everything above it, nearest first. */
+        public List<TreeNode> chain(UUID id) {
+            List<TreeNode> chain = new java.util.ArrayList<>();
+            for (java.util.Optional<TreeNode> n = node(id); n.isPresent(); n = n.get().parentId() == null
+                    ? java.util.Optional.empty() : node(n.get().parentId())) {
+                chain.add(n.get());
+            }
+            return chain;
+        }
+    }
+
+    /** The category's lesson tree, every state (admin view). 404 when Learning isn't set up. */
+    public Tree tree(String bearer, UUID categoryId) {
+        JsonNode r = send(bearer, "GET", "/api/admin/lessons/categories/" + categoryId + "/tree", null,
+                "The Learning service refused the request.");
+        List<TreeLevel> levels = new java.util.ArrayList<>();
+        r.path("levels").forEach(l -> levels.add(new TreeLevel(l.path("depth").asInt(), l.path("key").asString(),
+                l.path("name").asString(), l.path("holdsDisplaySettings").asBoolean(), l.path("holdsSections").asBoolean())));
+        List<TreeNode> nodes = new java.util.ArrayList<>();
+        r.path("nodes").forEach(n -> nodes.add(new TreeNode(UUID.fromString(n.path("id").asString()),
+                n.path("parentId").isNull() || n.path("parentId").isMissingNode() ? null
+                        : UUID.fromString(n.path("parentId").asString()),
+                n.path("depth").asInt(), n.path("title").asString(),
+                n.path("externalId").isNull() ? null : n.path("externalId").asString(null))));
+        return new Tree(levels, nodes);
+    }
+
+    /** A category's learning sections: key and name, in order. */
+    public record Section(String key, String name) {
+    }
+
+    public List<Section> sections(String bearer, UUID categoryId) {
+        JsonNode r = send(bearer, "GET", "/api/admin/lessons/categories/" + categoryId + "/sections", null,
+                "The Learning service refused the request.");
+        List<Section> sections = new java.util.ArrayList<>();
+        r.path("sections").forEach(s -> sections.add(new Section(s.path("key").asString(), s.path("name").asString())));
+        return sections;
+    }
+
+    private JsonNode send(String bearer, String method, String path, Object body, String refused) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base.toString().replaceAll("/+$", "") + path))
                 .timeout(timeout)
-                .header("Authorization", bearer)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
-                .build();
+                .header("Authorization", bearer == null ? "" : bearer);
+        if (body == null) {
+            b.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            b.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        }
         HttpResponse<String> r;
         try {
-            r = http.send(request, HttpResponse.BodyHandlers.ofString());
+            r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             log.warn("Call to content-service {} failed: {}", path, e.toString());
             throw unavailable();
@@ -66,10 +136,10 @@ public class ContentAdmin {
             throw unavailable();
         }
         if (r.statusCode() == 200) {
-            return json.readValue(r.body(), TreeImported.class);
+            return json.readTree(r.body());
         }
         if (r.statusCode() >= 400 && r.statusCode() < 500) {
-            String detail = "The Learning service refused the chapters.";
+            String detail = refused;
             try {
                 JsonNode problem = json.readTree(r.body());
                 detail = problem.path("detail").asString(detail);

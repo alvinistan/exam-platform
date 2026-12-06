@@ -389,6 +389,38 @@ deny knowledge "a record linked to itself"       "${KL} ('$KP','L2','WITHIN_CHAP
 deny knowledge "a link to an unknown record"     "${KL} ('$KP','L3','CROSS_CHAPTER','K1','K9','RELATES',false,'APPROVED','{}')"
 ok   knowledge "removing a package removes everything in it" "DELETE FROM knowledge_package WHERE id='$KP'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM knowledge_link) OR EXISTS (SELECT 1 FROM package_file) THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
 
+echo "== knowledge: prompt store (Learning Phase 6)"
+PR1=86000000-0000-0000-0000-000000000001; PV1=86000000-0000-0000-0000-000000000011; PV2=86000000-0000-0000-0000-000000000012
+PR2=86000000-0000-0000-0000-000000000002; PV3=86000000-0000-0000-0000-000000000013
+PRI="INSERT INTO prompt (id,section_key,key,name,scope_level,category_id,scope_ref,current_version_id,enabled,source,source_package_code) VALUES"
+PVI="INSERT INTO prompt_version (id,prompt_id,number,system_instruction,user_template,output_format,output_schema) VALUES"
+ok   knowledge "a category prompt with its first version" "${PRI} ('$PR1','learn','learn-page','Learn','CATEGORY','$LC0',NULL,'$PV1',true,'PACKAGE','cambridge-biology-9700'); ${PVI} ('$PV1','$PR1',1,'You write lessons.','Write {{subtopic_id}}','LESSON_BLOCKS',NULL)"
+deny knowledge "the same prompt identity twice"  "${PRI} (gen_random_uuid(),'learn','learn-page','Learn again','CATEGORY','$LC0',NULL,NULL,true,'ADMIN',NULL)"
+ok   knowledge "the same key at a narrower scope" "${PRI} ('$PR2','learn','learn-page','Learn C01','CHAPTER','$LC0','n-c01','$PV3',false,'ADMIN',NULL); ${PVI} ('$PV3','$PR2',1,NULL,'Write','LESSON_BLOCKS',NULL)"
+deny knowledge "a global prompt with a category" "${PRI} (gen_random_uuid(),'learn','g','G','GLOBAL','$LC0',NULL,NULL,true,'ADMIN',NULL)"
+deny knowledge "a category prompt without one"   "${PRI} (gen_random_uuid(),'learn','c','C','CATEGORY',NULL,NULL,NULL,true,'ADMIN',NULL)"
+deny knowledge "a category prompt with a reference" "${PRI} (gen_random_uuid(),'learn','c2','C','CATEGORY','$LC0','x',NULL,true,'ADMIN',NULL)"
+deny knowledge "a chapter prompt without a reference" "${PRI} (gen_random_uuid(),'learn','c3','C','CHAPTER','$LC0',NULL,NULL,true,'ADMIN',NULL)"
+deny knowledge "an unknown qualification"        "${PRI} (gen_random_uuid(),'learn','q','Q','QUALIFICATION','$LC0','O_LEVEL',NULL,true,'ADMIN',NULL)"
+deny knowledge "a package prompt without its code" "${PRI} (gen_random_uuid(),'learn','p','P','CATEGORY','$LC0',NULL,NULL,true,'PACKAGE',NULL)"
+deny knowledge "a key with capitals"             "${PRI} (gen_random_uuid(),'learn','Learn-Page','L','CATEGORY','$LC0',NULL,NULL,true,'ADMIN',NULL)"
+deny knowledge "an archived prompt that is on"   "UPDATE prompt SET status='ARCHIVED' WHERE id='$PR1'"
+ok   knowledge "an archived prompt that is off"  "BEGIN; UPDATE prompt SET status='ARCHIVED', enabled=false WHERE id='$PR1'; ROLLBACK"
+ok   knowledge "a second version becomes current" "${PVI} ('$PV2','$PR1',2,'You write lessons.','Write {{subtopic_id}} {{brief}}','LESSON_BLOCKS',NULL); UPDATE prompt SET current_version_id='$PV2' WHERE id='$PR1'"
+deny knowledge "a version number twice"          "${PVI} (gen_random_uuid(),'$PR1',2,'s','u','LESSON_BLOCKS',NULL)"
+deny knowledge "versions are immutable"          "UPDATE prompt_version SET user_template='changed' WHERE id='$PV1'"
+deny knowledge "current version from another prompt" "UPDATE prompt SET current_version_id='$PV3' WHERE id='$PR1'"
+deny knowledge "a JSON prompt without a schema"  "${PVI} (gen_random_uuid(),'$PR1',3,'s','u','JSON',NULL)"
+deny knowledge "a lesson prompt with a schema"   "${PVI} (gen_random_uuid(),'$PR1',3,'s','u','LESSON_BLOCKS','{}')"
+ok   knowledge "a JSON prompt with a schema"     "BEGIN; ${PVI} (gen_random_uuid(),'$PR1',3,'s','u','JSON','{\"type\":\"object\"}'); ROLLBACK"
+deny knowledge "a temperature above 2"           "INSERT INTO prompt_version (id,prompt_id,number,user_template,temperature) VALUES (gen_random_uuid(),'$PR1',4,'u',2.5)"
+deny knowledge "too few output tokens"           "INSERT INTO prompt_version (id,prompt_id,number,user_template,max_output_tokens) VALUES (gen_random_uuid(),'$PR1',4,'u',10)"
+ok   knowledge "a brief by canonical id"         "INSERT INTO prompt_brief (prompt_id,node_external_id,text) VALUES ('$PR1','C01-S01','Explain magnification.')"
+deny knowledge "a brief with a bad id"           "INSERT INTO prompt_brief (prompt_id,node_external_id,text) VALUES ('$PR1','C01 S02','x')"
+deny knowledge "an empty brief"                  "INSERT INTO prompt_brief (prompt_id,node_external_id,text) VALUES ('$PR1','C01-S02','   ')"
+ok   knowledge "a copy remembers its original"   "UPDATE prompt SET copied_from_id='$PR1' WHERE id='$PR2'"
+ok   knowledge "deleting a prompt takes its versions and briefs and unlinks copies" "DELETE FROM prompt WHERE id='$PR1'; DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM prompt_version WHERE prompt_id='$PR1') OR EXISTS (SELECT 1 FROM prompt_brief) OR (SELECT copied_from_id FROM prompt WHERE id='$PR2') IS NOT NULL THEN RAISE EXCEPTION 'left behind'; END IF; END \$\$"
+
 echo "== content (Learning area)"
 LC=80000000-0000-0000-0000-000000000001; LC2=80000000-0000-0000-0000-000000000002
 LT0=81000000-0000-0000-0000-000000000001; LT1=81000000-0000-0000-0000-000000000002

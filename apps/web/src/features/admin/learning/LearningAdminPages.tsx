@@ -177,7 +177,14 @@ export function LearningCategoryPage() {
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
         <Link to="/admin/learning">Learning</Link> <span aria-hidden="true">/</span> {name}
       </nav>
-      <h1 className="text-2xl font-extrabold tracking-tight">{name}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight">{name}</h1>
+        {settings.data && (
+          <Link className={buttonClasses('secondary', 'md')} to={`/admin/learning/${categoryId}/prompts`}>
+            Prompts
+          </Link>
+        )}
+      </div>
       {settings.isPending ? (
         <Loading label="Loading Learning settings…" />
       ) : settings.isError ? (
@@ -486,10 +493,7 @@ function LevelsCard({
 }
 
 type Dialogs =
-  | { kind: 'add'; parent: LessonNode | null }
-  | { kind: 'edit'; node: LessonNode }
-  | { kind: 'sections'; node: LessonNode }
-  | null;
+  { kind: 'add'; parent: LessonNode | null } | { kind: 'edit'; node: LessonNode } | { kind: 'sections'; node: LessonNode } | null;
 
 function TreeCard({ categoryId }: { categoryId: string }) {
   const refresh = useRefresh(categoryId);

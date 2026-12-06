@@ -51,5 +51,39 @@ class CambridgePackageTests extends KnowledgeTestSupport {
         // and again: nothing changes
         assertThat(packages.importPackage(category, "cambridge-biology-9700", "Cambridge Biology 9700", zip,
                 UUID.randomUUID()).created()).isFalse();
+
+        // Learning Phase 6: its prompts. A lesson tree with the 67 subtopics, as content-service would answer it.
+        jdbc.update("DELETE FROM prompt");
+        StringBuilder nodes = new StringBuilder("{\"id\": \"" + UUID.randomUUID() + "\", \"parentId\": null, \"depth\": 0,"
+                + " \"title\": \"Biology\", \"externalId\": null}");
+        for (String subtopic : jdbc.queryForList("SELECT subtopic_id FROM package_subtopic WHERE package_id = ?",
+                String.class, id)) {
+            nodes.append(", {\"id\": \"").append(UUID.randomUUID()).append("\", \"parentId\": null, \"depth\": 2,"
+                    + " \"title\": \"").append(subtopic).append("\", \"externalId\": \"").append(subtopic).append("\"}");
+        }
+        String tree = "{\"levels\": [{\"depth\": 0, \"holdsDisplaySettings\": false}, {\"depth\": 1,"
+                + " \"holdsDisplaySettings\": true}, {\"depth\": 2, \"holdsSections\": true}], \"nodes\": [" + nodes + "]}";
+        com.leenex.exam.knowledge.FakeCatalog.answerLessons(r -> r.path().endsWith("/tree")
+                ? new com.leenex.exam.knowledge.FakeCatalog.Reply(200, tree)
+                : r.path().endsWith("/sections") ? new com.leenex.exam.knowledge.FakeCatalog.Reply(200,
+                        "{\"sections\": [{\"key\": \"learn\"}, {\"key\": \"memory-booster\"}]}") : null);
+        com.leenex.exam.knowledge.prompts.PromptImport.Report prompts = promptImport.importPrompts(id, "Bearer t",
+                UUID.randomUUID());
+        assertThat(prompts.skipped()).isEmpty();
+        assertThat(prompts.created()).isEqualTo(1 + 27); // the P01 Learn prompt and the 27 P02 prompts
+        assertThat(prompts.briefsCreated()).isEqualTo(67);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM prompt WHERE key = 'memory-booster-page' AND NOT enabled",
+                Integer.class)).isEqualTo(27);
+        assertThat(jdbc.queryForObject("""
+                SELECT v.system_instruction FROM prompt p JOIN prompt_version v ON v.id = p.current_version_id
+                 WHERE p.key = 'learn-page'""", String.class))
+                .startsWith("Create one complete Cambridge Biology 9700 P01 · Learn page");
+        assertThat(jdbc.queryForObject("SELECT text FROM prompt_brief WHERE node_external_id = 'C01-S02'", String.class))
+                .contains("graticule");
+        assertThat(promptImport.importPrompts(id, "Bearer t", UUID.randomUUID()).unchanged()).isEqualTo(28);
+        com.leenex.exam.knowledge.FakeCatalog.reset();
     }
+
+    @Autowired
+    com.leenex.exam.knowledge.prompts.PromptImport promptImport;
 }
