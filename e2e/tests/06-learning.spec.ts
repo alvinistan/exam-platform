@@ -46,11 +46,11 @@ test('admin builds a lesson tree; students find it under Learn', async ({ page, 
     await expect(page.getByText(`“${item}” saved.`)).toBeVisible();
   }
 
-  // A student (any visitor, in fact) now sees Learn in the main navigation.
+  // A student (any visitor, in fact) finds it under Learning in the main navigation.
   const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const studentPage = await student.newPage();
   await signIn(studentPage, newStudentEmail('learner'), 'E2E Learner');
-  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
+  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learning' }).click();
   await studentPage.getByRole('link', { name: new RegExp(name) }).click();
   await expect(studentPage.getByRole('heading', { level: 1, name })).toBeVisible();
   const chapters = studentPage.getByRole('list', { name: 'Chapters' });
@@ -207,10 +207,11 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   const studentPage = await student.newPage();
   await signIn(studentPage, newStudentEmail('reader'), 'E2E Reader');
   await studentPage.goto(`/learn/${category.slug}/chapters/${cells.id}`);
-  await studentPage.getByRole('link', { name: 'Microscopes' }).click();
+  await studentPage.getByRole('link', { name: 'Microscopes' }).last().click(); // the list (the sidebar has it too)
   await expect(studentPage.getByRole('heading', { level: 1, name: 'Microscopes' })).toBeVisible();
-  const learn = studentPage.getByRole('button', { name: /^Learn/ });
-  const memory = studentPage.getByRole('button', { name: /^Memory Booster/ });
+  const lesson = studentPage.getByRole('main');
+  const learn = lesson.getByRole('button', { name: /^Learn/ });
+  const memory = lesson.getByRole('button', { name: /^Memory Booster/ });
   await expect(learn).toHaveAttribute('aria-expanded', 'true');
   await memory.click();
   await expect(memory).toHaveAttribute('aria-expanded', 'true');

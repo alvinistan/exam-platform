@@ -24,8 +24,10 @@ function message(error: unknown) {
   return error instanceof ApiError ? error.message : 'Please try again.';
 }
 
+const MODE_NAMES: Record<DisplayMode, string> = { SCROLL: 'Scroll', ACCORDION: 'Accordion', TABS: 'Tabs' };
+
 /**
- * Admin → Learning → a chapter's Learning Display Settings (DESIGN §3.4, §7): Scroll or Accordion, how many sections
+ * Admin → Learning → a chapter's Learning Display Settings (DESIGN §3.4, §7): Scroll, Accordion or Tabs, how many sections
  * may be open, the section open at first, and the chapter's section order and visibility. Presentation only.
  */
 export function DisplayPage() {
@@ -98,7 +100,7 @@ function LayoutForm({ data }: { data: ChapterDisplay }) {
       saveDisplay(data.nodeId, {
         mode: mode === 'DEFAULT' ? null : mode,
         accordionSingleOpen: open === 'DEFAULT' ? null : open === 'ONE',
-        defaultExpandedSectionId: effectiveMode === 'ACCORDION' && first !== '' ? first : null,
+        defaultExpandedSectionId: effectiveMode !== 'SCROLL' && first !== '' ? first : null,
         configVersion: data.configVersion,
       }),
     onSuccess: (d) => {
@@ -120,7 +122,7 @@ function LayoutForm({ data }: { data: ChapterDisplay }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const defaultName = data.categoryDefault.mode === 'ACCORDION' ? 'Accordion' : 'Scroll';
+  const defaultName = MODE_NAMES[data.categoryDefault.mode];
   const shown = sections.data?.sections.filter((s) => s.effective.enabled && s.studentVisible) ?? [];
 
   return (
@@ -133,7 +135,7 @@ function LayoutForm({ data }: { data: ChapterDisplay }) {
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-semibold">Layout</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <ModeCard
             value="DEFAULT"
             current={mode}
@@ -158,8 +160,28 @@ function LayoutForm({ data }: { data: ChapterDisplay }) {
             text="Sections open and close."
             preview="ACCORDION"
           />
+          <ModeCard
+            value="TABS"
+            current={mode}
+            onChange={setMode}
+            title="Tabs"
+            text="One section at a time, chosen from tabs."
+            preview="TABS"
+          />
         </div>
       </fieldset>
+      {effectiveMode === 'TABS' && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField label="Tab open when the page loads" value={first} onChange={(e) => setFirst(e.target.value)}>
+            <option value="">The first section</option>
+            {shown.map((s) => (
+              <option key={s.sectionId} value={s.sectionId}>
+                {s.effective.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
       {effectiveMode === 'ACCORDION' && (
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField label="Sections open at a time" value={open} onChange={(e) => setOpen(e.target.value as OpenChoice)}>
@@ -255,23 +277,36 @@ function ModeCard({
         <span id={`layout-${value}`}>{title}</span>
       </span>
       <span aria-hidden="true" className="flex flex-col gap-1.5 rounded-md border border-border bg-surface p-2">
-        {preview === 'SCROLL'
-          ? [0, 1, 2].map((i) => (
-              <span key={i} className="flex flex-col gap-1">
+        {preview === 'TABS' ? (
+          <>
+            <span className="flex gap-1">
+              <span className="h-2 w-1/4 rounded-sm bg-primary/60" />
+              <span className="h-2 w-1/4 rounded-sm bg-border" />
+              <span className="h-2 w-1/4 rounded-sm bg-border" />
+            </span>
+            <span className="h-1.5 w-1/2 rounded bg-ink-2/60" />
+            <span className="h-1 w-full rounded bg-border" />
+            <span className="h-1 w-4/5 rounded bg-border" />
+          </>
+        ) : preview === 'SCROLL' ? (
+          [0, 1, 2].map((i) => (
+            <span key={i} className="flex flex-col gap-1">
+              <span className="h-1.5 w-1/2 rounded bg-ink-2/60" />
+              <span className="h-1 w-full rounded bg-border" />
+              <span className="h-1 w-4/5 rounded bg-border" />
+            </span>
+          ))
+        ) : (
+          [0, 1, 2].map((i) => (
+            <span key={i} className="flex flex-col gap-1 rounded border border-border p-1">
+              <span className="flex justify-between">
                 <span className="h-1.5 w-1/2 rounded bg-ink-2/60" />
-                <span className="h-1 w-full rounded bg-border" />
-                <span className="h-1 w-4/5 rounded bg-border" />
+                <span className="h-1.5 w-1.5 rounded-full bg-border" />
               </span>
-            ))
-          : [0, 1, 2].map((i) => (
-              <span key={i} className="flex flex-col gap-1 rounded border border-border p-1">
-                <span className="flex justify-between">
-                  <span className="h-1.5 w-1/2 rounded bg-ink-2/60" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-border" />
-                </span>
-                {i === 0 && <span className="h-1 w-4/5 rounded bg-border" />}
-              </span>
-            ))}
+              {i === 0 && <span className="h-1 w-4/5 rounded bg-border" />}
+            </span>
+          ))
+        )}
       </span>
       <span id={`layout-${value}-text`} className="text-[13px] text-muted">
         {text}

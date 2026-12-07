@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '21'
@@ -486,5 +486,18 @@ jobs:
           echo "Deployment completed."
           docker compose --env-file .env \
             -f infra/compose/docker-compose.yml ps
+
+          # The server keeps its own compose file, so a service added to the repo isn't started until it is added
+          # there too. Say so plainly instead of reporting success (Learning returned 503 for this reason, 7 Dec 2026).
+          running=$(docker compose --env-file .env -f infra/compose/docker-compose.yml ps --status running --services)
+          missing=""
+          for s in postgres identity-service catalog-service assessment-service learning-service subscription-service \
+                   knowledge-service content-service gateway web; do
+            printf '%s\n' "$running" | grep -qx "$s" || missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not running on the server:$missing. Add them to the server's infra/compose/docker-compose.yml (docs/learning/SERVER_SETUP.md)."
+            exit 1
+          fi
 
           REMOTE

@@ -445,6 +445,7 @@ NODE="INSERT INTO learning_node (id,category_id,type_id,parent_id,title,slug,pos
 ok   content "turn Learning on for a category"   "INSERT INTO category_learning (category_id) VALUES ('$LC'),('$LC2')"
 deny content "more than 50 free chapters"        "UPDATE category_learning SET free_chapter_count=51 WHERE category_id='$LC'"
 deny content "an unknown display mode"           "UPDATE category_learning SET default_display_mode='GRID' WHERE category_id='$LC'"
+ok   content "the Tabs layout"                "UPDATE category_learning SET default_display_mode='TABS' WHERE category_id='$LC'"
 ok   content "two levels"                        "INSERT INTO node_type (id,category_id,depth,parent_type_id,key,name,plural_name,holds_display_settings) VALUES ('$LT0','$LC',0,NULL,'subject','Subject','Subjects',false),('$LT1','$LC',1,'$LT0','chapter','Chapter','Chapters',true)"
 deny content "a lower level without a parent"    "INSERT INTO node_type (id,category_id,depth,key,name,plural_name) VALUES (gen_random_uuid(),'$LC',2,'subtopic','Subtopic','Subtopics')"
 deny content "a top level with a parent"         "INSERT INTO node_type (id,category_id,depth,parent_type_id,key,name,plural_name) VALUES (gen_random_uuid(),'$LC2',0,'$LT0','grade','Grade','Grades')"
