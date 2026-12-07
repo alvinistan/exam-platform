@@ -1,5 +1,16 @@
 # Changelog
 
+## Navbar Learning menu, Tabs layout and live-site fixes (7 Dec 2026)
+
+- **Navbar:** Dashboard, Exams, Learning, Pricing. Learning is a menu: All lessons, Saved lessons, and each section of
+  every category with lessons (Learn, Memory Booster, Don't Confuse, …), from the server, in the admin's order.
+- **One section at a time:** a new **Tabs** page layout, now the default (categories on Scroll moved to Tabs; chapters
+  with their own layout keep it). A section from the menu opens on its tab, and Previous and Next stay on it.
+- **Live site:** Learning answered 503 because the server's compose file has no content-service or knowledge-service.
+  `docs/learning/SERVER_SETUP.md` gives the exact additions; the deploy job now fails with a clear message when a
+  service isn't running. The Learning request is retried once instead of three times.
+- From #82: phone header row, formulas shown once, long words wrap in lesson tables.
+
 ## Learning area — Phase 12 (production readiness)
 
 - **Categories stay apart.** New tests run a second category with its own levels and sections beside the Cambridge

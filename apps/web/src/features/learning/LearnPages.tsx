@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
@@ -106,17 +106,25 @@ export function LearnPage() {
   );
 }
 
-/** /learn/:categorySlug — the category's published tree down to its chapters. */
+/**
+ * /learn/:categorySlug — the category's published tree down to its chapters. /learn/:categorySlug/sections/:sectionKey
+ * is the same tree for one section (the Learning menu): its chapters open that section's tab on each page.
+ */
 export function LearnCategoryPage() {
-  const { categorySlug = '' } = useParams();
+  const { categorySlug = '', sectionKey } = useParams();
   const categories = useCategories();
   const category = categories.data?.find((c) => c.slug === categorySlug);
+  const learning = useLearningCategories();
+  const section = sectionKey
+    ? learning.data?.find((l) => l.categoryId === category?.id)?.sections.find((x) => x.key === sectionKey)
+    : undefined;
+  const sectionMissing = sectionKey !== undefined && learning.isSuccess && category !== undefined && !section;
   const tree = useLearningTree(category?.id);
   const { state } = useAuth();
   const access = useCategoryAccess(category?.id, state.status === 'signedIn');
   const paidOpen = access.data?.paidChapters === true;
 
-  if (categories.isPending || (category && tree.isPending)) {
+  if (categories.isPending || (category && tree.isPending) || (sectionKey !== undefined && learning.isPending)) {
     return (
       <Page title="Learn">
         <Loading label="Loading chapters…" />
@@ -133,7 +141,7 @@ export function LearnCategoryPage() {
       </Page>
     );
   }
-  if (!category || !tree.data) {
+  if (!category || !tree.data || sectionMissing) {
     return (
       <Page title="Not found">
         <EmptyState icon={BookOpen} title="These lessons aren’t available" headingLevel="h1">
@@ -148,10 +156,27 @@ export function LearnCategoryPage() {
   const { levels, nodes } = tree.data;
   const chapterDepth = levels.find((l) => l.chapter)?.depth ?? 0;
   const chapterLevel = levelAt(levels, chapterDepth);
+  const query = section ? `?section=${section.key}` : '';
   return (
-    <Page title={category.name}>
-      <Breadcrumbs items={[{ label: 'Learn', to: '/learn' }, { label: category.name }]} />
-      <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
+    <Page title={section ? `${section.name} · ${category.name}` : category.name}>
+      <Breadcrumbs
+        items={
+          section
+            ? [{ label: 'Learn', to: '/learn' }, { label: category.name, to: `/learn/${category.slug}` }, { label: section.name }]
+            : [{ label: 'Learn', to: '/learn' }, { label: category.name }]
+        }
+      />
+      {section ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-bold tracking-wider text-muted uppercase">{category.name}</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">{section.name}</h1>
+          <p className="text-muted">
+            Choose a {chapterLevel?.name.toLowerCase() ?? 'chapter'}; each page opens on {section.name}.
+          </p>
+        </div>
+      ) : (
+        <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
+      )}
       {nodes.length === 0 ? (
         <EmptyState icon={BookOpen} title="Nothing published yet">
           <p>Check back soon.</p>
@@ -162,7 +187,7 @@ export function LearnCategoryPage() {
           parentId={null}
           levels={levels}
           chapterDepth={chapterDepth}
-          chapterLink={(n) => `/learn/${category.slug}/chapters/${n.id}`}
+          chapterLink={(n) => `/learn/${category.slug}/chapters/${n.id}${query}`}
           chapterName={chapterLevel?.pluralName ?? 'Chapters'}
           paidOpen={paidOpen}
         />
@@ -253,6 +278,10 @@ function TreeList({
 /** /learn/:categorySlug/chapters/:chapterId — one chapter and what is published inside it. */
 export function LearnChapterPage() {
   const { categorySlug = '', chapterId = '' } = useParams();
+  // From the Learning menu: keep the chosen section on the pages this chapter links to
+  const [params] = useSearchParams();
+  const section = params.get('section');
+  const query = section ? `?section=${encodeURIComponent(section)}` : '';
   const chapter = useLearningChapter(chapterId);
   const categories = useCategories();
   const category = categories.data?.find((c) => c.slug === categorySlug);
@@ -318,7 +347,7 @@ export function LearnChapterPage() {
               nodes={nodes}
               parentId={ch.id}
               pageDepth={levels.find((l) => l.sections)?.depth ?? -1}
-              linkFor={(n) => `/learn/${categorySlug}/chapters/${ch.id}/subtopics/${n.id}`}
+              linkFor={(n) => `/learn/${categorySlug}/chapters/${ch.id}/subtopics/${n.id}${query}`}
               progress={progress.data}
             />
           )}
@@ -457,6 +486,9 @@ export function LearnSavedPage() {
 /** /learn/:categorySlug/chapters/:chapterId/subtopics/:subtopicId — a subtopic's learning page (signed in). */
 export function LearnSubtopicPage() {
   const { categorySlug = '', chapterId = '', subtopicId = '' } = useParams();
+  // Previous and Next stay on the section the student is reading
+  const [params] = useSearchParams();
+  const section = params.get('section');
   const { state, signIn } = useAuth();
   const signedIn = state.status === 'signedIn';
   const page = useSubtopicPage(subtopicId);
@@ -503,7 +535,9 @@ export function LearnSubtopicPage() {
       <LessonView
         page={data}
         sectionPath={(sectionId) => `/lessons/subtopics/${data.subtopic.id}/sections/${sectionId}`}
-        linkFor={(n) => `/learn/${categorySlug}/chapters/${n.chapterId}/subtopics/${n.id}`}
+        linkFor={(n) =>
+          `/learn/${categorySlug}/chapters/${n.chapterId}/subtopics/${n.id}${section ? `?section=${encodeURIComponent(section)}` : ''}`
+        }
         breadcrumb={
           <Breadcrumbs
             items={[

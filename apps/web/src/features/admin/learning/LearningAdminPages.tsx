@@ -236,7 +236,7 @@ function SettingsCard({ categoryId, settings }: { categoryId: string; settings: 
   const refresh = useRefresh(categoryId);
   const [enabled, setEnabled] = useState(settings?.enabled ?? true);
   const [free, setFree] = useState(String(settings?.freeChapterCount ?? 1));
-  const [mode, setMode] = useState<DisplayMode>(settings?.defaultDisplayMode ?? 'SCROLL');
+  const [mode, setMode] = useState<DisplayMode>(settings?.defaultDisplayMode ?? 'TABS');
   const [single, setSingle] = useState(settings?.defaultAccordionSingleOpen ?? false);
   const [saved, setSaved] = useState(false);
   const save = useMutation({
@@ -293,6 +293,7 @@ function SettingsCard({ categoryId, settings }: { categoryId: string; settings: 
           <SelectField label="Default page layout" value={mode} onChange={(e) => setMode(e.target.value as DisplayMode)}>
             <option value="SCROLL">Scroll: sections one after another</option>
             <option value="ACCORDION">Accordion: sections open and close</option>
+            <option value="TABS">Tabs: one section at a time</option>
           </SelectField>
         </div>
         <CheckboxField

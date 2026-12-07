@@ -83,6 +83,7 @@ export const routes: RouteObject[] = [
       { path: 'learn', element: <LearnPage /> },
       { path: 'learn/saved', element: <LearnSavedPage /> },
       { path: 'learn/:categorySlug', element: <LearnCategoryPage /> },
+      { path: 'learn/:categorySlug/sections/:sectionKey', element: <LearnCategoryPage /> },
       { path: 'learn/:categorySlug/chapters/:chapterId', element: <LearnChapterPage /> },
       { path: 'learn/:categorySlug/chapters/:chapterId/subtopics/:subtopicId', element: <LearnSubtopicPage /> },
       { path: 'exams/:slug', element: <ExamPage /> },

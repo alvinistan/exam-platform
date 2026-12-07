@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { jsonResponse, mockApi, renderRoute } from '@/test/render';
 import { categoryNursing } from '@/test/fixtures';
 import { clearSession } from '@/lib/auth/session';
@@ -44,29 +45,52 @@ const cells = node('n-c01', 'n-bio', 1, 'Cell structure', 0, true);
 const molecules = node('n-c02', 'n-bio', 1, 'Biological molecules', 1, false);
 
 describe('Learn area', () => {
-  it('hides the Learn link and says so when nothing is published', async () => {
+  it('says so when nothing is published, and the Learning menu has no sections', async () => {
     mockApi({
       'GET /api/lessons/categories': () => jsonResponse([]),
       'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
     });
     renderRoute('/learn');
     expect(await screen.findByRole('heading', { name: 'No lessons yet' })).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Learn' })).toBeNull();
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Learning' }));
+    const menu = screen.getByRole('navigation', { name: 'Learning' });
+    expect(within(menu).getByRole('link', { name: 'All lessons' })).toHaveAttribute('href', '/learn');
+    expect(within(menu).getAllByRole('link')).toHaveLength(1);
   });
 
-  it('lists categories with lessons and shows the Learn link', async () => {
+  it('lists categories with lessons, and the Learning menu lists each section', async () => {
     mockApi({
-      'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam' }]),
+      'GET /api/lessons/categories': () =>
+        jsonResponse([
+          {
+            categoryId: 'c-cam',
+            sections: [
+              { id: 's1', key: 'learn', name: 'Learn', iconKey: 'book-open' },
+              { id: 's2', key: 'memory-booster', name: 'Memory Booster', iconKey: 'brain' },
+            ],
+          },
+        ]),
       'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
     });
     renderRoute('/learn');
     const card = await screen.findByRole('link', { name: /Cambridge/ });
     expect(card).toHaveAttribute('href', '/learn/cambridge');
     expect(screen.queryByText('Nursing')).toBeNull();
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Learn' })).toHaveAttribute(
+    const main = screen.getByRole('navigation', { name: 'Main' });
+    // Dashboard (when signed in), Exams, Learning, in that order
+    expect(
+      within(main)
+        .getByRole('link', { name: 'Exams' })
+        .compareDocumentPosition(within(main).getByRole('button', { name: 'Learning' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(within(main).getByRole('button', { name: 'Learning' }));
+    const menu = screen.getByRole('navigation', { name: 'Learning' });
+    expect(within(menu).getByRole('link', { name: 'Memory Booster' })).toHaveAttribute(
       'href',
-      '/learn',
+      '/learn/cambridge/sections/memory-booster',
     );
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('navigation', { name: 'Learning' })).toBeNull();
   });
 
   it('shows a category’s subjects and chapters with the free ones marked', async () => {

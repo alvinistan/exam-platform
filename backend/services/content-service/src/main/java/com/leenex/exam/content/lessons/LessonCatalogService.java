@@ -41,7 +41,12 @@ public class LessonCatalogService {
                              int position, String externalId, Boolean free) {
     }
 
-    public record CategoryView(UUID categoryId) {
+    /** A section students see in a category, for the Learning menu (owner request, 7 Dec 2026). */
+    public record SectionSummary(UUID id, String key, String name, String iconKey) {
+    }
+
+    /** @param sections the category's sections students see, in order (an item may still hide one of them) */
+    public record CategoryView(UUID categoryId, List<SectionSummary> sections) {
     }
 
     public record TreeView(UUID categoryId, List<PublicLevel> levels, List<PublicNode> nodes) {
@@ -152,7 +157,15 @@ public class LessonCatalogService {
                            AND EXISTS (SELECT 1 FROM learning_node n JOIN node_type t ON t.id = n.type_id
                                         WHERE n.category_id = c.category_id AND t.depth = 0 AND n.state = 'PUBLISHED')
                          ORDER BY c.created_at""")
-                .query(UUID.class).list().stream().map(CategoryView::new).toList();
+                .query(UUID.class).list().stream()
+                .map(c -> new CategoryView(c, jdbc.sql("""
+                                SELECT id, key, name, icon_key FROM section_definition
+                                 WHERE category_id = :c AND enabled AND student_visible ORDER BY position""")
+                        .param("c", c)
+                        .query((rs, i) -> new SectionSummary(rs.getObject("id", UUID.class), rs.getString("key"),
+                                rs.getString("name"), rs.getString("icon_key")))
+                        .list()))
+                .toList();
     }
 
     /** The published tree from the top down to the chapter level. */

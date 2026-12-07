@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/problem';
 
-export type DisplayMode = 'SCROLL' | 'ACCORDION';
+export type DisplayMode = 'SCROLL' | 'ACCORDION' | 'TABS';
 export type NodeState = 'DRAFT' | 'PUBLISHED' | 'HIDDEN' | 'ARCHIVED';
 
 /** contracts/openapi/content-service.yaml → LearningSettings. */

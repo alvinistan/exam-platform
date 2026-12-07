@@ -117,7 +117,7 @@ describe('Admin → Learning', () => {
       expect(puts[0]).toEqual({
         enabled: true,
         freeChapterCount: 2,
-        defaultDisplayMode: 'SCROLL',
+        defaultDisplayMode: 'TABS',
         defaultAccordionSingleOpen: false,
         version: null,
       }),

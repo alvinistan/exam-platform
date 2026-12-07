@@ -32,7 +32,7 @@ public class AdminLearningController {
     public record SettingsInput(
             @NotNull Boolean enabled,
             @NotNull @Min(0) @Max(50) Integer freeChapterCount,
-            @NotNull @Pattern(regexp = "SCROLL|ACCORDION") String defaultDisplayMode,
+            @NotNull @Pattern(regexp = "SCROLL|ACCORDION|TABS") String defaultDisplayMode,
             @NotNull Boolean defaultAccordionSingleOpen,
             Integer version) {
     }

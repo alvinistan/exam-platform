@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: content-service
-  version: 0.4.0
+  version: 0.5.0
   description: >-
     Learning area (ADR-021): per-category Learning settings, the levels and items of each category's lesson tree, and
     the public Learn catalogue. Routed under /api/lessons and /api/admin/lessons. Operations tagged "Planned" are the
@@ -42,9 +42,20 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [categoryId]
+                  required: [categoryId, sections]
                   properties:
                     categoryId: { type: string, format: uuid }
+                    sections:
+                      type: array
+                      description: The category's sections students see, in order (the Learning menu); an item may hide one.
+                      items:
+                        type: object
+                        required: [id, key, name, iconKey]
+                        properties:
+                          id: { type: string, format: uuid }
+                          key: { type: string }
+                          name: { type: string }
+                          iconKey: { type: string }
         '429': { $ref: './common.yaml#/components/responses/TooManyRequests' }
   /api/lessons/categories/{categoryId}:
     get:
@@ -889,7 +900,7 @@ paths:
               properties:
                 mode: { oneOf: [{ $ref: '#/components/schemas/DisplayMode' }, { type: 'null' }] }
                 accordionSingleOpen: { type: [boolean, 'null'] }
-                defaultExpandedSectionId: { type: [string, 'null'], format: uuid, description: 'Accordion only; a section students see in this chapter.' }
+                defaultExpandedSectionId: { type: [string, 'null'], format: uuid, description: 'Accordion and Tabs only; a section students see in this chapter.' }
                 configVersion: { type: integer, minimum: 0, description: The version you loaded (0 when nothing is stored). }
       responses:
         '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/ChapterDisplay' } } } }
@@ -1869,7 +1880,8 @@ components:
               topics: { type: array, items: { $ref: '#/components/schemas/Topic' } }
     DisplayMode:
       type: string
-      enum: [SCROLL, ACCORDION]
+      enum: [SCROLL, ACCORDION, TABS]
+      description: SCROLL shows every section in turn, ACCORDION opens and closes them, TABS shows one at a time.
     NodeState:
       type: string
       enum: [DRAFT, PUBLISHED, HIDDEN, ARCHIVED]

@@ -128,7 +128,7 @@ describe('Learn → a subtopic’s page', () => {
   it('opens and closes sections with buttons and the keyboard (Accordion, one at a time)', async () => {
     mockApi(routes(page({ display: { mode: 'ACCORDION', accordionSingleOpen: true, defaultExpandedSectionId: 's-mem' } })));
     renderRoute(url);
-    const learn = await screen.findByRole('button', { name: /^Learn/ });
+    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Learn/ });
     const memory = screen.getByRole('button', { name: /^Memory Booster/ });
     const exam = screen.getByRole('button', { name: /^Exam Practice/ });
     // the chosen section starts open
@@ -153,10 +153,31 @@ describe('Learn → a subtopic’s page', () => {
     expect(learn).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('shows one section at a time from tabs, and opens the one the address names (Tabs)', async () => {
+    mockApi(routes(page({ display: { mode: 'TABS', accordionSingleOpen: false, defaultExpandedSectionId: null } })));
+    renderRoute(`${url}?section=memory-booster`);
+    const tabs = await screen.findByRole('tablist', { name: 'Sections' });
+    const memory = within(tabs).getByRole('tab', { name: 'Memory Booster' });
+    const learn = within(tabs).getByRole('tab', { name: 'Learn' });
+    expect(memory).toHaveAttribute('aria-selected', 'true');
+    expect(learn).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByText('Quick recall')).toBeVisible();
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+
+    await userEvent.click(learn);
+    expect(learn).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
+    expect(screen.queryByText('Quick recall')).toBeNull();
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(memory).toHaveFocus();
+    expect(memory).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('lets several sections stay open when the chapter allows it', async () => {
     mockApi(routes(page({ display: { mode: 'ACCORDION', accordionSingleOpen: false, defaultExpandedSectionId: null } })));
     renderRoute(url);
-    const learn = await screen.findByRole('button', { name: /^Learn/ });
+    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Learn/ });
     expect(learn).toHaveAttribute('aria-expanded', 'true'); // the first by default
     await userEvent.click(screen.getByRole('button', { name: /^Memory Booster/ }));
     expect(learn).toHaveAttribute('aria-expanded', 'true');
