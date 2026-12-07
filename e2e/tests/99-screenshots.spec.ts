@@ -285,17 +285,7 @@ test('screenshots of the developed system', async ({ page, browser }) => {
   await visit(s, `/learn/${category.slug}/chapters/${molecules.id}`, '35-learn-locked-chapter');
   await visit(s, '/learn/saved', '36-learn-saved');
 
-  // the navbar's Learning menu, a section's page, and the lesson in tabs
-  try {
-    await s.goto('/dashboard');
-    await s.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Learning' }).click();
-    await expect(s.getByRole('navigation', { name: 'Learning' })).toBeVisible();
-    await s.waitForTimeout(400);
-    await s.screenshot({ path: `${OUT}/50-navbar-learning-menu.png` });
-    await s.keyboard.press('Escape');
-  } catch (e) {
-    console.log(`menu skipped: ${String(e).slice(0, 200)}`);
-  }
+  // the Learning sidebar on the category, chapter and lesson pages, and the lesson in tabs
   await visit(s, `/learn/${category.slug}/sections/memory-booster`, '51-section-memory-booster');
   await visit(s, subtopicPath, '52-lesson-tabs-learn');
   await visit(s, `${subtopicPath}?section=memory-booster`, '53-lesson-tabs-memory-booster');
@@ -304,12 +294,12 @@ test('screenshots of the developed system', async ({ page, browser }) => {
   await visit(s, subtopicPath, '37-mobile-lesson');
   await visit(s, '/dashboard', '13-mobile-dashboard');
   try {
-    await s.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Learning' }).click();
-    await expect(s.getByRole('navigation', { name: 'Learning' })).toBeVisible();
+    await s.goto(subtopicPath);
+    await s.getByRole('button', { name: 'Chapters and lessons' }).click();
     await s.waitForTimeout(400);
-    await s.screenshot({ path: `${OUT}/54-mobile-learning-menu.png` });
+    await s.screenshot({ path: `${OUT}/54-mobile-learning-sidebar.png`, fullPage: true });
   } catch (e) {
-    console.log(`mobile menu skipped: ${String(e).slice(0, 200)}`);
+    console.log(`mobile sidebar skipped: ${String(e).slice(0, 200)}`);
   }
   await student.close();
 
