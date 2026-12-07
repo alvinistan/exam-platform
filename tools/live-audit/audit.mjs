@@ -14,7 +14,9 @@ async function api(path) {
 const cats = await api('/api/categories');
 const exams = await api('/api/exams?size=50');
 const lessonCats = await api('/api/lessons/categories');
-await api('/api/subscriptions/plans');
+await api('/api/plans');
+await api('/api/lessons/categories');
+await api('/actuator/health');
 const examList = exams?.items ?? exams?.content ?? (Array.isArray(exams) ? exams : []);
 const lcList = lessonCats?.items ?? lessonCats?.categories ?? (Array.isArray(lessonCats) ? lessonCats : []);
 const paths = ['/', '/exams', '/plans', '/learn', '/signin', '/dashboard', '/no-such-page'];
@@ -39,16 +41,18 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['mo
     const errs = [];
     page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 300)); });
     page.on('pageerror', (e) => errs.push('pageerror: ' + String(e).slice(0, 300)));
+    const reqs = {}; page.on('request', (r) => { const u = r.url().split('?')[0]; reqs[u] = (reqs[u] ?? 0) + 1; });
     page.on('response', (r) => { if (r.status() >= 400) errs.push(`HTTP ${r.status()} ${r.url()}`); });
     page.on('requestfailed', (r) => errs.push(`failed ${r.url()} ${r.failure()?.errorText}`));
     try {
-      await page.goto(BASE + p, { waitUntil: 'networkidle', timeout: 30000 });
-      await page.waitForTimeout(800);
+      await page.goto(BASE + p, { waitUntil: 'load', timeout: 45000 });
+      await page.waitForTimeout(6000);
       const h1 = await page.locator('h1').first().textContent({ timeout: 3000 }).catch(() => '(no h1)');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       if (overflow) errs.push(`horizontal overflow: ${await page.evaluate(() => document.documentElement.scrollWidth)}px`);
       const name = `${label}${p.replace(/[^a-z0-9]+/gi, '_').slice(0, 60)}.png`;
       await page.screenshot({ path: `shots/${name}`, fullPage: true });
+      for (const [u, n] of Object.entries(reqs)) if (n > 3) errs.push(`requested ${n} times in 6 s: ${u}`);
       console.log(`PAGE ${label} ${p} h1="${h1}" problems=${errs.length}`);
       for (const e of errs) { console.log(`  - ${e}`); problems.push(`${label} ${p}: ${e}`); }
     } catch (e) {
