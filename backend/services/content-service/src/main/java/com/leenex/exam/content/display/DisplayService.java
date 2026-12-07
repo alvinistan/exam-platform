@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Each chapter's page layout (DESIGN §3.4): Scroll or Accordion, one or several sections open, and the section open at
+ * Each chapter's page layout (DESIGN §3.4): Scroll, Accordion or Tabs, one or several sections open, and the section open at
  * first. A chapter inherits the category's default only for what is stored as null ("Use category default") or when
  * it was never configured; one chapter's save never touches another's.
  */
@@ -22,6 +22,8 @@ public class DisplayService {
 
     public static final String SCROLL = "SCROLL";
     public static final String ACCORDION = "ACCORDION";
+    /** One section at a time, chosen from tabs (owner request, 7 Dec 2026). */
+    public static final String TABS = "TABS";
 
     /** What applies on the page. */
     public record Display(String mode, boolean accordionSingleOpen, UUID defaultExpandedSectionId) {
@@ -83,14 +85,14 @@ public class DisplayService {
             throw new ApiException(ProblemCode.CONFLICT, "Someone else changed this chapter's layout. Reload to see"
                     + " their changes.");
         }
-        if (in.mode() != null && !SCROLL.equals(in.mode()) && !ACCORDION.equals(in.mode())) {
-            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Choose Scroll or Accordion.");
+        if (in.mode() != null && !SCROLL.equals(in.mode()) && !ACCORDION.equals(in.mode()) && !TABS.equals(in.mode())) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Choose Scroll, Accordion or Tabs.");
         }
         String mode = in.mode() == null ? c.defaultMode() : in.mode();
         if (in.defaultExpandedSectionId() != null) {
-            if (!ACCORDION.equals(mode)) {
+            if (!opensOne(mode)) {
                 throw new ApiException(ProblemCode.VALIDATION_FAILED, "A section open at first applies to Accordion"
-                        + " only.");
+                        + " and Tabs only.");
             }
             boolean shown = sections.forItem(nodeId).sections().stream()
                     .anyMatch(s -> s.sectionId().equals(in.defaultExpandedSectionId()) && s.shown() && s.studentVisible());
@@ -177,7 +179,12 @@ public class DisplayService {
         Stored s = row.get().stored();
         String mode = s.mode() != null ? s.mode() : categoryDefault.mode();
         boolean single = s.accordionSingleOpen() != null ? s.accordionSingleOpen() : categoryDefault.accordionSingleOpen();
-        return new Display(mode == null ? SCROLL : mode, single, ACCORDION.equals(mode) ? s.defaultExpandedSectionId() : null);
+        return new Display(mode == null ? SCROLL : mode, single, opensOne(mode) ? s.defaultExpandedSectionId() : null);
+    }
+
+    /** Accordion and Tabs open one section first; Scroll shows them all. */
+    private static boolean opensOne(String mode) {
+        return ACCORDION.equals(mode) || TABS.equals(mode);
     }
 
     private void lock(UUID categoryId) {

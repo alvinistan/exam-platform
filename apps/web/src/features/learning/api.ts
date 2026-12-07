@@ -34,7 +34,7 @@ export interface LearningTree {
   nodes: PublicNode[];
 }
 
-export type DisplayMode = 'SCROLL' | 'ACCORDION';
+export type DisplayMode = 'SCROLL' | 'ACCORDION' | 'TABS';
 
 /** A chapter's page layout (contracts/openapi/content-service.yaml → Display). */
 export interface Display {
@@ -257,12 +257,37 @@ export function useSectionLessons(path: string, enabled: boolean) {
   });
 }
 
-/** Categories with published lessons; the Learn link shows only when there is at least one. */
+/** A section students see in a category (the Learning menu). */
+export interface LearningSection {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  iconKey: string;
+}
+
+export interface LearningCategory {
+  categoryId: string;
+  /** The category's sections students see, in order; an item may still hide one. */
+  sections: LearningSection[];
+}
+
+/**
+ * Categories with published lessons and their sections (the section cards on a chapter page). Asked on every page, so a failure
+ * is retried once rather than three times.
+ */
 export function useLearningCategories() {
   return useQuery({
     queryKey: learningKeys.categories(),
-    queryFn: ({ signal }) => apiFetch<{ categoryId: string }[]>('/lessons/categories', { signal }),
+    // an older content-service sends no sections; treat that as none rather than breaking every page's header
+    queryFn: async ({ signal }) =>
+      (
+        await apiFetch<(Omit<LearningCategory, 'sections'> & { sections?: LearningSection[] })[]>('/lessons/categories', {
+          signal,
+        })
+      ).map((c) => ({ categoryId: c.categoryId, sections: c.sections ?? [] })),
     staleTime: 60_000,
+    retry: 1,
   });
 }
 
@@ -274,10 +299,11 @@ export function useLearningTree(categoryId: string | undefined) {
   });
 }
 
-export function useLearningChapter(nodeId: string) {
+export function useLearningChapter(nodeId: string, enabled = true) {
   return useQuery({
     queryKey: learningKeys.chapter(nodeId),
     queryFn: ({ signal }) => apiFetch<LearningChapter>(`/lessons/chapters/${nodeId}`, { signal }),
+    enabled,
   });
 }
 

@@ -4,6 +4,8 @@ import { buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { renderFormula } from '@/lib/mathCheck';
 import type { LessonFile, LessonNode } from './api';
+// KaTeX's stylesheet hides the MathML copy that screen readers use; without it the formula shows twice.
+import 'katex/dist/katex.min.css';
 
 type Tone = 'info' | 'tip' | 'warning' | 'misconception';
 

@@ -1,5 +1,5 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { ArrowLeft, ArrowRight, ChevronDown, Lock } from 'lucide-react';
 import { Alert, Badge, buttonClasses, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
@@ -32,8 +32,8 @@ const LOCK_TEXT: Record<LockReason, { title: string; body: string }> = {
 };
 
 /**
- * A subtopic's learning page (DESIGN §7): its sections, one after another (Scroll) or opening and closing
- * (Accordion), as the chapter's layout says. A locked page lists titles only; there is never a blurred body.
+ * A subtopic's learning page (DESIGN §7): its sections one after another (Scroll), opening and closing (Accordion) or
+ * one at a time from tabs (Tabs), as the chapter's layout says. `?section=<key>` opens that section (the Learning menu). A locked page lists titles only; there is never a blurred body.
  */
 export function LessonView({
   page,
@@ -52,6 +52,12 @@ export function LessonView({
   const lock = locked ? LOCK_TEXT[page.reason ?? 'NO_PLAN'] : null;
   // a student's own page: progress, saving and practice; the admin preview has none of these
   const student = page.preview ? null : page.subtopic.id;
+  const [params, setParams] = useSearchParams();
+  const requested = page.sections.find((s) => s.key === params.get('section'));
+  const scrollTo = page.display.mode === 'SCROLL' ? requested?.key : undefined;
+  useEffect(() => {
+    if (scrollTo) document.getElementById(`section-${scrollTo}`)?.scrollIntoView();
+  }, [scrollTo]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,11 +90,24 @@ export function LessonView({
       )}
       {page.sections.length === 0 ? (
         <p className="text-muted">Nothing to show here yet.</p>
+      ) : page.display.mode === 'TABS' ? (
+        <TabsLayout
+          sections={page.sections}
+          selected={requested?.id ?? page.display.defaultExpandedSectionId}
+          onSelect={(s) => {
+            const next = new URLSearchParams(params);
+            next.set('section', s.key);
+            setParams(next, { replace: true, preventScrollReset: true });
+          }}
+          locked={locked}
+          sectionPath={sectionPath}
+          student={student}
+        />
       ) : page.display.mode === 'ACCORDION' ? (
         <AccordionLayout
           sections={page.sections}
           singleOpen={page.display.accordionSingleOpen}
-          openFirst={page.display.defaultExpandedSectionId}
+          openFirst={requested?.id ?? page.display.defaultExpandedSectionId}
           locked={locked}
           sectionPath={sectionPath}
           student={student}
@@ -361,6 +380,102 @@ function AccordionLayout({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * One section at a time, chosen from a row of tabs (owner request, 7 Dec 2026). Left, Right, Home and End move between
+ * tabs and show that section; only the shown section's lessons are fetched. The chosen tab is kept in the address.
+ */
+function TabsLayout({
+  sections,
+  selected,
+  onSelect,
+  locked,
+  sectionPath,
+  student,
+}: {
+  sections: PageSection[];
+  /** The section to show; null or unknown = the first. */
+  selected: string | null;
+  onSelect: (s: PageSection) => void;
+  locked: boolean;
+  sectionPath: (id: string) => string;
+  student: string | null;
+}) {
+  const current = sections.find((s) => s.id === selected) ?? sections[0];
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  if (!current) return null;
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const last = sections.length - 1;
+    const target =
+      e.key === 'ArrowRight'
+        ? i === last
+          ? 0
+          : i + 1
+        : e.key === 'ArrowLeft'
+          ? i === 0
+            ? last
+            : i - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (target === null) return;
+    e.preventDefault();
+    const s = sections[target];
+    if (!s) return;
+    onSelect(s);
+    tabs.current[target]?.focus();
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Phones: one row that scrolls sideways. Wider screens: every tab visible, wrapping onto a second line. */}
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
+        <div
+          role="tablist"
+          aria-label="Sections"
+          className="flex min-w-max gap-x-1 border-b border-border sm:min-w-0 sm:flex-wrap"
+        >
+          {sections.map((s, i) => {
+            const active = s.id === current.id;
+            return (
+              <button
+                key={s.id}
+                ref={(el) => {
+                  tabs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`tab-${s.key}`}
+                aria-selected={active}
+                aria-controls={`tab-${s.key}-panel`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => onSelect(s)}
+                onKeyDown={(e) => onKey(e, i)}
+                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
+                  active ? 'border-primary text-primary' : 'border-transparent text-ink-2 hover:text-ink'
+                }`}
+              >
+                <SectionIcon iconKey={s.iconKey} className="size-4" />
+                {s.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <section
+        id={`tab-${current.key}-panel`}
+        role="tabpanel"
+        aria-labelledby={`tab-${current.key}`}
+        className="flex flex-col gap-3"
+      >
+        <h2 className="sr-only">{current.name}</h2>
+        <Topics key={current.id} section={current} locked={locked} sectionPath={sectionPath} student={student} />
+      </section>
     </div>
   );
 }

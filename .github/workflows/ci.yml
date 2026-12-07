@@ -487,4 +487,17 @@ jobs:
           docker compose --env-file .env \
             -f infra/compose/docker-compose.yml ps
 
+          # The server keeps its own compose file, so a service added to the repo isn't started until it is added
+          # there too. Say so plainly instead of reporting success (Learning returned 503 for this reason, 7 Dec 2026).
+          running=$(docker compose --env-file .env -f infra/compose/docker-compose.yml ps --status running --services)
+          missing=""
+          for s in postgres identity-service catalog-service assessment-service learning-service subscription-service \
+                   knowledge-service content-service gateway web; do
+            printf '%s\n' "$running" | grep -qx "$s" || missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Not running on the server:$missing. Add them to the server's infra/compose/docker-compose.yml (docs/learning/SERVER_SETUP.md)."
+            exit 1
+          fi
+
           REMOTE
