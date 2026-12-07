@@ -433,8 +433,13 @@ function TabsLayout({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div role="tablist" aria-label="Sections" className="flex min-w-max gap-1 border-b border-border">
+      {/* Phones: one row that scrolls sideways. Wider screens: every tab visible, wrapping onto a second line. */}
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
+        <div
+          role="tablist"
+          aria-label="Sections"
+          className="flex min-w-max gap-x-1 border-b border-border sm:min-w-0 sm:flex-wrap"
+        >
           {sections.map((s, i) => {
             const active = s.id === current.id;
             return (
