@@ -46,11 +46,14 @@ test('admin builds a lesson tree; students find it under Learn', async ({ page, 
     await expect(page.getByText(`“${item}” saved.`)).toBeVisible();
   }
 
-  // A student (any visitor, in fact) now sees Learn in the main navigation.
+  // A student (any visitor, in fact) finds it in the main navigation's Learning menu, with its sections.
   const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const studentPage = await student.newPage();
   await signIn(studentPage, newStudentEmail('learner'), 'E2E Learner');
-  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).click();
+  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Learning' }).click();
+  const menu = studentPage.getByRole('navigation', { name: 'Learning' });
+  await expect(menu.getByRole('link', { name: 'Memory Booster' }).first()).toBeVisible();
+  await menu.getByRole('link', { name: 'All lessons' }).click();
   await studentPage.getByRole('link', { name: new RegExp(name) }).click();
   await expect(studentPage.getByRole('heading', { level: 1, name })).toBeVisible();
   const chapters = studentPage.getByRole('list', { name: 'Chapters' });
@@ -209,8 +212,9 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   await studentPage.goto(`/learn/${category.slug}/chapters/${cells.id}`);
   await studentPage.getByRole('link', { name: 'Microscopes' }).click();
   await expect(studentPage.getByRole('heading', { level: 1, name: 'Microscopes' })).toBeVisible();
-  const learn = studentPage.getByRole('button', { name: /^Learn/ });
-  const memory = studentPage.getByRole('button', { name: /^Memory Booster/ });
+  const lesson = studentPage.getByRole('main');
+  const learn = lesson.getByRole('button', { name: /^Learn/ });
+  const memory = lesson.getByRole('button', { name: /^Memory Booster/ });
   await expect(learn).toHaveAttribute('aria-expanded', 'true');
   await memory.click();
   await expect(memory).toHaveAttribute('aria-expanded', 'true');
