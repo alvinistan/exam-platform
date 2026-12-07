@@ -8,8 +8,15 @@ FROM maven:3.10.0-eclipse-temurin-27 AS build
 ARG MODULE
 WORKDIR /src
 COPY backend/ ./
+# Maven Central sometimes doesn't answer in time, and Maven then records the file as missing in the shared cache, so
+# every image built after it fails too. Up to three tries; -U makes a retry ask again for files recorded as missing.
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    test -n "$MODULE" && mvn -B -ntp -q -pl "$MODULE" -am -DskipTests package \
+    test -n "$MODULE" \
+    && for try in 1 2 3; do \
+         if [ "$try" = 1 ]; then update=""; else update="-U"; echo "Maven build failed; try $try of 3"; sleep 20; fi; \
+         mvn -B -ntp -q $update -pl "$MODULE" -am -DskipTests package && break; \
+         [ "$try" = 3 ] && exit 1; \
+       done \
     && cp "$MODULE/target/$(basename "$MODULE").jar" /app.jar
 
 FROM eclipse-temurin:25-jre-alpine
