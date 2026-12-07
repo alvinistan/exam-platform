@@ -21,7 +21,9 @@ import {
   type PublicLevel,
   type PublicNode,
 } from './api';
+import { LearnShell } from './LearnShell';
 import { LessonView } from './LessonView';
+import { SectionIcon } from './SectionIcon';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -158,7 +160,7 @@ export function LearnCategoryPage() {
   const chapterLevel = levelAt(levels, chapterDepth);
   const query = section ? `?section=${section.key}` : '';
   return (
-    <Page title={section ? `${section.name} · ${category.name}` : category.name}>
+    <LearnShell title={section ? `${section.name} · ${category.name}` : category.name} categorySlug={category.slug}>
       <Breadcrumbs
         items={
           section
@@ -175,7 +177,10 @@ export function LearnCategoryPage() {
           </p>
         </div>
       ) : (
-        <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-3xl font-extrabold tracking-tight">{category.name}</h1>
+          <p className="text-muted">Choose a {chapterLevel?.name.toLowerCase() ?? 'chapter'} to start learning.</p>
+        </div>
       )}
       {nodes.length === 0 ? (
         <EmptyState icon={BookOpen} title="Nothing published yet">
@@ -192,7 +197,7 @@ export function LearnCategoryPage() {
           paidOpen={paidOpen}
         />
       )}
-    </Page>
+    </LearnShell>
   );
 }
 
@@ -219,28 +224,27 @@ function TreeList({
   if (children.length === 0) return null;
   if (children[0]?.depth === chapterDepth) {
     return (
-      <ol aria-label={chapterName} className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+      <ol aria-label={chapterName} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {children.map((n, i) => (
           <li key={n.id}>
             <Link
               to={chapterLink(n)}
-              className="flex items-center justify-between gap-3 px-5 py-4 text-ink no-underline hover:bg-surface-2"
+              className="flex h-full flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-ink no-underline hover:border-primary hover:shadow-raised"
             >
-              <span className="flex items-baseline gap-3">
-                <span className="w-6 flex-none text-right text-sm font-semibold tabular-nums text-muted">{i + 1}</span>
-                <span className="flex flex-col">
-                  <span className="font-semibold">{n.title}</span>
-                  {n.description && <span className="text-sm text-muted">{n.description}</span>}
+              <span className="flex items-start justify-between gap-2">
+                <span className="flex size-10 flex-none items-center justify-center rounded-md bg-primary-soft text-lg font-extrabold tabular-nums text-primary-ink">
+                  {i + 1}
                 </span>
-              </span>
-              <span className="flex items-center gap-2">
                 {n.free && <Badge tone="free">Free</Badge>}
                 {!n.free && !paidOpen && (
                   <Badge tone="premium">
                     <Lock aria-hidden="true" className="size-3.5" /> With a plan
                   </Badge>
                 )}
-                <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+              </span>
+              <span className="flex flex-col gap-1">
+                <span className="font-bold">{n.title}</span>
+                {n.description && <span className="text-sm text-muted">{n.description}</span>}
               </span>
             </Link>
           </li>
@@ -288,6 +292,7 @@ export function LearnChapterPage() {
   const { state } = useAuth();
   const access = useCategoryAccess(chapter.data?.categoryId, state.status === 'signedIn' && chapter.data?.chapter.free === false);
   const progress = useChapterProgress(chapterId, state.status === 'signedIn' && chapter.isSuccess);
+  const learning = useLearningCategories();
 
   if (chapter.isPending) {
     return (
@@ -315,8 +320,14 @@ export function LearnChapterPage() {
   const { levels, path, nodes } = chapter.data;
   const ch = chapter.data.chapter;
   const below = levelAt(levels, ch.depth + 1);
+  const pageDepth = levels.find((l) => l.sections)?.depth ?? -1;
+  const firstPage = nodes.find((n) => n.depth === pageDepth);
+  const sections = learning.data?.find((l) => l.categoryId === chapter.data.categoryId)?.sections ?? [];
+  const done = (progress.data ?? []).reduce((sum, p) => sum + p.completed, 0);
+  const total = (progress.data ?? []).reduce((sum, p) => sum + p.total, 0);
+  const locked = !ch.free && access.data?.paidChapters !== true;
   return (
-    <Page title={ch.title}>
+    <LearnShell title={ch.title} categorySlug={categorySlug} chapterId={ch.id}>
       <Breadcrumbs
         items={[
           { label: 'Learn', to: '/learn' },
@@ -324,19 +335,54 @@ export function LearnChapterPage() {
           ...path.map((p) => ({ label: p.title, key: p.id })),
         ]}
       />
-      <div className="flex flex-col gap-2">
-        <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelAt(levels, ch.depth)?.name}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-extrabold tracking-tight">{ch.title}</h1>
-          {ch.free && <Badge tone="free">Free</Badge>}
-          {!ch.free && access.data?.paidChapters !== true && (
-            <Badge tone="premium">
-              <Lock aria-hidden="true" className="size-3.5" /> With a plan
-            </Badge>
-          )}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="text-xs font-bold tracking-wider text-muted uppercase">{levelAt(levels, ch.depth)?.name}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-extrabold tracking-tight">{ch.title}</h1>
+            {ch.free && <Badge tone="free">Free</Badge>}
+            {locked && (
+              <Badge tone="premium">
+                <Lock aria-hidden="true" className="size-3.5" /> With a plan
+              </Badge>
+            )}
+          </div>
+          {ch.description && <p className="text-muted">{ch.description}</p>}
         </div>
-        {ch.description && <p className="text-muted">{ch.description}</p>}
+        {total > 0 && (
+          <p className="rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold tabular-nums">
+            {done} of {total} done
+          </p>
+        )}
       </div>
+      {sections.length > 0 && firstPage && (
+        <section aria-labelledby="chapter-sections" className="flex flex-col gap-3">
+          <h2 id="chapter-sections" className="text-lg font-bold">
+            Study this {levelAt(levels, ch.depth)?.name.toLowerCase() ?? 'chapter'} your way
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {sections.map((sec, i) => (
+              <li key={sec.id}>
+                <Link
+                  to={`/learn/${categorySlug}/chapters/${ch.id}/subtopics/${firstPage.id}?section=${encodeURIComponent(sec.key)}`}
+                  className="flex h-full items-center gap-3 rounded-lg border border-border bg-surface p-4 text-ink no-underline hover:border-primary hover:shadow-raised"
+                >
+                  <span
+                    className={`flex size-11 flex-none items-center justify-center rounded-full ${TONES[i % TONES.length] ?? ''}`}
+                  >
+                    <SectionIcon iconKey={sec.iconKey} className="size-5" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-bold">{sec.name}</span>
+                    {sec.description && <span className="text-[13.5px] text-muted">{sec.description}</span>}
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {below && (
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-lg font-bold">{below.pluralName}</h2>
@@ -346,16 +392,25 @@ export function LearnChapterPage() {
             <NestedList
               nodes={nodes}
               parentId={ch.id}
-              pageDepth={levels.find((l) => l.sections)?.depth ?? -1}
+              pageDepth={pageDepth}
               linkFor={(n) => `/learn/${categorySlug}/chapters/${ch.id}/subtopics/${n.id}${query}`}
               progress={progress.data}
             />
           )}
         </Card>
       )}
-    </Page>
+    </LearnShell>
   );
 }
+
+/** Soft colours for the section cards, in turn (sections are data, so colours follow their order, not their names). */
+const TONES = [
+  'bg-primary-soft text-primary-ink',
+  'bg-success-soft text-success-ink',
+  'bg-warning-soft text-warning-ink',
+  'bg-premium-soft text-premium-ink',
+  'bg-danger-soft text-danger-ink',
+];
 
 /** Items inside a chapter; those on the deepest level open their learning page. */
 function NestedList({
@@ -531,7 +586,7 @@ export function LearnSubtopicPage() {
   }
   const data = page.data;
   return (
-    <Page title={data.subtopic.title}>
+    <LearnShell title={data.subtopic.title} categorySlug={categorySlug} chapterId={data.chapter.id} subtopicId={data.subtopic.id}>
       <LessonView
         page={data}
         sectionPath={(sectionId) => `/lessons/subtopics/${data.subtopic.id}/sections/${sectionId}`}
@@ -552,6 +607,6 @@ export function LearnSubtopicPage() {
           />
         }
       />
-    </Page>
+    </LearnShell>
   );
 }

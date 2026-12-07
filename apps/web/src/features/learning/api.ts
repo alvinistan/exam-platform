@@ -262,6 +262,7 @@ export interface LearningSection {
   id: string;
   key: string;
   name: string;
+  description: string | null;
   iconKey: string;
 }
 
@@ -272,7 +273,7 @@ export interface LearningCategory {
 }
 
 /**
- * Categories with published lessons and their sections (the navbar's Learning menu). Asked on every page, so a failure
+ * Categories with published lessons and their sections (the section cards on a chapter page). Asked on every page, so a failure
  * is retried once rather than three times.
  */
 export function useLearningCategories() {
@@ -298,10 +299,11 @@ export function useLearningTree(categoryId: string | undefined) {
   });
 }
 
-export function useLearningChapter(nodeId: string) {
+export function useLearningChapter(nodeId: string, enabled = true) {
   return useQuery({
     queryKey: learningKeys.chapter(nodeId),
     queryFn: ({ signal }) => apiFetch<LearningChapter>(`/lessons/chapters/${nodeId}`, { signal }),
+    enabled,
   });
 }
 

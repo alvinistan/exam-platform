@@ -47,14 +47,15 @@ paths:
                     categoryId: { type: string, format: uuid }
                     sections:
                       type: array
-                      description: The category's sections students see, in order (the Learning menu); an item may hide one.
+                      description: The category's sections students see, in order (the section cards on a chapter page); an item may hide one.
                       items:
                         type: object
-                        required: [id, key, name, iconKey]
+                        required: [id, key, name, description, iconKey]
                         properties:
                           id: { type: string, format: uuid }
                           key: { type: string }
                           name: { type: string }
+                          description: { type: [string, 'null'] }
                           iconKey: { type: string }
         '429': { $ref: './common.yaml#/components/responses/TooManyRequests' }
   /api/lessons/categories/{categoryId}:

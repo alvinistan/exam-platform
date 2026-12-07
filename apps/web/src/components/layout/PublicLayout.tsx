@@ -3,7 +3,6 @@ import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { AccountMenu } from './AccountMenu';
 import { Brand } from './Brand';
-import { LearningMenu } from './LearningMenu';
 import { PageLoading } from './PageLoading';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -35,8 +34,10 @@ export function PublicLayout() {
             <NavLink to="/exams" className={navClass}>
               Exams
             </NavLink>
-            {/* Dashboard, Exams, Learning, in that order (owner request, 7 Dec 2026); Learning lists its sections. */}
-            <LearningMenu className={navClass} />
+            {/* Dashboard, Exams, Learning, in that order (owner request, 7 Dec 2026); the Learning pages have their own sidebar. */}
+            <NavLink to="/learn" className={navClass}>
+              Learning
+            </NavLink>
             <NavLink to="/plans" className={navClass}>
               Pricing
             </NavLink>

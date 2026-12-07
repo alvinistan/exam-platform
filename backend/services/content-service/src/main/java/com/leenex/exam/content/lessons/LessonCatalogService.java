@@ -41,8 +41,8 @@ public class LessonCatalogService {
                              int position, String externalId, Boolean free) {
     }
 
-    /** A section students see in a category, for the Learning menu (owner request, 7 Dec 2026). */
-    public record SectionSummary(UUID id, String key, String name, String iconKey) {
+    /** A section students see in a category: the section cards on a chapter page (owner request, 7 Dec 2026). */
+    public record SectionSummary(UUID id, String key, String name, String description, String iconKey) {
     }
 
     /** @param sections the category's sections students see, in order (an item may still hide one of them) */
@@ -159,11 +159,11 @@ public class LessonCatalogService {
                          ORDER BY c.created_at""")
                 .query(UUID.class).list().stream()
                 .map(c -> new CategoryView(c, jdbc.sql("""
-                                SELECT id, key, name, icon_key FROM section_definition
+                                SELECT id, key, name, description, icon_key FROM section_definition
                                  WHERE category_id = :c AND enabled AND student_visible ORDER BY position""")
                         .param("c", c)
                         .query((rs, i) -> new SectionSummary(rs.getObject("id", UUID.class), rs.getString("key"),
-                                rs.getString("name"), rs.getString("icon_key")))
+                                rs.getString("name"), rs.getString("description"), rs.getString("icon_key")))
                         .list()))
                 .toList();
     }
