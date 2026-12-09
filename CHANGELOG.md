@@ -1,5 +1,18 @@
 # Changelog
 
+## Chapters, subtopics and lessons from the syllabus (9 Dec 2026)
+
+- **Tree from the syllabus.** Admin → Learning → category: the AI reads an approved syllabus from the Material Library
+  (with an editable "Syllabus → tree" prompt) and lists its chapters, subtopics and learning outcomes. Every title is
+  checked against the pages, and ones that aren't found start unticked. Items made by hand are matched by number or
+  title and keep their place (and their titles, if chosen). Only what the admin ticks is added, as drafts.
+- **Write with AI.** On a subtopic, chapter or level: every section of every subtopic in it is written with its own
+  prompt. Missing topics are added, written ones are skipped, and the cost is shown first. Each lesson is saved as a
+  draft as it passes its checks. Without a knowledge package, the AI writes from the subtopic's syllabus outcomes and
+  the category's approved books.
+- Prompts can use `{{objectives}}` for the syllabus outcomes. "Add AS Level" is no longer shown as "Add as level".
+- `docs/learning/SYLLABUS_AND_AI_WRITING.md` explains it.
+
 ## Navbar Learning menu, Tabs layout and live-site fixes (7 Dec 2026)
 
 - **Navbar:** Dashboard, Exams, Learning, Pricing. Learning is a menu: All lessons, Saved lessons, and each section of

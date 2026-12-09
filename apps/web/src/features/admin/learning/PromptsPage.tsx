@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { BookOpenCheck, Plus } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -35,6 +35,9 @@ import {
 import { useCategorySections } from './sectionsApi';
 import { VersionEditor } from './VersionEditor';
 
+/** The section key of the syllabus prompt (knowledge-service PromptService.TREE_SECTION). */
+const TREE_SECTION = 'syllabus-tree';
+
 const KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function message(error: unknown) {
@@ -56,7 +59,9 @@ export function PromptsPage() {
   const prompts = usePrompts(categoryId, sectionKey, archived);
   const targets = useScopeTargets(categoryId);
   const categoryName = categories.data?.find((c) => c.id === categoryId)?.name ?? 'Category';
-  const section = sections.data?.sections.find((s) => s.key === sectionKey);
+  // the syllabus prompt isn't a lesson section: it turns a syllabus into chapters and subtopics
+  const isTree = sectionKey === TREE_SECTION;
+  const section = isTree ? { name: 'Syllabus' } : sections.data?.sections.find((s) => s.key === sectionKey);
   const byKey = new Map<string, PromptSummary[]>();
   for (const p of prompts.data ?? []) byKey.set(p.key, [...(byKey.get(p.key) ?? []), p]);
 
@@ -103,7 +108,29 @@ export function PromptsPage() {
               {s.name}
             </button>
           ))}
+          <button
+            type="button"
+            aria-current={isTree ? 'page' : undefined}
+            onClick={() => setParams({ section: TREE_SECTION })}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full border border-dashed px-3 py-1.5 text-sm font-semibold',
+              isTree ? 'border-primary bg-primary-soft text-primary-ink' : 'border-border bg-surface',
+            )}
+          >
+            <BookOpenCheck aria-hidden="true" className="size-3.5" />
+            Syllabus → tree
+          </button>
         </nav>
+      )}
+      {isTree && (
+        <Alert tone="info" title="The syllabus prompt">
+          <p>
+            It reads the syllabus pages and lists the chapters, subtopics and learning outcomes for{' '}
+            <strong>Chapters and subtopics from the syllabus</strong>. It can be set for every category or for this one. Use{' '}
+            <code>{'{{syllabus}}'}</code>, <code>{'{{material_title}}'}</code> and <code>{'{{instructions}}'}</code>; the platform
+            adds the output format itself.
+          </p>
+        </Alert>
       )}
       {section && (
         <Card className="flex flex-col gap-4 p-5">
@@ -151,7 +178,7 @@ export function PromptsPage() {
           )}
         </Card>
       )}
-      {section && <WhichApplies categoryId={categoryId} sectionKey={sectionKey} />}
+      {section && !isTree && <WhichApplies categoryId={categoryId} sectionKey={sectionKey} />}
       {creating && section && (
         <NewPromptDialog
           categoryId={categoryId}

@@ -97,12 +97,80 @@ class TreeImportTests extends ContentTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_node WHERE category_id = ?", Integer.class, school)).isOne();
     }
 
+    @Test
+    void itemsMadeByHandAreMatchedAndKeepTheirTitles() throws Exception {
+        UUID c = category("chapter", "subject", "chapter", "subtopic");
+        UUID as = node(c, null, "AS Level");
+        UUID cells = node(c, as, "Cell Structure");
+        UUID microscope = node(c, cells, "1.1 The microscope in cell studies");
+        state(as, "PUBLISHED", 200);
+
+        List<Map<String, String>> syllabus = List.of(
+                item("1", null, "1 Cell structure", null, cells.toString()),
+                item("1.1", "1", "1.1 The microscope in cell studies", "Outcomes:\n- make temporary preparations",
+                        microscope.toString()),
+                item("1.2", "1", "1.2 Cells as the basic units of living organisms", "Outcomes:\n- describe cells", null));
+        Map<String, Object> body = new HashMap<>();
+        body.put("parentNodeId", as);
+        body.put("nodes", syllabus);
+        body.put("keepTitles", true);
+        MockHttpServletResponse r = call(post("/api/admin/lessons/categories/" + c + "/tree-import"), ADMIN, body, 200);
+        assertThat((Integer) read(r, "$.linked")).isEqualTo(2);
+        assertThat((Integer) read(r, "$.created")).isEqualTo(1);
+        assertThat((Integer) read(r, "$.retitled")).isZero();
+        assertThat(jdbc.queryForObject("SELECT title || '|' || external_id FROM learning_node WHERE id = ?", String.class,
+                cells)).isEqualTo("Cell Structure|1");
+        assertThat(jdbc.queryForObject("SELECT description FROM learning_node WHERE id = ?", String.class, microscope))
+                .contains("temporary preparations");
+        assertThat(jdbc.queryForObject("SELECT parent_id FROM learning_node WHERE external_id = '1.2'", UUID.class))
+                .isEqualTo(cells);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_node WHERE category_id = ?", Integer.class, c)).isEqualTo(4);
+
+        // again: nothing new, and a description the admin wrote is never replaced
+        jdbc.update("UPDATE learning_node SET description = 'Mine' WHERE id = ?", microscope);
+        MockHttpServletResponse again = call(post("/api/admin/lessons/categories/" + c + "/tree-import"), ADMIN, body, 200);
+        assertThat((Integer) read(again, "$.created")).isZero();
+        assertThat((Integer) read(again, "$.linked")).isZero();
+        assertThat(jdbc.queryForObject("SELECT description FROM learning_node WHERE id = ?", String.class, microscope))
+                .isEqualTo("Mine");
+    }
+
+    @Test
+    void anItemCanOnlyBeMatchedWhereTheImportedOneGoes() throws Exception {
+        UUID c = category("chapter", "subject", "chapter", "subtopic");
+        UUID as = node(c, null, "AS Level");
+        UUID cells = node(c, as, "Cell Structure");
+        UUID molecules = node(c, as, "Biological Molecules");
+        UUID water = node(c, molecules, "2.4 Water");
+        Map<String, Object> body = new HashMap<>();
+        body.put("parentNodeId", as);
+        // 1.1 belongs under chapter 1, but the item named is under chapter 2
+        body.put("nodes", List.of(item("1", null, "Cell structure", null, cells.toString()),
+                item("1.1", "1", "The microscope", null, water.toString())));
+        MockHttpServletResponse r = call(post("/api/admin/lessons/categories/" + c + "/tree-import"), ADMIN, body, 400);
+        assertThat(r.getContentAsString()).contains("isn't where");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_node WHERE external_id IS NOT NULL", Integer.class)).isZero();
+
+        // an item of another category
+        UUID other = category("chapter", "subject", "chapter", "subtopic");
+        UUID elsewhere = node(other, node(other, null, "X"), "Y");
+        body.put("nodes", List.of(item("1", null, "Cell structure", null, elsewhere.toString())));
+        call(post("/api/admin/lessons/categories/" + c + "/tree-import"), ADMIN, body, 400);
+    }
+
     private MockHttpServletResponse importTree(UUID categoryId, UUID parentNodeId, List<Map<String, String>> nodes,
                                                int expected) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("parentNodeId", parentNodeId);
         body.put("nodes", nodes);
         return call(post("/api/admin/lessons/categories/" + categoryId + "/tree-import"), ADMIN, body, expected);
+    }
+
+    private static Map<String, String> item(String id, String parent, String title, String description, String nodeId) {
+        Map<String, String> m = item(id, parent, title);
+        m.put("description", description);
+        m.put("nodeId", nodeId);
+        return m;
     }
 
     private static Map<String, String> item(String id, String parent, String title) {

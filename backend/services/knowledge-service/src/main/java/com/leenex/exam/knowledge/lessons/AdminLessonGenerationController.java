@@ -36,6 +36,10 @@ public class AdminLessonGenerationController {
     public record StartInput(@NotNull UUID topicId, String qualification, Boolean confirmReuse) {
     }
 
+    /** A subtopic, chapter or subject: every section of every subtopic in it. */
+    public record NodeInput(@NotNull UUID categoryId, @NotNull UUID nodeId, String qualification, Boolean rewrite) {
+    }
+
     /** What generating this topic would use and cost, and anything that blocks it. Changes nothing. */
     @PostMapping("/api/admin/ai/lesson-generations/plan")
     public LessonGenerationService.Plan plan(@Valid @RequestBody PlanInput in,
@@ -51,9 +55,32 @@ public class AdminLessonGenerationController {
                 authorization, CurrentUser.id());
     }
 
+    /** What writing every section of the item would use and cost, item by item. Changes nothing. */
+    @PostMapping("/api/admin/ai/lesson-generations/node-plan")
+    public LessonGenerationService.NodePlan planNode(@Valid @RequestBody NodeInput in,
+                                                     @RequestHeader("Authorization") String authorization) {
+        return generations.planNode(in.categoryId(), in.nodeId(), in.qualification(), Boolean.TRUE.equals(in.rewrite()),
+                authorization);
+    }
+
+    /** Adds missing topics and queues the writing of every section that can be written; the output becomes drafts. */
+    @PostMapping("/api/admin/ai/lesson-generations/node")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public LessonGenerationService.NodeBatch startNode(@Valid @RequestBody NodeInput in,
+                                                       @RequestHeader("Authorization") String authorization) {
+        return generations.startNode(in.categoryId(), in.nodeId(), in.qualification(), Boolean.TRUE.equals(in.rewrite()),
+                authorization, CurrentUser.id());
+    }
+
+    /** A topic's latest requests, or a batch's requests. */
     @GetMapping("/api/admin/ai/lesson-generations")
-    public List<LessonGenerationService.Request> forTopic(@RequestParam UUID topicId) {
-        return generations.forTopic(topicId);
+    public List<LessonGenerationService.Request> list(@RequestParam(required = false) UUID topicId,
+                                                      @RequestParam(required = false) UUID batchId) {
+        if ((topicId == null) == (batchId == null)) {
+            throw new com.leenex.exam.platform.web.ApiException(com.leenex.exam.platform.web.ProblemCode.VALIDATION_FAILED,
+                    "Give a topicId or a batchId.");
+        }
+        return topicId != null ? generations.forTopic(topicId) : generations.forBatch(batchId);
     }
 
     @GetMapping("/api/admin/ai/lesson-generations/{id}")

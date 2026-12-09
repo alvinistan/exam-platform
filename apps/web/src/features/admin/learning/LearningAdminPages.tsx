@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type SetStateAction } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, GraduationCap, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GraduationCap, Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -45,6 +45,8 @@ import {
 import { PackagesCard } from './PackagesCard';
 import { SectionOverridesDialog } from './SectionOverridesDialog';
 import { SectionsCard } from './SectionsCard';
+import { SyllabusCard } from './SyllabusCard';
+import { WriteSectionsDialog } from './WriteSectionsDialog';
 
 const STATE_LABEL: Record<NodeState, string> = {
   DRAFT: 'Draft',
@@ -214,6 +216,7 @@ export function LearningCategoryPage() {
                 />
                 <SectionsCard categoryId={categoryId} />
                 {levels.data.levels.length > 0 && <PackagesCard categoryId={categoryId} levels={levels.data.levels} />}
+                {levels.data.levels.length > 0 && <SyllabusCard categoryId={categoryId} levels={levels.data.levels} />}
                 {levels.data.levels.length > 0 && <TreeCard categoryId={categoryId} />}
               </>
             ))}
@@ -501,7 +504,14 @@ function LevelsCard({
 }
 
 type Dialogs =
-  { kind: 'add'; parent: LessonNode | null } | { kind: 'edit'; node: LessonNode } | { kind: 'sections'; node: LessonNode } | null;
+  | { kind: 'add'; parent: LessonNode | null }
+  | { kind: 'edit'; node: LessonNode }
+  | { kind: 'sections'; node: LessonNode }
+  | { kind: 'write'; node: LessonNode }
+  | null;
+
+/** "Chapter" → "chapter", but "AS Level" stays as it is. */
+const inSentence = (name: string) => (/^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name);
 
 function TreeCard({ categoryId }: { categoryId: string }) {
   const refresh = useRefresh(categoryId);
@@ -563,6 +573,14 @@ function TreeCard({ categoryId }: { categoryId: string }) {
                       Topics
                     </Link>
                   )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Write ${n.title} with AI`}
+                    onClick={() => setDialog({ kind: 'write', node: n })}
+                  >
+                    <Sparkles aria-hidden="true" className="size-4" /> Write with AI
+                  </Button>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -638,7 +656,7 @@ function TreeCard({ categoryId }: { categoryId: string }) {
         </div>
         {top && (
           <Button onClick={() => setDialog({ kind: 'add', parent: null })}>
-            <Plus aria-hidden="true" className="size-4" /> Add {top.name.toLowerCase()}
+            <Plus aria-hidden="true" className="size-4" /> Add {inSentence(top.name)}
           </Button>
         )}
       </div>
@@ -661,6 +679,17 @@ function TreeCard({ categoryId }: { categoryId: string }) {
           onSaved={(n) => {
             setDialog(null);
             setNotice(`“${n.title}” added as a draft.`);
+            refresh();
+          }}
+        />
+      )}
+      {dialog?.kind === 'write' && (
+        <WriteSectionsDialog
+          categoryId={categoryId}
+          nodeId={dialog.node.id}
+          title={dialog.node.title}
+          onClose={() => {
+            setDialog(null);
             refresh();
           }}
         />
