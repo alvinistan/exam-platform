@@ -1,6 +1,7 @@
 # ADR-019: Switchable AI providers; paid calls are off until an admin sets a budget
 
-- **Status:** Accepted (AI extension Phase 2, 29 Nov 2026). Implemented in Phase 5 (29 Nov 2026).
+- **Status:** Accepted (AI extension Phase 2, 29 Nov 2026). Implemented in Phase 5 (29 Nov 2026). Where keys are kept
+  is amended by ADR-023 (keys may also be saved, encrypted, in AI settings).
 - **Deciders:** Product owner (client), development lead
 
 ## Context

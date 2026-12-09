@@ -12,6 +12,21 @@ export interface ProviderStatus {
   name: string;
   configured: boolean;
   baseUrl: string;
+  /** SAVED: entered in AI settings; ENVIRONMENT: the server's .env; NONE: no key. */
+  keySource: 'SAVED' | 'ENVIRONMENT' | 'NONE';
+  /** The saved key's last four characters (the key itself is never sent). */
+  keyHint: string | null;
+  keyUpdatedAt: string | null;
+  /** A saved key can't be decrypted any more; save it again. */
+  unreadable: boolean;
+}
+
+export interface KeyInput {
+  apiKey: string;
+  baseUrl?: string | null;
+  name?: string | null;
+  /** Check the key with the provider before saving (default true). */
+  test?: boolean;
 }
 
 export interface AiModel {
@@ -180,6 +195,11 @@ export const useProviders = () =>
     queryKey: aiKeys.providers(),
     queryFn: ({ signal }) => apiFetch<ProviderStatus[]>('/admin/ai/providers', { signal }),
   });
+
+export const saveProviderKey = (p: Provider, input: KeyInput) =>
+  apiFetch<ProviderStatus>(`/admin/ai/providers/${p}/key`, { method: 'PUT', json: input });
+
+export const removeProviderKey = (p: Provider) => apiFetch<ProviderStatus>(`/admin/ai/providers/${p}/key`, { method: 'DELETE' });
 
 export const useProviderModels = (p: Provider, enabled: boolean) =>
   useQuery({
