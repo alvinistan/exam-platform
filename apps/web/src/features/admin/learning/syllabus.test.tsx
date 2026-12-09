@@ -314,7 +314,7 @@ describe('Admin → Learning → Write with AI', () => {
       },
     });
     renderRoute('/admin/learning/c-cam');
-    await userEvent.click(await screen.findByRole('button', { name: 'Write Cell Structure with AI' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Write with AI: Cell Structure' }));
     const dialog = await screen.findByRole('dialog', { name: 'Write with AI: Cell Structure' });
     expect(await within(dialog).findByText('1 lesson to write in 1 subtopic')).toBeInTheDocument();
     expect(within(dialog).getByText('No prompt is on for this section here.')).toBeInTheDocument();

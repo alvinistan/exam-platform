@@ -576,7 +576,7 @@ function TreeCard({ categoryId }: { categoryId: string }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={`Write ${n.title} with AI`}
+                    aria-label={`Write with AI: ${n.title}`}
                     onClick={() => setDialog({ kind: 'write', node: n })}
                   >
                     <Sparkles aria-hidden="true" className="size-4" /> Write with AI
