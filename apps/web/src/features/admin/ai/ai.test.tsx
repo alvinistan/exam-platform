@@ -146,7 +146,7 @@ describe('AI settings', () => {
       }),
     );
     renderRoute('/admin/ai');
-    await userEvent.click(await screen.findByRole('button', { name: 'Add the OpenAI key' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add the key: OpenAI' }));
     const dialog = await screen.findByRole('dialog', { name: 'OpenAI API key' });
     const field = within(dialog).getByLabelText('API key');
     expect(field).toHaveAttribute('type', 'password');

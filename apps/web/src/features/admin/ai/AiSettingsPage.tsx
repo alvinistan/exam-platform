@@ -100,7 +100,7 @@ function ProvidersCard() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  aria-label={`${p.keySource === 'SAVED' ? 'Change' : 'Add'} the ${p.name} key`}
+                  aria-label={`${p.keySource === 'SAVED' ? 'Change' : 'Add'} the key: ${p.name}`}
                   onClick={() => setEditing(p)}
                 >
                   <KeyRound aria-hidden="true" className="size-4" />
