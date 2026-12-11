@@ -16,8 +16,6 @@ import {
   type MaterialType,
 } from './api';
 
-
-
 interface Item {
   key: string;
   file: File;
@@ -67,10 +65,14 @@ export function UploadDialog({
 
   const addFiles = (files: FileList | null) => {
     if (!files) return;
+    // Copy the files now: the picker is cleared right after this (so the same file can be chosen again), and the
+    // browser empties its FileList with it, before React runs the update below.
+    const picked = Array.from(files);
+    if (picked.length === 0) return;
     setFileError(null);
     setItems((list) => [
       ...list,
-      ...Array.from(files).map((file) => ({
+      ...picked.map((file) => ({
         key: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2)}`,
         file,
         title: titleFromFilename(file.name),
@@ -131,7 +133,10 @@ export function UploadDialog({
     return (
       <Dialog open onClose={onClose} title="Upload materials">
         <div className="flex flex-col gap-4">
-          <p>Every material is filed under a curriculum. Add one first, for example “Cambridge International · AS &amp; A Level · Biology (9700)”.</p>
+          <p>
+            Every material is filed under a curriculum. Add one first, for example “Cambridge International · AS &amp; A Level ·
+            Biology (9700)”.
+          </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>
               Cancel
@@ -154,7 +159,11 @@ export function UploadDialog({
       <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <SelectField label="Curriculum" aria-invalid={formState.errors.curriculumId ? true : undefined} {...register('curriculumId')}>
+            <SelectField
+              label="Curriculum"
+              aria-invalid={formState.errors.curriculumId ? true : undefined}
+              {...register('curriculumId')}
+            >
               <option value="">Choose a curriculum</option>
               {curricula.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -178,7 +187,13 @@ export function UploadDialog({
               </option>
             ))}
           </SelectField>
-          <TextField label="Year (optional)" inputMode="numeric" maxLength={4} error={formState.errors.publicationYear?.message} {...register('publicationYear')} />
+          <TextField
+            label="Year (optional)"
+            inputMode="numeric"
+            maxLength={4}
+            error={formState.errors.publicationYear?.message}
+            {...register('publicationYear')}
+          />
           <TextField
             label="Source"
             help="Where the file came from, e.g. “Bought from Cambridge University Press”."
@@ -194,10 +209,26 @@ export function UploadDialog({
             {...register('licence')}
           />
           <TextField label="Author (optional)" maxLength={200} error={formState.errors.author?.message} {...register('author')} />
-          <TextField label="Publisher (optional)" maxLength={200} error={formState.errors.publisher?.message} {...register('publisher')} />
-          <TextField label="Edition (optional)" maxLength={60} error={formState.errors.edition?.message} {...register('edition')} />
+          <TextField
+            label="Publisher (optional)"
+            maxLength={200}
+            error={formState.errors.publisher?.message}
+            {...register('publisher')}
+          />
+          <TextField
+            label="Edition (optional)"
+            maxLength={60}
+            error={formState.errors.edition?.message}
+            {...register('edition')}
+          />
           <div className="sm:col-span-2">
-            <TextAreaField label="Notes (optional)" rows={2} maxLength={2000} error={formState.errors.notes?.message} {...register('notes')} />
+            <TextAreaField
+              label="Notes (optional)"
+              rows={2}
+              maxLength={2000}
+              error={formState.errors.notes?.message}
+              {...register('notes')}
+            />
           </div>
         </div>
 

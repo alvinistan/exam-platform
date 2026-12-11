@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { jsonResponse, mockApi, renderRoute, signedIn } from '@/test/render';
 import { clearSession } from '@/lib/auth/session';
@@ -163,6 +163,37 @@ describe('material library', () => {
       author: null,
       publicationYear: null,
     });
+  });
+
+  it('keeps the chosen file when the browser empties the picker after choosing', async () => {
+    mockApi({
+      ...signedIn(admin),
+      'GET /api/admin/ai/curricula': () => jsonResponse([biology]),
+      'GET /api/admin/ai/materials': () => page([]),
+    });
+    renderRoute('/admin/library');
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload materials' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Upload materials' });
+    const input = within(dialog).getByLabelText(/^Files/) as HTMLInputElement;
+    // As in Chrome: the input's FileList is live, and setting its value to '' empties it.
+    const live: File[] = [pdf('9700_syllabus.pdf')];
+    const list = {
+      get length() {
+        return live.length;
+      },
+      item: (i: number) => live[i] ?? null,
+      [Symbol.iterator]: () => live[Symbol.iterator](),
+    };
+    Object.defineProperty(input, 'files', { configurable: true, get: () => list });
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get: () => (live.length ? 'C:\\fakepath\\9700_syllabus.pdf' : ''),
+      set: (v: string) => {
+        if (v === '') live.length = 0;
+      },
+    });
+    fireEvent.change(input);
+    expect(await within(dialog).findByLabelText('Title for 9700_syllabus.pdf')).toHaveValue('9700 syllabus');
   });
 
   it('shows a material’s versions and uploads a new one', async () => {
