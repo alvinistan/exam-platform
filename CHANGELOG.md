@@ -1,11 +1,13 @@
 # Changelog
 
+
 ## AI keys in AI settings (9 Dec 2026)
 
 - **Admin → AI settings → Providers → Add the key.** Paste an OpenAI, Gemini or OpenAI-compatible key. It is checked
   with the provider, then stored encrypted (AES-256-GCM) and never shown again: only its last four characters. It is
   used instead of the `.env` key at once; removing it goes back to `.env`. Every change is recorded. ADR-023,
   knowledge V21.
+
 
 ## Chapters, subtopics and lessons from the syllabus (9 Dec 2026)
 
@@ -19,6 +21,15 @@
   the category's approved books.
 - Prompts can use `{{objectives}}` for the syllabus outcomes. "Add AS Level" is no longer shown as "Add as level".
 - `docs/learning/SYLLABUS_AND_AI_WRITING.md` explains it.
+
+## Learning and AI start on the live server (8 Dec 2026)
+
+- **Deploy adds Learning and AI itself.** A second compose file, `infra/compose/docker-compose.learning.yml`, is copied
+  to the server and merged with the server's own file, which isn't changed. It adds knowledge-service, content-service
+  and the pgvector database image. The deploy adds any missing settings to `.env` with random values (after a backup),
+  creates the two databases if needed, starts all ten services, and fails if one isn't running.
+  `docs/learning/SERVER_SETUP.md` explains it.
+ 
 
 ## Navbar Learning menu, Tabs layout and live-site fixes (7 Dec 2026)
 
