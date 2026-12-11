@@ -52,6 +52,16 @@ public class AdminAiController {
     public record TaskInput(UUID modelId, Boolean allowSameProvider) {
     }
 
+    /**
+     * @param apiKey  the key; never returned
+     * @param baseUrl the API address (OpenAI-compatible services only)
+     * @param name    the name shown to admins (OpenAI-compatible services only)
+     * @param test    check the key with the provider first (default true); a key the provider refuses isn't saved
+     */
+    public record KeyInput(@NotBlank @Size(max = 1000) String apiKey, @Size(max = 500) String baseUrl,
+                           @Size(max = 80) String name, Boolean test) {
+    }
+
     public record BudgetInput(@NotNull @DecimalMin("0") @DecimalMax("100000") BigDecimal limitUsd) {
     }
 
@@ -65,12 +75,57 @@ public class AdminAiController {
     private final UsageStore usage;
     private final AiProviders providers;
     private final AiSettingsService settings;
+    private final ProviderKeys keys;
 
-    public AdminAiController(AiStore store, UsageStore usage, AiProviders providers, AiSettingsService settings) {
+    public AdminAiController(AiStore store, UsageStore usage, AiProviders providers, AiSettingsService settings,
+                             ProviderKeys keys) {
         this.store = store;
         this.usage = usage;
         this.providers = providers;
         this.settings = settings;
+        this.keys = keys;
+    }
+
+    /**
+     * Saves a provider's API key, encrypted, used instead of the server's .env key from the next call. Unless test is
+     * false, the provider is asked for its model list with the key first, and a key it refuses isn't saved.
+     */
+    @PutMapping("/providers/{provider}/key")
+    public AiProviders.Status saveKey(@PathVariable Provider provider, @Valid @RequestBody KeyInput in) {
+        String baseUrl = provider == Provider.COMPATIBLE ? in.baseUrl() : null;
+        if (provider == Provider.COMPATIBLE && (baseUrl == null || baseUrl.isBlank())
+                && !providers.connection(provider).baseUrl().startsWith("http")) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Enter the service's API address.");
+        }
+        AiProvider trial = providers.trial(provider, in.apiKey(), baseUrl);
+        try {
+            new AiProperties.Connection("x", baseUrl == null || baseUrl.isBlank()
+                    ? providers.connection(provider).baseUrl() : baseUrl, "x",
+                    providers.connection(provider).httpHosts()).base();
+        } catch (RuntimeException e) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "The API address must start with https://.");
+        }
+        if (!Boolean.FALSE.equals(in.test())) {
+            try {
+                trial.listModels();
+            } catch (AiCallException e) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "The key wasn't saved: " + e.getMessage());
+            }
+        }
+        keys.save(provider, in.apiKey(), baseUrl, provider == Provider.COMPATIBLE ? in.name() : null,
+                com.leenex.exam.platform.security.CurrentUser.id());
+        return status(provider);
+    }
+
+    /** Removes the saved key; the server's .env key, if any, is used again. */
+    @org.springframework.web.bind.annotation.DeleteMapping("/providers/{provider}/key")
+    public AiProviders.Status removeKey(@PathVariable Provider provider) {
+        keys.remove(provider, com.leenex.exam.platform.security.CurrentUser.id());
+        return status(provider);
+    }
+
+    private AiProviders.Status status(Provider provider) {
+        return providers.statuses().stream().filter(s -> s.provider() == provider).findFirst().orElseThrow();
     }
 
     @GetMapping("/providers")
@@ -83,7 +138,7 @@ public class AdminAiController {
     public List<String> providerModels(@PathVariable Provider provider) {
         AiProvider p = providers.get(provider);
         if (!p.configured()) {
-            throw new ApiException(ProblemCode.CONFLICT, "The " + p.displayName() + " API key isn't set on the server (.env).");
+            throw new ApiException(ProblemCode.CONFLICT, "No " + p.displayName() + " API key is set. Add it under Providers.");
         }
         try {
             return p.listModels();

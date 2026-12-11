@@ -1,6 +1,14 @@
 # Changelog
 
 
+## AI keys in AI settings (9 Dec 2026)
+
+- **Admin → AI settings → Providers → Add the key.** Paste an OpenAI, Gemini or OpenAI-compatible key. It is checked
+  with the provider, then stored encrypted (AES-256-GCM) and never shown again: only its last four characters. It is
+  used instead of the `.env` key at once; removing it goes back to `.env`. Every change is recorded. ADR-023,
+  knowledge V21.
+
+
 ## Chapters, subtopics and lessons from the syllabus (9 Dec 2026)
 
 - **Tree from the syllabus.** Admin → Learning → category: the AI reads an approved syllabus from the Material Library
