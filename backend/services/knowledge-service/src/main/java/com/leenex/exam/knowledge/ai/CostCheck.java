@@ -49,7 +49,7 @@ public class CostCheck {
         if (!model.enabled()) {
             problem = "The " + role + " model is turned off in AI settings.";
         } else if (!providers.get(model.provider()).configured()) {
-            problem = "The " + providers.get(model.provider()).displayName() + " key isn't set on the server.";
+            problem = "The " + providers.get(model.provider()).displayName() + " key isn't set. Add it in AI settings → Providers.";
         } else if (!model.free() && (model.inputPricePerMtok() == null || model.outputPricePerMtok() == null)) {
             problem = "The " + role + " model has no price; enter it in AI settings.";
         }

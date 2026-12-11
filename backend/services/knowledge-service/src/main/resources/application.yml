@@ -56,9 +56,12 @@ knowledge:
       timeout: 90s
       max-pages: ${KNOWLEDGE_OCR_MAX_PAGES:500}
   ai:
-    # Provider API keys come only from the environment (.env on the server), never from the database (ADR-019).
-    # A provider without a key is shown as "not configured" and is never called.
+    # Provider API keys: a key saved in Admin → AI settings (encrypted, V21) is used first, then the environment's
+    # (.env on the server). A provider with neither is shown as "not configured" and is never called.
     timeout: ${KNOWLEDGE_AI_TIMEOUT:60s}
+    # Encrypts keys saved in AI settings (32 bytes, base64: openssl rand -base64 32). When empty, one is made once and
+    # kept in <materials dir>/.keys/ai-provider.key. Changing it makes saved keys unreadable (save them again).
+    secret-key: ${KNOWLEDGE_AI_SECRET_KEY:}
     # Plain http is refused except for this machine and the host names listed here (comma-separated), meant for a
     # self-hosted model on the server's own private Docker network, e.g. "ollama". Never list an internet host.
     allow-http-hosts: ${KNOWLEDGE_AI_ALLOW_HTTP_HOSTS:}

@@ -36,6 +36,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class PromptService {
 
+    /** The section key of the prompt that turns a syllabus into chapters and subtopics (not a lesson section). */
+    public static final String TREE_SECTION = "syllabus-tree";
+
     private static final Logger log = LoggerFactory.getLogger(PromptService.class);
 
     /** Least to most specific. */
@@ -451,13 +454,21 @@ public class PromptService {
         values.put("brief", subtopic.externalId() == null ? "" : jdbc.sql("""
                         SELECT text FROM prompt_brief WHERE prompt_id = :p AND node_external_id = :e""")
                 .param("p", promptId).param("e", subtopic.externalId()).query(String.class).optional().orElse(""));
-        values.put("objectives", subtopic.externalId() == null ? "" : String.join(", ", jdbc.sql("""
+        String objectives = subtopic.externalId() == null ? "" : String.join(", ", jdbc.sql("""
                         SELECT DISTINCT o.objective_id FROM knowledge_unit_objective o
                           JOIN knowledge_unit u ON u.package_id = o.package_id AND u.knowledge_id = o.knowledge_id
                           JOIN knowledge_package k ON k.id = u.package_id
                          WHERE k.category_id = :c AND k.status = 'ACTIVE' AND u.subtopic_id = :e
                          ORDER BY 1""")
-                .param("c", category).param("e", subtopic.externalId()).query(String.class).list()));
+                .param("c", category).param("e", subtopic.externalId()).query(String.class).list());
+        if (objectives.isEmpty() && subtopic.externalId() != null) {
+            // no package: the learning outcomes taken from the syllabus, each with its id
+            objectives = String.join("\n", jdbc.sql("""
+                            SELECT outcome_id || ' ' || text FROM lesson_outcome
+                             WHERE category_id = :c AND subtopic_external_id = :e ORDER BY position""")
+                    .param("c", category).param("e", subtopic.externalId()).query(String.class).list());
+        }
+        values.put("objectives", objectives);
         values.put("level_limits", qualification == null ? "" : "AS".equals(qualification)
                 ? "AS only: leave out anything marked A Level." : "AS and A Level content.");
         return values;
@@ -618,6 +629,14 @@ public class PromptService {
             }
         }
         if ("GLOBAL".equals(scope)) {
+            return null;
+        }
+        if (TREE_SECTION.equals(section)) {
+            // the syllabus prompt isn't a lesson section; it applies to a whole category or everywhere
+            if (!"CATEGORY".equals(scope)) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "The syllabus prompt can be set for all categories"
+                        + " or for one category only.");
+            }
             return null;
         }
         if (content.sections(bearer, categoryId).stream().noneMatch(s -> s.key().equals(section))) {

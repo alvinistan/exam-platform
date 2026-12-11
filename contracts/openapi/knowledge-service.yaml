@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: knowledge-service
-  version: 0.1.0
+  version: 0.3.0
   description: >-
     The AI content layer (ADR-018): materials, document processing, hybrid RAG, knowledge graph, AI providers,
     question generation and validation. Administrators only; routed under /api/admin/ai. Phase 2 adds the background
@@ -13,6 +13,8 @@ servers:
   - url: /
     description: Same origin, through the API gateway (local default http://localhost:8080)
 tags:
+  - name: Admin syllabus tree
+    description: Chapters, subtopics and learning outcomes read from an approved syllabus, applied by an admin
   - name: Admin AI jobs
     description: Background jobs (document processing, embeddings, generation, validation)
   - name: Admin material library
@@ -589,13 +591,51 @@ paths:
     get:
       tags: [Admin AI settings]
       operationId: listAiProviders
-      summary: Which providers have a key on the server (never the key itself)
+      summary: Which providers have a key, and where it comes from (never the key itself)
       responses:
         '200':
           description: Every provider.
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/ProviderStatus' } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/providers/{provider}/key:
+    put:
+      tags: [Admin AI settings]
+      operationId: saveAiProviderKey
+      summary: Save a provider's API key (checked with the provider, encrypted, used instead of the .env key)
+      description: >-
+        Unless test is false, the provider is asked for its model list with the key first, and a key it refuses isn't
+        saved (400, with the provider's reason but never the key). The key is stored encrypted with AES-256-GCM and is
+        never returned: only its last four characters. Each change is recorded (who, when, last four characters).
+      parameters:
+        - { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/AiProvider' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apiKey]
+              properties:
+                apiKey: { type: string, minLength: 8, maxLength: 1000, writeOnly: true }
+                baseUrl: { type: [string, 'null'], maxLength: 500, description: 'OpenAI-compatible services only; https.' }
+                name: { type: [string, 'null'], maxLength: 80, description: OpenAI-compatible services only. }
+                test: { type: [boolean, 'null'], description: Check the key with the provider first (default true). }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/ProviderStatus' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+    delete:
+      tags: [Admin AI settings]
+      operationId: removeAiProviderKey
+      summary: Remove the saved key; the server's .env key, if any, is used again
+      parameters:
+        - { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/AiProvider' } }
+      responses:
+        '200': { description: Removed (or there was none)., content: { application/json: { schema: { $ref: '#/components/schemas/ProviderStatus' } } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
   /api/admin/ai/providers/{provider}/models:
@@ -2396,15 +2436,186 @@ paths:
     get:
       tags: [Admin lesson generation]
       operationId: listLessonGenerations
-      summary: A topic's latest requests, newest first (at most 20)
+      summary: A topic's latest requests, newest first (at most 20), or a batch's requests, oldest first
+      description: Give exactly one of topicId and batchId.
       parameters:
-        - { name: topicId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: topicId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: batchId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: The requests.
           content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/LessonGenerationRequest' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/lesson-generations/node-plan:
+    post:
+      tags: [Admin lesson generation]
+      operationId: planNodeLessonGeneration
+      summary: What writing every section of every subtopic in a tree item would use and cost (changes nothing)
+      description: >-
+        One row per topic of each section shown in each subtopic under the item (or the item itself). A section with
+        no topic gets a new one named after the subtopic when writing starts. Topics with a lesson are left alone
+        unless rewrite. Rows that can't be written say why (no prompt, no evidence). Without a knowledge package, the
+        evidence is the subtopic's learning outcomes from the syllabus and the best passages of the category's own
+        approved textbooks and notes.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NodeGenerationInput' } } }
+      responses:
+        '200': { description: The plan., content: { application/json: { schema: { $ref: '#/components/schemas/NodeGenerationPlan' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/lesson-generations/node:
+    post:
+      tags: [Admin lesson generation]
+      operationId: startNodeLessonGeneration
+      summary: Add missing topics and queue the writing of every section that can be written
+      description: >-
+        Refused (409) when nothing can be written, no model or budget is there, or it is more than 300 lessons. The
+        output only ever becomes drafts; the admin's page saves each one as it passes its checks.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NodeGenerationInput' } } }
+      responses:
+        '202':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batchId, requests, topicsCreated, queued]
+                properties:
+                  batchId: { type: string, format: uuid }
+                  requests: { type: integer }
+                  topicsCreated: { type: integer }
+                  queued: { type: array, items: { $ref: '#/components/schemas/LessonGenerationRequest' } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/categories/{categoryId}/syllabi:
+    get:
+      tags: [Admin syllabus tree]
+      operationId: listCategorySyllabi
+      summary: The category's approved syllabi in the Material Library
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The syllabi., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Syllabus' } } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/syllabus-trees/plan:
+    post:
+      tags: [Admin syllabus tree]
+      operationId: planSyllabusTree
+      summary: What reading a syllabus into chapters and subtopics would read and cost (changes nothing)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusRunInput' } } }
+      responses:
+        '200': { description: The plan., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusPlan' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/syllabus-trees:
+    post:
+      tags: [Admin syllabus tree]
+      operationId: startSyllabusTree
+      summary: Freeze the texts and queue one AI call that reads the syllabus pages
+      description: >-
+        The syllabus prompt that applies (section key syllabus-tree, GLOBAL or CATEGORY) is used; the platform adds
+        the output format. Refused (409) without a model or budget. Nothing reaches the lesson tree until applied.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusRunInput' } } }
+      responses:
+        '202': { description: Queued., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusRun' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+    get:
+      tags: [Admin syllabus tree]
+      operationId: listSyllabusTrees
+      summary: The category's latest runs, newest first (at most 10)
+      parameters:
+        - { name: categoryId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The runs., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SyllabusRun' } } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+  /api/admin/ai/syllabus-trees/{id}:
+    get:
+      tags: [Admin syllabus tree]
+      operationId: getSyllabusTree
+      summary: One run, with its outline and checks
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusRun' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/ai/syllabus-trees/{id}/preview:
+    get:
+      tags: [Admin syllabus tree]
+      operationId: previewSyllabusTree
+      summary: The outline beside the lesson tree (EXISTS, MATCH an item made by hand, or NEW)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The preview., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusPreview' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/ai/syllabus-trees/{id}/apply:
+    post:
+      tags: [Admin syllabus tree]
+      operationId: applySyllabusTree
+      summary: Add the ticked chapters and subtopics as drafts and keep their learning outcomes (safe to repeat)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [include]
+              properties:
+                include: { type: array, maxItems: 2000, items: { type: string, maxLength: 60 }, description: The numbers ticked. }
+                keepTitles: { type: [boolean, 'null'], description: 'Items in the tree keep their titles (default true).' }
+      responses:
+        '200': { description: The tree was updated., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusApplied' } } } }
+        '400': { $ref: './common.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
+        '503': { description: The Learning service didn't answer. }
+  /api/admin/ai/syllabus-trees/{id}/cancel:
+    post:
+      tags: [Admin syllabus tree]
+      operationId: cancelSyllabusTree
+      summary: Cancel a queued or running run
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The run., content: { application/json: { schema: { $ref: '#/components/schemas/SyllabusRun' } } } }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
   /api/admin/ai/lesson-generations/{id}:
     get:
       tags: [Admin lesson generation]
@@ -2489,6 +2700,159 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    NodeGenerationInput:
+      type: object
+      required: [categoryId, nodeId]
+      properties:
+        categoryId: { type: string, format: uuid }
+        nodeId: { type: string, format: uuid, description: "A subtopic, chapter or subject of the category's lesson tree." }
+        qualification: { oneOf: [{ $ref: '#/components/schemas/Qualification' }, { type: 'null' }] }
+        rewrite: { type: [boolean, 'null'], description: Write again topics that have a lesson already. }
+    NodeGenerationItem:
+      type: object
+      required: [subtopicId, subtopicTitle, sectionKey, sectionName, topicTitle, newTopic, written, prompts, tokensIn, tokensOut]
+      properties:
+        subtopicId: { type: string, format: uuid }
+        subtopicTitle: { type: string }
+        subtopicExternalId: { type: [string, 'null'] }
+        sectionKey: { type: string }
+        sectionName: { type: string }
+        topicId: { type: [string, 'null'], format: uuid, description: Null when a topic will be added. }
+        topicTitle: { type: string }
+        newTopic: { type: boolean }
+        written: { type: boolean }
+        prompts: { type: integer }
+        evidenceLabel: { type: [string, 'null'] }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        blockedReason: { type: [string, 'null'] }
+    NodeGenerationPlan:
+      type: object
+      required: [nodeId, nodeTitle, subtopics, items, requests, free, costUsd, monthLeftUsd, dayLeftUsd]
+      properties:
+        nodeId: { type: string, format: uuid }
+        nodeTitle: { type: string }
+        subtopics: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/NodeGenerationItem' } }
+        requests: { type: integer }
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        costUsd: { type: number }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'] }
+    Syllabus:
+      type: object
+      required: [materialId, title, versionNo, versionId, pages]
+      properties:
+        materialId: { type: string, format: uuid }
+        title: { type: string }
+        versionNo: { type: integer }
+        versionId: { type: string, format: uuid }
+        pages: { type: integer }
+    SyllabusRunInput:
+      type: object
+      required: [categoryId, materialId]
+      properties:
+        categoryId: { type: string, format: uuid }
+        parentNodeId: { type: [string, 'null'], format: uuid, description: 'The item the chapters go in; needed unless chapters are the top level.' }
+        materialId: { type: string, format: uuid }
+        pageFrom: { type: [integer, 'null'], minimum: 1 }
+        pageTo: { type: [integer, 'null'], minimum: 1 }
+        instructions: { type: [string, 'null'], maxLength: 2000 }
+    SyllabusPlan:
+      type: object
+      required: [materialTitle, pageFrom, pageTo, pages, syllabusChars, promptName, promptVersion, tokensIn, tokensOut, free, costUsd]
+      properties:
+        materialTitle: { type: string }
+        pageFrom: { type: integer }
+        pageTo: { type: integer }
+        pages: { type: integer }
+        syllabusChars: { type: integer, maximum: 120000 }
+        promptName: { type: string }
+        promptVersion: { type: integer }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+        model: { type: [string, 'null'] }
+        free: { type: boolean }
+        costUsd: { type: number }
+        monthLeftUsd: { type: [number, 'null'] }
+        dayLeftUsd: { type: [number, 'null'] }
+        blockedReason: { type: [string, 'null'] }
+    SyllabusRun:
+      type: object
+      required: [id, categoryId, materialId, materialTitle, versionNo, promptName, promptVersion, status, validation, costUsd, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        parentNodeId: { type: [string, 'null'], format: uuid }
+        materialId: { type: string, format: uuid }
+        materialTitle: { type: string }
+        versionNo: { type: integer }
+        pageFrom: { type: [integer, 'null'] }
+        pageTo: { type: [integer, 'null'] }
+        instructions: { type: [string, 'null'] }
+        promptName: { type: string }
+        promptVersion: { type: integer }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED_VALIDATION, FAILED, CANCELLED] }
+        output:
+          description: 'SUCCEEDED: {chapters: [{number, title, found, subtopics: [{number, title, found, outcomes: [{id, text, found}]}]}]}; FAILED_VALIDATION: {raw}.'
+          type: [object, 'null']
+        validation:
+          type: array
+          items:
+            type: object
+            required: [level, code, message]
+            properties:
+              level: { type: string, enum: [ERROR, WARNING] }
+              code: { type: string }
+              message: { type: string }
+        tokensIn: { type: [integer, 'null'] }
+        tokensOut: { type: [integer, 'null'] }
+        costUsd: { type: number }
+        model: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        appliedAt: { type: [string, 'null'], format: date-time }
+    SyllabusPreview:
+      type: object
+      required: [runId, chapterLevel, subtopicLevel, items]
+      properties:
+        runId: { type: string, format: uuid }
+        chapterLevel: { type: string }
+        subtopicLevel: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [number, title, found, outcomes, match]
+            properties:
+              number: { type: string }
+              parentNumber: { type: [string, 'null'] }
+              title: { type: string }
+              found: { type: boolean, description: The title was found word for word in the syllabus pages. }
+              outcomes:
+                type: array
+                items:
+                  type: object
+                  required: [id, text, found]
+                  properties:
+                    id: { type: string, examples: [1.1.1] }
+                    text: { type: string }
+                    found: { type: boolean }
+              match: { type: string, enum: [EXISTS, MATCH, NEW] }
+              nodeId: { type: [string, 'null'], format: uuid }
+              nodeTitle: { type: [string, 'null'] }
+    SyllabusApplied:
+      type: object
+      required: [created, linked, retitled, unchanged, subtopicsWithOutcomes]
+      properties:
+        created: { type: integer }
+        linked: { type: integer }
+        retitled: { type: integer }
+        unchanged: { type: integer }
+        subtopicsWithOutcomes: { type: integer }
     LessonGenerationInput:
       type: object
       required: [topicId]
@@ -2836,6 +3200,7 @@ components:
         created: { type: integer }
         retitled: { type: integer }
         unchanged: { type: integer }
+        linked: { type: [integer, 'null'], description: Items made by hand that took an id. }
     AutopilotSettings:
       type: object
       required: [perTopic, simple, medium, hard, publicPercent]
@@ -3294,12 +3659,16 @@ components:
       enum: [EMBEDDING, GENERATION, VALIDATION, EXTRACTION, IMAGE]
     ProviderStatus:
       type: object
-      required: [provider, name, configured, baseUrl]
+      required: [provider, name, configured, baseUrl, keySource, unreadable]
       properties:
         provider: { $ref: '#/components/schemas/AiProvider' }
         name: { type: string }
-        configured: { type: boolean, description: 'True when a key is set on the server.' }
+        configured: { type: boolean, description: 'True when a key is saved in AI settings or set in .env.' }
         baseUrl: { type: string }
+        keySource: { type: string, enum: [SAVED, ENVIRONMENT, NONE] }
+        keyHint: { type: [string, 'null'], description: "The saved key's last four characters." }
+        keyUpdatedAt: { type: [string, 'null'], format: date-time }
+        unreadable: { type: boolean, description: A saved key can't be decrypted any more (the encryption key changed). }
     AiModelInput:
       type: object
       required: [provider, model, displayName]

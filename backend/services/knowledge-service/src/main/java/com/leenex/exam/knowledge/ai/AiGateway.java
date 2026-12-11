@@ -154,7 +154,7 @@ public class AiGateway {
         }
         if (!providers.get(m.provider()).configured()) {
             throw new AiUnavailable(AiUnavailable.Reason.NOT_CONFIGURED,
-                    "The " + providers.get(m.provider()).displayName() + " API key isn't set on the server (.env).");
+                    "The " + providers.get(m.provider()).displayName() + " API key isn't set. Add it in AI settings → Providers.");
         }
         if (!m.free() && (m.inputPricePerMtok() == null || (task != AiTask.EMBEDDING && m.outputPricePerMtok() == null))) {
             throw new AiUnavailable(AiUnavailable.Reason.NOT_CONFIGURED,

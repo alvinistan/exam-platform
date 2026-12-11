@@ -46,11 +46,19 @@ public class AdminTreeController {
             Boolean freeOverride) {
     }
 
+    /**
+     * @param description set on new items, and on existing ones that have none
+     * @param nodeId      an existing item without an id to give this id to (it keeps its place and children), so
+     *                    items made by hand are matched instead of added again
+     */
     public record ImportItem(@NotBlank @Size(max = 60) String externalId, @Size(max = 60) String parentExternalId,
-                             @NotBlank @Size(max = 200) String title) {
+                             @NotBlank @Size(max = 200) String title, @Size(max = 2000) String description,
+                             UUID nodeId) {
     }
 
-    public record ImportInput(UUID parentNodeId, @NotNull @Size(max = 2000) java.util.List<@NotNull @jakarta.validation.Valid ImportItem> nodes) {
+    /** @param keepTitles items that exist keep their own titles (default: they take the imported ones) */
+    public record ImportInput(UUID parentNodeId, @NotNull @Size(max = 2000) java.util.List<@NotNull @jakarta.validation.Valid ImportItem> nodes,
+                              Boolean keepTitles) {
     }
 
     /** @param parentId null = top level */
@@ -81,14 +89,14 @@ public class AdminTreeController {
     }
 
     /**
-     * Creates or retitles chapters and their items from a knowledge package, matched by canonical id (knowledge-service
-     * calls this with the admin's own token). Safe to repeat.
+     * Creates or retitles chapters and their items from a knowledge package or a syllabus, matched by canonical id
+     * (knowledge-service calls this with the admin's own token). Safe to repeat.
      */
     @PostMapping("/api/admin/lessons/categories/{categoryId}/tree-import")
     public TreeService.Imported importTree(@PathVariable UUID categoryId, @Valid @RequestBody ImportInput in) {
         return tree.importTree(categoryId, in.parentNodeId(), in.nodes().stream()
-                .map(i -> new TreeService.ImportItem(i.externalId(), i.parentExternalId(), i.title())).toList(),
-                CurrentUser.id());
+                .map(i -> new TreeService.ImportItem(i.externalId(), i.parentExternalId(), i.title(), i.description(),
+                        i.nodeId())).toList(), Boolean.TRUE.equals(in.keepTitles()), CurrentUser.id());
     }
 
     @DeleteMapping("/api/admin/lessons/nodes/{nodeId}")

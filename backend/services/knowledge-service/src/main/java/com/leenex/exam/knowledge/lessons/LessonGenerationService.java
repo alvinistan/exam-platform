@@ -77,7 +77,7 @@ public class LessonGenerationService {
 
     /** Everything one request needs, decided before it is queued. */
     private record Prepared(PlanItem item, PromptService.Version version, String system, String user,
-                            LessonEvidence.Evidence evidence, int maxTokens, int maxChars) {
+                            LessonEvidence.Evidence evidence, String source, int maxTokens, int maxChars) {
     }
 
     private record Context(JsonNode topic, UUID categoryId, UUID topicId, UUID nodeId, String externalId,
@@ -90,19 +90,21 @@ public class LessonGenerationService {
     private final ContentAdmin content;
     private final PromptService prompts;
     private final LessonEvidence evidence;
+    private final SyllabusEvidence syllabus;
     private final AiStore ai;
     private final CostCheck costs;
     private final JobStore jobs;
     private final TransactionTemplate tx;
 
     public LessonGenerationService(JdbcClient jdbc, JsonMapper json, ContentAdmin content, PromptService prompts,
-                                   LessonEvidence evidence, AiStore ai, CostCheck costs, JobStore jobs,
-                                   TransactionTemplate tx) {
+                                   LessonEvidence evidence, SyllabusEvidence syllabus, AiStore ai, CostCheck costs,
+                                   JobStore jobs, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.json = json;
         this.content = content;
         this.prompts = prompts;
         this.evidence = evidence;
+        this.syllabus = syllabus;
         this.ai = ai;
         this.costs = costs;
         this.jobs = jobs;
@@ -176,19 +178,31 @@ public class LessonGenerationService {
             PromptService.Version v = prompts.version(s.id(), s.currentVersionId());
             String q = qualification != null ? qualification : v.qualificationFilter();
             Optional<LessonEvidence.Evidence> ev = evidence.build(c.categoryId(), c.externalId(), v.knowledgeScope(), q);
-            String blocked = null;
+            String source = "PACKAGE";
             if (ev.isEmpty() || ev.get().units().isEmpty()) {
+                // no package: the subtopic's syllabus outcomes and the category's approved books
+                Optional<LessonEvidence.Evidence> fromSyllabus = syllabus.build(c.categoryId(), c.externalId());
+                if (fromSyllabus.isPresent()) {
+                    ev = fromSyllabus;
+                    source = "SYLLABUS";
+                }
+            }
+            Optional<LessonEvidence.Evidence> used = ev;
+            String blocked = null;
+            if (used.isEmpty() || used.get().units().isEmpty()) {
                 blocked = c.externalId() == null
-                        ? "This subtopic has no canonical id, so no approved knowledge can be found for it."
+                        ? "This subtopic has no id, so nothing approved can be found for it. Make the tree from the"
+                        + " syllabus, or import a knowledge package."
                         : "No eligible approved knowledge for " + c.externalId() + (q == null ? "" : " at "
-                        + ("AS".equals(q) ? "AS" : "A Level")) + " in this category’s active package.";
+                        + ("AS".equals(q) ? "AS" : "A Level")) + " in this category’s active package, and no learning"
+                        + " outcomes from a syllabus.";
             } else if ("LESSON_BLOCKS".equals(v.outputFormat()) && LessonOutput.aiBlocks(c.allowedBlocks()).isEmpty()) {
                 blocked = "This section has no blocks AI may write (it allows only images or downloads).";
             }
             Map<String, String> values = prompts.values(s.id(), c.categoryId(), c.sectionKey(), c.nodeId(), q, bearer);
             values.put("topic_title", c.title());
             values.put("topic_description", c.description());
-            String blocks = ev.map(LessonEvidence.Evidence::blocks).orElse("");
+            String blocks = used.map(LessonEvidence.Evidence::blocks).orElse("");
             values.put("evidence", blocks);
             String system = PromptVariables.render(v.systemInstruction(), values);
             String user = PromptVariables.render(v.userTemplate(), values);
@@ -203,13 +217,14 @@ public class LessonGenerationService {
                     : LessonOutput.contract(c.allowedBlocks()));
             int maxTokens = v.maxOutputTokens() == null ? DEFAULT_MAX_TOKENS : v.maxOutputTokens();
             int maxChars = v.maxOutputChars() == null ? DEFAULT_MAX_CHARS : v.maxOutputChars();
-            List<EvidenceItem> items = ev.map(e -> e.units().stream()
+            List<EvidenceItem> items = used.map(e -> e.units().stream()
                     .map(u -> new EvidenceItem(u.id(), u.title(), u.level())).toList()).orElse(List.of());
             PlanItem item = new PlanItem(s.id(), s.name(), s.key(), v.id(), v.number(), v.outputFormat(),
-                    v.knowledgeScope(), q, ev.map(e -> e.code() + " " + e.version()).orElse(null), items,
-                    ev.map(LessonEvidence.Evidence::chars).orElse(0),
+                    v.knowledgeScope(), q, used.map(e -> e.packageId() == null ? "Syllabus outcomes and books (" + e.version() + ")"
+                            : e.code() + " " + e.version()).orElse(null), items,
+                    used.map(LessonEvidence.Evidence::chars).orElse(0),
                     AiGateway.estimateTokens(system) + AiGateway.estimateTokens(user), maxTokens, blocked);
-            out.add(new Prepared(item, v, system, user, ev.orElse(null), maxTokens, maxChars));
+            out.add(new Prepared(item, v, system, user, used.orElse(null), source, maxTokens, maxChars));
         }
         return out;
     }
@@ -266,10 +281,10 @@ public class LessonGenerationService {
                     topic_title, prompt_id, prompt_version_id, prompt_key, output_format, knowledge_scope, qualification,
                     package_id, package_code, package_version, retrieved_ids, objective_ids, evidence_chars,
                     allowed_blocks, system_text, user_text, max_output_tokens, max_output_chars, temperature,
-                    requested_by)
+                    requested_by, evidence_source)
                 VALUES (:id, :batch, :c, :node, :ext, :section, :topic, :title, :prompt, :version, :key, :format, :scope,
                         :q, :pkg, :code, :pver, :retrieved, :objectives, :chars, :blocks, :system, :user, :tokens,
-                        :maxChars, :temperature, :actor)""")
+                        :maxChars, :temperature, :actor, :source)""")
                 .param("id", id).param("batch", batch).param("c", c.categoryId()).param("node", c.nodeId())
                 .param("ext", c.externalId()).param("section", c.sectionKey()).param("topic", c.topicId())
                 .param("title", c.title()).param("prompt", p.item().promptId()).param("version", p.version().id())
@@ -282,7 +297,187 @@ public class LessonGenerationService {
                 .param("chars", ev == null ? 0 : ev.chars()).param("blocks", c.allowedBlocks().toArray(String[]::new))
                 .param("system", p.system()).param("user", p.user()).param("tokens", p.maxTokens())
                 .param("maxChars", p.maxChars()).param("temperature", p.version().temperature()).param("actor", actor)
-                .update();
+                .param("source", p.source()).update();
+    }
+
+    // --- a whole subtopic, chapter or subject at once (9 Dec 2026) -----------------------------------------------------
+
+    /** The most requests one click may queue; a bigger item is done a chapter at a time. */
+    public static final int MAX_BATCH_REQUESTS = 300;
+    static final int MAX_BATCH_SUBTOPICS = 60;
+
+    /**
+     * One topic of one section of a subtopic, and what writing it would take.
+     *
+     * @param topicId  null when the section has no topic yet; one named after the subtopic is added when it starts
+     * @param written  the topic already has a lesson version, so it is left alone unless asked to write it again
+     */
+    public record NodeItem(UUID subtopicId, String subtopicTitle, String subtopicExternalId, String sectionKey,
+                           String sectionName, UUID topicId, String topicTitle, boolean newTopic, boolean written,
+                           int prompts, String evidenceLabel, int tokensIn, int tokensOut, String blockedReason) {
+
+        boolean runs() {
+            return blockedReason == null && !written && prompts > 0;
+        }
+    }
+
+    public record NodePlan(UUID nodeId, String nodeTitle, int subtopics, List<NodeItem> items, int requests, String model,
+                           boolean free, BigDecimal costUsd, BigDecimal monthLeftUsd, BigDecimal dayLeftUsd,
+                           String blockedReason) {
+    }
+
+    public record NodeBatch(UUID batchId, int requests, int topicsCreated, List<Request> queued) {
+    }
+
+    private record Entry(NodeItem item, ContentAdmin.TreeNode subtopic, ContentAdmin.ItemSection section,
+                         List<Prepared> prepared) {
+    }
+
+    /** What writing every section of every subtopic in the item would use and cost. Changes nothing. */
+    public NodePlan planNode(UUID categoryId, UUID nodeId, String qualification, boolean rewrite, String bearer) {
+        ContentAdmin.Tree tree = content.tree(bearer, categoryId);
+        List<Entry> entries = collect(categoryId, tree, nodeId, qualification, rewrite, bearer);
+        return nodePlan(categoryId, tree, nodeId, entries);
+    }
+
+    /**
+     * Adds a topic to each shown section that has none, then queues one request per prompt for every topic that can
+     * be written. Topics with a lesson already are left alone unless {@code rewrite}; items that are blocked (no
+     * prompt, no evidence) are skipped and named in the plan. Refused when nothing can run, the model or budget
+     * isn't there, or it is too big.
+     */
+    public NodeBatch startNode(UUID categoryId, UUID nodeId, String qualification, boolean rewrite, String bearer,
+                               UUID actor) {
+        ContentAdmin.Tree tree = content.tree(bearer, categoryId);
+        List<Entry> entries = collect(categoryId, tree, nodeId, qualification, rewrite, bearer);
+        NodePlan plan = nodePlan(categoryId, tree, nodeId, entries);
+        if (plan.blockedReason() != null) {
+            throw new ApiException(ProblemCode.CONFLICT, plan.blockedReason(), Map.of("plan", plan));
+        }
+        int created = 0;
+        List<Map.Entry<Context, List<Prepared>>> work = new ArrayList<>();
+        for (Entry e : entries) {
+            if (!e.item().runs()) {
+                continue;
+            }
+            UUID topicId = e.item().topicId();
+            if (topicId == null) {
+                topicId = content.createTopic(bearer, e.subtopic().id(), e.section().sectionId(), e.item().topicTitle());
+                created++;
+            }
+            Context c = context(topicId, qualification, bearer);
+            List<Prepared> prepared = prepare(c, qualification, bearer).stream()
+                    .filter(p -> p.item().blockedReason() == null).toList();
+            if (!prepared.isEmpty()) {
+                work.add(Map.entry(c, prepared));
+            }
+        }
+        UUID batch = UuidV7.generate();
+        List<UUID> ids = new ArrayList<>();
+        tx.executeWithoutResult(t -> {
+            for (Map.Entry<Context, List<Prepared>> w : work) {
+                for (Prepared p : w.getValue()) {
+                    UUID id = UuidV7.generate();
+                    insert(id, batch, w.getKey(), p, actor);
+                    UUID job = jobs.enqueue(LessonGenerationJob.TYPE, "lesson-generation:" + id,
+                            json.writeValueAsString(Map.of("requestId", id.toString())), 3, actor).id();
+                    jdbc.sql("UPDATE lesson_generation_request SET job_id = :j WHERE id = :id").param("j", job)
+                            .param("id", id).update();
+                    ids.add(id);
+                }
+            }
+        });
+        return new NodeBatch(batch, ids.size(), created, forBatch(batch));
+    }
+
+    private List<Entry> collect(UUID categoryId, ContentAdmin.Tree tree, UUID nodeId, String qualification,
+                                boolean rewrite, String bearer) {
+        if (qualification != null && !QUALIFICATIONS.contains(qualification)) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "Qualification is AS or A_LEVEL.");
+        }
+        if (tree.node(nodeId).isEmpty()) {
+            throw new ApiException(ProblemCode.NOT_FOUND, "That item isn't in this category.");
+        }
+        List<ContentAdmin.TreeNode> subtopics = tree.nodes().stream()
+                .filter(n -> n.depth() == tree.deepest())
+                .filter(n -> tree.chain(n.id()).stream().anyMatch(a -> a.id().equals(nodeId)))
+                .toList();
+        if (subtopics.isEmpty()) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "There are no items with sections in it yet.");
+        }
+        if (subtopics.size() > MAX_BATCH_SUBTOPICS) {
+            throw new ApiException(ProblemCode.VALIDATION_FAILED, "That's " + subtopics.size() + " items; write at most "
+                    + MAX_BATCH_SUBTOPICS + " at once (a chapter at a time).");
+        }
+        Map<String, List<String>> blocksBySection = new java.util.HashMap<>();
+        content.sections(bearer, categoryId).forEach(x -> blocksBySection.put(x.key(), x.contentTypes()));
+        List<Entry> out = new ArrayList<>();
+        for (ContentAdmin.TreeNode st : subtopics) {
+            for (ContentAdmin.ItemSection sec : content.itemSections(bearer, st.id())) {
+                if (!sec.shown()) {
+                    continue;
+                }
+                List<ContentAdmin.SectionTopic> topics = sec.topics().stream()
+                        .filter(ContentAdmin.SectionTopic::enabled).toList();
+                if (topics.isEmpty()) {
+                    Context c = new Context(null, categoryId, null, st.id(), st.externalId(), sec.key(),
+                            topicTitle(st.title()), "", blocksBySection.getOrDefault(sec.key(), List.of()), null);
+                    out.add(entry(st, sec, null, true, false, c, qualification, bearer));
+                    continue;
+                }
+                for (ContentAdmin.SectionTopic t : topics) {
+                    Context c = context(t.id(), qualification, bearer);
+                    boolean written = c.document() != null && c.document().path("versions").size() > 0;
+                    out.add(entry(st, sec, t.id(), false, written && !rewrite, c, qualification, bearer));
+                }
+            }
+        }
+        return out;
+    }
+
+    private Entry entry(ContentAdmin.TreeNode st, ContentAdmin.ItemSection sec, UUID topicId, boolean newTopic,
+                        boolean written, Context c, String qualification, String bearer) {
+        List<Prepared> prepared = written ? List.of() : prepare(c, qualification, bearer);
+        String blocked = written ? null : prepared.isEmpty() ? "No prompt is on for this section here."
+                : prepared.stream().map(p -> p.item().blockedReason()).filter(java.util.Objects::nonNull).findFirst()
+                .orElse(null);
+        List<Prepared> runnable = prepared.stream().filter(p -> p.item().blockedReason() == null).toList();
+        NodeItem item = new NodeItem(st.id(), st.title(), st.externalId(), sec.key(), sec.name(), topicId, c.title(),
+                newTopic, written, runnable.size(),
+                runnable.isEmpty() ? null : runnable.getFirst().item().packageLabel(),
+                runnable.stream().mapToInt(p -> p.item().tokensIn()).sum(),
+                runnable.stream().mapToInt(p -> p.item().tokensOut()).sum(), runnable.isEmpty() ? blocked : null);
+        return new Entry(item, st, sec, runnable);
+    }
+
+    private NodePlan nodePlan(UUID categoryId, ContentAdmin.Tree tree, UUID nodeId, List<Entry> entries) {
+        AiModel model = ai.choice(AiTask.GENERATION, categoryId).model();
+        List<NodeItem> items = entries.stream().map(Entry::item).toList();
+        int requests = items.stream().filter(NodeItem::runs).mapToInt(NodeItem::prompts).sum();
+        int in = items.stream().filter(NodeItem::runs).mapToInt(NodeItem::tokensIn).sum();
+        int out = items.stream().filter(NodeItem::runs).mapToInt(NodeItem::tokensOut).sum();
+        CostCheck.Estimate e = costs.estimate(model, "writing", "No model is chosen for writing in AI settings.",
+                "sections at once", in, out);
+        String blocked = requests == 0 ? "Nothing here can be written: every section is written already or blocked."
+                : requests > MAX_BATCH_REQUESTS ? "That's " + requests + " lessons; write at most " + MAX_BATCH_REQUESTS
+                + " at once (a chapter at a time)."
+                : e.modelProblem() != null ? e.modelProblem() : e.budgetProblem();
+        long subtopics = items.stream().map(NodeItem::subtopicId).distinct().count();
+        return new NodePlan(nodeId, tree.node(nodeId).map(ContentAdmin.TreeNode::title).orElse(""), (int) subtopics,
+                items, requests, model == null ? null : model.displayName(), model != null && model.free(), e.costUsd(),
+                e.monthLeftUsd(), e.dayLeftUsd(), blocked);
+    }
+
+    /** A new topic's title: the subtopic's, without its number ("1.1 The microscope" → "The microscope"). */
+    static String topicTitle(String subtopicTitle) {
+        String t = subtopicTitle.strip().replaceFirst("^[0-9]+(\\.[0-9]+)*\\.?\\s+", "");
+        return t.isEmpty() ? subtopicTitle.strip() : t.length() > 200 ? t.substring(0, 200) : t;
+    }
+
+    /** A batch's requests, oldest first. */
+    public List<Request> forBatch(UUID batchId) {
+        return jdbc.sql(SELECT + " WHERE r.batch_id = :b ORDER BY r.created_at, r.id").param("b", batchId)
+                .query(this::row).list();
     }
 
     // --- reading and cancelling -------------------------------------------------------------------------------------

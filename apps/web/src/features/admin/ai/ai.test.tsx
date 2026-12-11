@@ -10,10 +10,25 @@ afterEach(() => {
 
 const admin = signedIn({ roles: ['ADMIN', 'STUDENT'] });
 
+const key = { keySource: 'NONE', keyHint: null as string | null, keyUpdatedAt: null as string | null, unreadable: false };
+const openai = {
+  provider: 'OPENAI',
+  name: 'OpenAI',
+  configured: true,
+  baseUrl: 'https://api.openai.com/v1',
+  ...key,
+  keySource: 'ENVIRONMENT',
+};
 const providers = [
-  { provider: 'OPENAI', name: 'OpenAI', configured: true, baseUrl: 'https://api.openai.com/v1' },
-  { provider: 'GEMINI', name: 'Google Gemini', configured: false, baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
-  { provider: 'COMPATIBLE', name: 'Other (OpenAI-compatible)', configured: false, baseUrl: '' },
+  openai,
+  {
+    provider: 'GEMINI',
+    name: 'Google Gemini',
+    configured: false,
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    ...key,
+  },
+  { provider: 'COMPATIBLE', name: 'Other (OpenAI-compatible)', configured: false, baseUrl: '', ...key },
 ];
 
 const embedModel = {
@@ -95,13 +110,58 @@ describe('AI settings', () => {
     mockApi(settingsRoutes());
     renderRoute('/admin/ai');
     const list = await screen.findByRole('list', { name: 'Providers' });
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('OpenAIKey set');
-    expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent('Google GeminiNot configured');
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('OpenAIKey set in the server’s .env');
+    expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent('Google GeminiNo key');
     expect(await screen.findByText('Paid AI calls are blocked')).toBeInTheDocument();
     const calls = await screen.findByRole('table', { name: 'AI calls, newest first' });
     expect(within(calls).getByText('Blocked')).toBeInTheDocument();
     expect(within(calls).getByText(/monthly budget is \$0/)).toBeInTheDocument();
     expect(screen.getByText('This month').nextSibling).toHaveTextContent('$0.0123');
+  });
+
+  it('saves a provider key, which is checked first and never shown again', async () => {
+    const puts: unknown[] = [];
+    let list: typeof providers = providers;
+    mockApi(
+      settingsRoutes({
+        'GET /api/admin/ai/providers': () => jsonResponse(list),
+        'PUT /api/admin/ai/providers/OPENAI/key': ({ body }) => {
+          puts.push(body);
+          if (puts.length === 1) {
+            return jsonResponse(
+              {
+                type: 'about:blank',
+                title: 'Bad Request',
+                status: 400,
+                code: 'VALIDATION_FAILED',
+                detail: 'The key wasn’t saved: OpenAI refused the key.',
+              },
+              400,
+            );
+          }
+          const saved = { ...openai, keySource: 'SAVED', keyHint: 'abcd', keyUpdatedAt: '2026-12-09T09:00:00Z' };
+          list = [saved, ...providers.slice(1)];
+          return jsonResponse(saved);
+        },
+      }),
+    );
+    renderRoute('/admin/ai');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add the key: OpenAI' }));
+    const dialog = await screen.findByRole('dialog', { name: 'OpenAI API key' });
+    const field = within(dialog).getByLabelText('API key');
+    expect(field).toHaveAttribute('type', 'password');
+    await userEvent.type(field, 'sk-wrong-1234');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save the key' }));
+    expect(await within(dialog).findByText(/OpenAI refused the key/)).toBeInTheDocument();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'sk-right-abcd');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save the key' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(puts[1]).toEqual({ apiKey: 'sk-right-abcd', baseUrl: null, name: null, test: true });
+    const items = within(await screen.findByRole('list', { name: 'Providers' })).getAllByRole('listitem');
+    await waitFor(() => expect(items[0]).toHaveTextContent(/Key saved here \(…abcd/));
+    expect(document.body).not.toHaveTextContent('sk-right-abcd');
   });
 
   it('chooses the embedding model for a task with the version it was read at', async () => {

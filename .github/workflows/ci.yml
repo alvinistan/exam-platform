@@ -447,10 +447,36 @@ jobs:
             "$EC2_USER@$EC2_HOST" \
             'echo SSH connection successful'
 
+      - name: Check out the server files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            infra/compose/docker-compose.learning.yml
+            infra/scripts
+          sparse-checkout-cone-mode: false
+
+      # The server keeps its own docker-compose.yml (its domain, HTTPS, Docker Hub images). Learning and AI are added
+      # by a second file from the repo, merged on top of it, so nothing in the server's own file changes.
+      - name: Copy the Learning compose file and database scripts
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+          SSH_OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+                    -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
+          ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
+            'mkdir -p "$HOME/exam-platform/infra/compose" "$HOME/exam-platform/infra/scripts"'
+          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.learning.yml \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/docker-compose.learning.yml"
+          scp "${SSH_OPTS[@]}" infra/scripts/add-knowledge-database.sh infra/scripts/add-content-database.sh \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/"
+
       - name: Deploy application on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
           set -euo pipefail
 
@@ -461,42 +487,72 @@ jobs:
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             -o BatchMode=yes \
             "$EC2_USER@$EC2_HOST" \
-            'bash -s' <<'REMOTE'
+            "LEENEX_IMAGES_FROM_CI='$DOCKERHUB_USERNAME/leenex-platform' bash -s" <<'REMOTE'
 
           set -euo pipefail
 
           cd "$HOME/exam-platform"
+          dc() {
+            docker compose --env-file .env \
+              -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.learning.yml "$@"
+          }
+
+          # Settings Learning and AI need. Existing values are never changed; missing ones are added with new
+          # random values. Only the names are printed. The last five copies of .env are kept as backups.
+          cp -p .env ".env.backup-$(date -u +%Y%m%d%H%M%S)"
+          ls -1t .env.backup-* | tail -n +6 | xargs -r rm -f
+          chmod 600 .env
+          newsecret() { openssl rand -hex 32 2>/dev/null || tr -dc 'A-Za-z0-9' </dev/urandom | head -c 64; }
+          add() {
+            if ! grep -Eq "^$1=.+" .env; then
+              sed -i "/^$1=\s*$/d" .env
+              [ -z "$(tail -c 1 .env)" ] || echo >> .env
+              printf '%s=%s\n' "$1" "$2" >> .env
+              echo "Added $1 to .env"
+            fi
+          }
+          add LEENEX_IMAGES "$LEENEX_IMAGES_FROM_CI"
+          for key in KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD KNOWLEDGE_SERVICE_CLIENT_SECRET \
+                     CONTENT_SERVICE_CLIENT_SECRET CONTENT_MEDIA_SIGNING_KEY; do
+            add "$key" "$(newsecret)"
+          done
 
           echo "Checking Docker Compose configuration..."
-          docker compose --env-file .env \
-            -f infra/compose/docker-compose.yml config --quiet
+          dc config --quiet
 
           echo "Pulling new Docker Hub images..."
-          docker compose --env-file .env \
-            -f infra/compose/docker-compose.yml pull
+          dc pull
+
+          # The database first (now the pgvector image: the same PostgreSQL 16 and the same data volume), then the
+          # two new databases. The scripts only create what is missing, so this is safe on every deploy.
+          echo "Starting the database..."
+          dc up -d --wait --wait-timeout 180 postgres
+          dc exec -T postgres sh -s < infra/scripts/add-knowledge-database.sh
+          dc exec -T postgres sh -s < infra/scripts/add-content-database.sh
+          # Keep the two logins' passwords the same as .env (the source of truth), in case a role was made earlier.
+          dc exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres \
+            -v k="$KNOWLEDGE_DB_PASSWORD" -v c="$CONTENT_DB_PASSWORD"' <<'SQL'
+          SELECT format('ALTER ROLE knowledge_svc PASSWORD %L', :'k') \gexec
+          SELECT format('ALTER ROLE content_svc PASSWORD %L', :'c') \gexec
+          SQL
 
           echo "Updating application containers..."
-          docker compose --env-file .env \
-            -f infra/compose/docker-compose.yml \
-            up -d --remove-orphans --wait --wait-timeout 300
+          dc up -d --remove-orphans --wait --wait-timeout 300
 
           echo "Removing unused Docker images..."
           docker image prune -af
 
           echo "Deployment completed."
-          docker compose --env-file .env \
-            -f infra/compose/docker-compose.yml ps
+          dc ps
 
-          # The server keeps its own compose file, so a service added to the repo isn't started until it is added
-          # there too. Say so plainly instead of reporting success (Learning returned 503 for this reason, 7 Dec 2026).
-          running=$(docker compose --env-file .env -f infra/compose/docker-compose.yml ps --status running --services)
+          running=$(dc ps --status running --services)
           missing=""
           for s in postgres identity-service catalog-service assessment-service learning-service subscription-service \
                    knowledge-service content-service gateway web; do
             printf '%s\n' "$running" | grep -qx "$s" || missing="$missing $s"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Not running on the server:$missing. Add them to the server's infra/compose/docker-compose.yml (docs/learning/SERVER_SETUP.md)."
+            echo "::error::Not running on the server:$missing. See docs/learning/SERVER_SETUP.md."
             exit 1
           fi
 

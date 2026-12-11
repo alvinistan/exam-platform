@@ -31,7 +31,10 @@ public final class PromptVariables {
             new Variable("brief", "This prompt's brief for the subtopic (for example a P01 page prompt)"),
             new Variable("objectives", "The syllabus objectives of the subtopic's knowledge records"),
             new Variable("level_limits", "What the qualification level allows (AS leaves out A Level content)"),
-            new Variable("evidence", "The approved knowledge, quoted in <evidence> blocks (added when a lesson is generated)"));
+            new Variable("evidence", "The approved knowledge, quoted in <evidence> blocks (added when a lesson is generated)"),
+            new Variable("material_title", "Syllabus prompt only: the syllabus's title in the Material Library"),
+            new Variable("instructions", "Syllabus prompt only: what the admin typed when starting (for example which chapters)"),
+            new Variable("syllabus", "Syllabus prompt only: the text of the syllabus pages chosen"));
 
     private static final Set<String> NAMES = Set.copyOf(ALL.stream().map(Variable::name).toList());
     private static final Pattern USE = Pattern.compile("\\{\\{\\s*([^{}]*?)\\s*}}");

@@ -8,8 +8,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
- * AI provider connections ({@code knowledge.ai.*}). API keys come only from environment variables (ADR-019); they are
- * never stored in the database, sent to the browser or written to logs.
+ * AI provider connections from the environment ({@code knowledge.ai.*}). A key saved in AI settings
+ * ({@link ProviderKeys}, encrypted) is used instead when there is one (ADR-023). Keys are never sent to the browser or
+ * written to logs.
  *
  * @param timeout        longest wait for one provider call
  * @param allowHttpHosts host names that may be called over plain http, for a self-hosted model on the server's own
