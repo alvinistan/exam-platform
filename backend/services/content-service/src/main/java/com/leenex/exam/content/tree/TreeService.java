@@ -198,21 +198,36 @@ public class TreeService {
         audit.record(actor, "LESSON_NODE_DELETED", "LESSON_NODE", nodeId, Map.of("title", node.title()));
     }
 
-    /** One item to import: a chapter (no parent id) or an item under an earlier one, matched by canonical id. */
-    public record ImportItem(String externalId, String parentExternalId, String title) {
+    /**
+     * One item to import: a chapter (no parent id) or an item under an earlier one, matched by canonical id. A
+     * {@code nodeId} names an existing item without an id (made by hand) that takes this one, instead of a new item.
+     */
+    public record ImportItem(String externalId, String parentExternalId, String title, String description, UUID nodeId) {
+
+        public ImportItem(String externalId, String parentExternalId, String title) {
+            this(externalId, parentExternalId, title, null, null);
+        }
     }
 
-    public record Imported(int created, int retitled, int unchanged) {
+    public record Imported(int created, int retitled, int unchanged, int linked) {
     }
 
     /**
-     * Creates or retitles items from a knowledge package (ADR-022 §2), matched by canonical id: an existing item keeps
-     * its place, state and children, and only takes the new title. Items without a parent id are chapters and go on the
-     * chapter level, under {@code parentNodeId} when that level isn't the top one; the others go under the item with
-     * their parent id. New items are drafts, added last. All or nothing.
+     * Creates or retitles items from a knowledge package or a syllabus (ADR-022 §2), matched by canonical id: an
+     * existing item keeps its place, state and children, and takes the new title unless {@code keepTitles}. Items
+     * without a parent id are chapters and go on the chapter level, under {@code parentNodeId} when that level isn't
+     * the top one; the others go under the item with their parent id. An item can instead name an existing item
+     * without an id ({@code nodeId}) in the place it would go, which then takes the id. A description is set on new
+     * items and on items that have none. New items are drafts, added last. All or nothing.
      */
     @Transactional
     public Imported importTree(UUID categoryId, UUID parentNodeId, List<ImportItem> items, UUID actor) {
+        return importTree(categoryId, parentNodeId, items, false, actor);
+    }
+
+    @Transactional
+    public Imported importTree(UUID categoryId, UUID parentNodeId, List<ImportItem> items, boolean keepTitles,
+                               UUID actor) {
         requireSettings(categoryId, true);
         List<Level> levels = levelsOrConflict(categoryId);
         int chapterDepth = levels.stream().filter(Level::holdsDisplaySettings).mapToInt(Level::depth).findFirst()
@@ -233,7 +248,9 @@ public class TreeService {
             }
         }
         java.util.Map<String, Node> byExternal = new java.util.HashMap<>();
+        java.util.Map<UUID, Node> byId = new java.util.HashMap<>();
         for (Node n : nodesOf(categoryId)) {
+            byId.put(n.id(), n);
             if (n.externalId() != null) {
                 byExternal.put(n.externalId(), n);
             }
@@ -241,27 +258,22 @@ public class TreeService {
         int created = 0;
         int retitled = 0;
         int unchanged = 0;
+        int linked = 0;
+        java.util.Set<UUID> claimed = new java.util.HashSet<>();
         for (ImportItem item : items) {
             String externalId = blankToNull(item.externalId());
             String title = blankToNull(item.title());
+            String description = blankToNull(item.description());
             if (externalId == null || title == null || title.length() > 200 || externalId.length() > 60) {
                 throw new ApiException(ProblemCode.VALIDATION_FAILED, "Every item needs an id (at most 60 characters) and a"
                         + " title (at most 200).");
             }
-            Node existing = byExternal.get(externalId);
-            if (existing != null) {
-                if (existing.title().equals(title)) {
-                    unchanged++;
-                } else {
-                    jdbc.sql("UPDATE learning_node SET title = :t, updated_by = :a, updated_at = now(), version = version + 1"
-                                    + " WHERE id = :id")
-                            .param("t", title).param("a", actor).param("id", existing.id()).update();
-                    retitled++;
-                }
-                continue;
+            if (description != null && description.length() > 2000) {
+                throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + externalId + "”: a description is at most"
+                        + " 2000 characters.");
             }
-            // a chapter goes under the chosen parent (checked above to sit just above the chapter level), or at the
-            // top when the chapter level is the top one; anything else goes under its parent item
+            // where the item belongs: a chapter under the chosen parent (checked above to sit just above the chapter
+            // level), or at the top when the chapter level is the top one; anything else under its parent item
             Node parent;
             int depth;
             if (item.parentExternalId() == null || item.parentExternalId().isBlank()) {
@@ -275,29 +287,72 @@ public class TreeService {
                 }
                 depth = parent.depth() + 1;
             }
+            UUID parentId = parent == null ? null : parent.id();
+
+            Node existing = byExternal.get(externalId);
+            if (existing == null && item.nodeId() != null) {
+                Node hand = byId.get(item.nodeId());
+                if (hand == null) {
+                    throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + externalId + "” names an item that"
+                            + " isn't in this category.");
+                }
+                if (hand.externalId() != null || !claimed.add(hand.id())) {
+                    throw new ApiException(ProblemCode.CONFLICT, "“" + hand.title() + "” already has an id.");
+                }
+                if (hand.depth() != depth || !java.util.Objects.equals(hand.parentId(), parentId)) {
+                    throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + hand.title() + "” isn't where “"
+                            + externalId + "” goes, so it can't take its id.");
+                }
+                jdbc.sql("UPDATE learning_node SET external_id = :e, updated_by = :a, updated_at = now(),"
+                                + " version = version + 1 WHERE id = :id")
+                        .param("e", externalId).param("a", actor).param("id", hand.id()).update();
+                existing = node(hand.id());
+                byExternal.put(externalId, existing);
+                linked++;
+            }
+            if (existing != null) {
+                boolean changed = false;
+                if (!keepTitles && !existing.title().equals(title)) {
+                    jdbc.sql("UPDATE learning_node SET title = :t, updated_by = :a, updated_at = now(), version = version + 1"
+                                    + " WHERE id = :id")
+                            .param("t", title).param("a", actor).param("id", existing.id()).update();
+                    retitled++;
+                    changed = true;
+                }
+                if (description != null && existing.description() == null) {
+                    jdbc.sql("UPDATE learning_node SET description = :d, updated_by = :a, updated_at = now(),"
+                                    + " version = version + 1 WHERE id = :id AND description IS NULL")
+                            .param("d", description).param("a", actor).param("id", existing.id()).update();
+                }
+                if (!changed && item.nodeId() == null) {
+                    unchanged++;
+                }
+                continue;
+            }
             if (depth >= levels.size()) {
                 throw new ApiException(ProblemCode.VALIDATION_FAILED, "“" + externalId + "” would be below the deepest"
                         + " level (" + levels.getLast().name() + ").");
             }
-            UUID parentId = parent == null ? null : parent.id();
             String slug = slugFor(categoryId, parentId, null, title, null);
             int position = jdbc.sql("SELECT count(*) FROM learning_node WHERE category_id = :c"
                             + " AND parent_id IS NOT DISTINCT FROM :p")
                     .param("c", categoryId).param("p", parentId).query(Integer.class).single();
             UUID id = UuidV7.generate();
             jdbc.sql("""
-                    INSERT INTO learning_node (id, category_id, type_id, parent_id, title, slug, position, external_id,
-                                               created_by, updated_by)
-                    VALUES (:id, :c, :type, :parent, :title, :slug, :position, :external, :actor, :actor)""")
+                    INSERT INTO learning_node (id, category_id, type_id, parent_id, title, slug, description, position,
+                                               external_id, created_by, updated_by)
+                    VALUES (:id, :c, :type, :parent, :title, :slug, :description, :position, :external, :actor, :actor)""")
                     .param("id", id).param("c", categoryId).param("type", levels.get(depth).id()).param("parent", parentId)
-                    .param("title", title).param("slug", slug).param("position", position).param("external", externalId)
-                    .param("actor", actor).update();
-            byExternal.put(externalId, node(id));
+                    .param("title", title).param("slug", slug).param("description", description)
+                    .param("position", position).param("external", externalId).param("actor", actor).update();
+            Node made = node(id);
+            byExternal.put(externalId, made);
+            byId.put(id, made);
             created++;
         }
         audit.record(actor, "LESSON_TREE_IMPORTED", "CATEGORY", categoryId, java.util.Map.of("created", created,
-                "retitled", retitled, "unchanged", unchanged));
-        return new Imported(created, retitled, unchanged);
+                "retitled", retitled, "unchanged", unchanged, "linked", linked));
+        return new Imported(created, retitled, unchanged, linked);
     }
 
     /** All nodes of a category with their depth, parents before children, siblings in order. */

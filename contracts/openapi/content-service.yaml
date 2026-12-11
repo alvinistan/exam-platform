@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: content-service
-  version: 0.5.0
+  version: 0.6.0
   description: >-
     Learning area (ADR-021): per-category Learning settings, the levels and items of each category's lesson tree, and
     the public Learn catalogue. Routed under /api/lessons and /api/admin/lessons. Operations tagged "Planned" are the
@@ -287,10 +287,12 @@ paths:
     post:
       tags: [Admin lessons]
       operationId: importLessonTree
-      summary: Create or retitle chapters and their items from a knowledge package
+      summary: Create or retitle chapters and their items from a knowledge package or a syllabus
       description: >-
         Called by knowledge-service with the admin's own token (ADR-022). Items are matched by canonical id; an
-        existing item keeps its place, state and children and only takes the new title. Items without a parent id are
+        existing item keeps its place, state and children and takes the new title unless keepTitles. An item can name
+        an existing item without an id (nodeId) in the place it would go, which then takes the id instead of a new
+        item being added. A description is set on new items and on items that have none. Items without a parent id are
         chapters and go on the chapter level under parentNodeId (or at the top when chapters are the top level); the
         others go under the item with their parent id, which must be in the tree or earlier in the list. New items are
         drafts, added last. All or nothing.
@@ -305,6 +307,7 @@ paths:
               required: [nodes]
               properties:
                 parentNodeId: { type: [string, 'null'], format: uuid }
+                keepTitles: { type: [boolean, 'null'], description: 'Existing items keep their own titles (default false).' }
                 nodes:
                   type: array
                   maxItems: 2000
@@ -315,6 +318,8 @@ paths:
                       externalId: { type: string, maxLength: 60, examples: [C01-S02] }
                       parentExternalId: { type: [string, 'null'], maxLength: 60, examples: [C01] }
                       title: { type: string, maxLength: 200 }
+                      description: { type: [string, 'null'], maxLength: 2000 }
+                      nodeId: { type: [string, 'null'], format: uuid, description: 'An item made by hand that takes this id.' }
       responses:
         '200':
           description: The tree was updated.
@@ -322,11 +327,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [created, retitled, unchanged]
+                required: [created, retitled, unchanged, linked]
                 properties:
                   created: { type: integer }
                   retitled: { type: integer }
                   unchanged: { type: integer }
+                  linked: { type: integer, description: Items made by hand that took an id. }
         '400': { $ref: './common.yaml#/components/responses/BadRequest' }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }

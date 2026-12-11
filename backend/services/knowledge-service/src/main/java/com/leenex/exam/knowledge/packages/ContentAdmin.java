@@ -28,7 +28,12 @@ public class ContentAdmin {
 
     private static final Logger log = LoggerFactory.getLogger(ContentAdmin.class);
 
-    public record TreeImported(int created, int retitled, int unchanged) {
+    /** @param linked items made by hand that took an id (null from a content-service before 9 Dec 2026) */
+    public record TreeImported(int created, int retitled, int unchanged, Integer linked) {
+    }
+
+    /** An item for the tree import: {@code nodeId} names an item made by hand that takes this id (9 Dec 2026). */
+    public record ImportNode(String externalId, String parentExternalId, String title, String description, UUID nodeId) {
     }
 
     private final URI base;
@@ -51,6 +56,51 @@ public class ContentAdmin {
         JsonNode r = send(bearer, "POST", "/api/admin/lessons/categories/" + categoryId + "/tree-import", body,
                 "The Learning service refused the chapters.");
         return json.treeToValue(r, TreeImported.class);
+    }
+
+    /** Creates or matches items from a syllabus; existing items keep their titles when {@code keepTitles}. */
+    public TreeImported importNodes(String bearer, UUID categoryId, UUID parentNodeId, List<ImportNode> items,
+                                    boolean keepTitles) {
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("parentNodeId", parentNodeId);
+        body.put("nodes", items);
+        body.put("keepTitles", keepTitles);
+        JsonNode r = send(bearer, "POST", "/api/admin/lessons/categories/" + categoryId + "/tree-import", body,
+                "The Learning service refused the chapters.");
+        return json.treeToValue(r, TreeImported.class);
+    }
+
+    /** A topic of a subtopic's section. */
+    public record SectionTopic(UUID id, String title, boolean enabled) {
+    }
+
+    /** A section as it applies in one subtopic, with its topics. */
+    public record ItemSection(UUID sectionId, String key, String name, boolean shown, List<SectionTopic> topics) {
+    }
+
+    /** The subtopic's sections in their order there (turned-off ones too), with their topics. */
+    public List<ItemSection> itemSections(String bearer, UUID nodeId) {
+        JsonNode r = send(bearer, "GET", "/api/admin/lessons/nodes/" + nodeId + "/topics", null,
+                "The Learning service refused the request.");
+        List<ItemSection> out = new java.util.ArrayList<>();
+        for (JsonNode st : r.path("sections")) {
+            JsonNode sec = st.path("section");
+            JsonNode eff = sec.path("effective");
+            List<SectionTopic> topics = new java.util.ArrayList<>();
+            st.path("topics").forEach(t -> topics.add(new SectionTopic(UUID.fromString(t.path("id").asString()),
+                    t.path("title").asString(), t.path("enabled").asBoolean(true))));
+            out.add(new ItemSection(UUID.fromString(sec.path("sectionId").asString()), sec.path("key").asString(),
+                    eff.path("name").isString() ? eff.path("name").asString() : sec.path("categoryName").asString(),
+                    eff.path("enabled").asBoolean(false), List.copyOf(topics)));
+        }
+        return out;
+    }
+
+    /** Adds a topic to a subtopic's section; content-service applies its own rules. Returns the new topic's id. */
+    public UUID createTopic(String bearer, UUID nodeId, UUID sectionId, String title) {
+        JsonNode r = send(bearer, "POST", "/api/admin/lessons/nodes/" + nodeId + "/topics",
+                java.util.Map.of("sectionId", sectionId, "title", title), "The Learning service refused the topic.");
+        return UUID.fromString(r.path("id").asString());
     }
 
     /** A lesson tree item, as the prompt store needs it (Learning Phase 6). */
@@ -103,15 +153,19 @@ public class ContentAdmin {
         return new Tree(levels, nodes);
     }
 
-    /** A category's learning sections: key and name, in order. */
-    public record Section(String key, String name) {
+    /** A category's learning sections: key, name and the blocks its lessons may use, in order. */
+    public record Section(String key, String name, List<String> contentTypes) {
     }
 
     public List<Section> sections(String bearer, UUID categoryId) {
         JsonNode r = send(bearer, "GET", "/api/admin/lessons/categories/" + categoryId + "/sections", null,
                 "The Learning service refused the request.");
         List<Section> sections = new java.util.ArrayList<>();
-        r.path("sections").forEach(s -> sections.add(new Section(s.path("key").asString(), s.path("name").asString())));
+        r.path("sections").forEach(s -> {
+            List<String> types = new java.util.ArrayList<>();
+            s.path("contentTypes").forEach(t -> types.add(t.asString()));
+            sections.add(new Section(s.path("key").asString(), s.path("name").asString(), List.copyOf(types)));
+        });
         return sections;
     }
 
@@ -144,7 +198,7 @@ public class ContentAdmin {
             Thread.currentThread().interrupt();
             throw unavailable();
         }
-        if (r.statusCode() == 200) {
+        if (r.statusCode() == 200 || r.statusCode() == 201) {
             return json.readTree(r.body());
         }
         if (r.statusCode() >= 400 && r.statusCode() < 500) {

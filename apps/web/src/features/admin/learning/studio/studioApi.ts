@@ -283,7 +283,9 @@ export interface GenerationPlan {
 export interface GenerationRequest {
   id: string;
   batchId: string;
+  sectionKey: string;
   sectionTopicId: string;
+  topicTitle: string;
   promptId: string;
   promptVersionNumber: number;
   promptName: string;

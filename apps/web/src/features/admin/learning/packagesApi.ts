@@ -99,6 +99,8 @@ export interface TreeImported {
   created: number;
   retitled: number;
   unchanged: number;
+  /** Items made by hand that took an id. */
+  linked?: number;
 }
 
 export const packageKeys = {
