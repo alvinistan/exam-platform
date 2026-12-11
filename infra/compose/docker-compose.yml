@@ -166,6 +166,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       AI_COMPATIBLE_API_KEY: ${AI_COMPATIBLE_API_KEY:-}
+      # Encrypts keys saved in AI settings; when empty one is kept in the knowledgematerials volume (ADR-023).
+      KNOWLEDGE_AI_SECRET_KEY: ${KNOWLEDGE_AI_SECRET_KEY:-}
       AI_COMPATIBLE_BASE_URL: ${AI_COMPATIBLE_BASE_URL:-}
       AI_COMPATIBLE_NAME: ${AI_COMPATIBLE_NAME:-Other (OpenAI-compatible)}
       # Plain http only for these host names on the server's own Docker network (a self-hosted model). Empty = https only.

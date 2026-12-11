@@ -5,8 +5,9 @@ Everything the AI makes is a **draft**. Nothing is published until an admin revi
 
 ## Before you start
 
-1. **AI key.** On the server, add `OPENAI_API_KEY=…` (or `GEMINI_API_KEY`) to `.env` and redeploy. Never paste a key
-   into a chat, ticket or commit.
+1. **AI key.** In Admin → AI settings → Providers, choose **Add the key** for OpenAI (or Gemini) and paste it. It is
+   checked with the provider and stored encrypted. (A key in the server's `.env` also works.) Never paste a key into a
+   chat, ticket or commit.
 2. **Model and budget.** In Admin → AI settings, add the model, choose it for **Writing**, and set a monthly budget.
    Paid calls stay off until a budget exists.
 3. **Syllabus.** In Admin → Material Library, upload the syllabus PDF with type **Syllabus**, in a curriculum linked to

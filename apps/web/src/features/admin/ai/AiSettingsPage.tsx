@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleDashed, ListPlus, Pencil, Plus, Save } from 'lucide-react';
+import { CircleCheck, CircleDashed, KeyRound, ListPlus, Pencil, Plus, Save } from 'lucide-react';
 import { Alert, Badge, Button, Card, CheckboxField, Dialog, ErrorState, SelectField, Skeleton, TextField } from '@/components/ui';
 import type { BadgeTone } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
@@ -13,6 +13,8 @@ import {
   chooseModel,
   money,
   providerLabel,
+  removeProviderKey,
+  saveProviderKey,
   setBudget,
   taskLabel,
   updateModel,
@@ -26,6 +28,7 @@ import {
   type Budget,
   type ModelInput,
   type Provider,
+  type ProviderStatus,
   type TaskSetting,
   type UsageStatus,
 } from './api';
@@ -36,7 +39,7 @@ const message = (e: unknown) =>
   e instanceof ApiError ? (e.problem?.errors?.[0]?.message ?? e.problem?.detail ?? e.message) : 'That didn’t work. Try again.';
 
 /**
- * AI settings (AI extension Phase 5, ADR-019): which providers have keys, the models the platform may use and their
+ * AI settings (AI extension Phase 5, ADR-019, ADR-023): the providers' keys, the models the platform may use and their
  * prices, which model does each task, the spending limits, and every call made.
  */
 export function AiSettingsPage() {
@@ -60,12 +63,14 @@ export function AiSettingsPage() {
 
 function ProvidersCard() {
   const providers = useProviders();
+  const [editing, setEditing] = useState<ProviderStatus | null>(null);
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div>
         <h2 className="text-lg font-bold">Providers</h2>
         <p className="text-[14px] text-muted">
-          API keys are set on the server in <code>.env</code> only. They are never stored in the database or shown here.
+          Add each provider’s API key here. It is checked with the provider, stored encrypted, and never shown again, only its
+          last four characters. A key set on the server in <code>.env</code> is used when none is saved here.
         </p>
       </div>
       {providers.isPending ? (
@@ -75,22 +80,142 @@ function ProvidersCard() {
       ) : (
         <ul className="grid gap-3 sm:grid-cols-3" aria-label="Providers">
           {providers.data.map((p) => (
-            <li key={p.provider} className="flex min-w-0 items-start gap-3 rounded-md border border-border p-4">
-              {p.configured ? (
-                <CircleCheck aria-hidden="true" className="mt-0.5 size-5 flex-none text-success" />
-              ) : (
-                <CircleDashed aria-hidden="true" className="mt-0.5 size-5 flex-none text-muted" />
+            <li key={p.provider} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4">
+              <div className="flex min-w-0 items-start gap-3">
+                {p.configured ? (
+                  <CircleCheck aria-hidden="true" className="mt-0.5 size-5 flex-none text-success" />
+                ) : (
+                  <CircleDashed aria-hidden="true" className="mt-0.5 size-5 flex-none text-muted" />
+                )}
+                <div className="min-w-0">
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-[13px] text-muted">{keyLabel(p)}</p>
+                  {p.configured && <p className="truncate text-[12.5px] text-subtle">{p.baseUrl}</p>}
+                </div>
+              </div>
+              {p.unreadable && (
+                <p className="text-[13px] font-semibold text-warning-ink">The saved key can’t be read any more. Save it again.</p>
               )}
-              <div className="min-w-0">
-                <p className="font-semibold">{p.name}</p>
-                <p className="text-[13px] text-muted">{p.configured ? 'Key set' : 'Not configured'}</p>
-                {p.configured && <p className="truncate text-[12.5px] text-subtle">{p.baseUrl}</p>}
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={`${p.keySource === 'SAVED' ? 'Change' : 'Add'} the key: ${p.name}`}
+                  onClick={() => setEditing(p)}
+                >
+                  <KeyRound aria-hidden="true" className="size-4" />
+                  {p.keySource === 'SAVED' ? 'Change' : 'Add'} the key
+                </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
+      {editing && <KeyDialog provider={editing} onClose={() => setEditing(null)} />}
     </Card>
+  );
+}
+
+function keyLabel(p: ProviderStatus) {
+  if (p.keySource === 'SAVED') {
+    const when = p.keyUpdatedAt ? `, ${dateTime.format(new Date(p.keyUpdatedAt))}` : '';
+    return `Key saved here (…${p.keyHint ?? ''}${when})`;
+  }
+  if (p.keySource === 'ENVIRONMENT') return 'Key set in the server’s .env';
+  return 'No key';
+}
+
+function KeyDialog({ provider, onClose }: { provider: ProviderStatus; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const compatible = provider.provider === 'COMPATIBLE';
+  const [apiKey, setApiKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState(compatible ? provider.baseUrl : '');
+  const [name, setName] = useState(compatible ? provider.name : '');
+  const [test, setTest] = useState(true);
+  const [tried, setTried] = useState(false);
+  const done = () => {
+    void queryClient.invalidateQueries({ queryKey: aiKeys.all });
+    onClose();
+  };
+  const save = useMutation({
+    mutationFn: () =>
+      saveProviderKey(provider.provider, {
+        apiKey: apiKey.trim(),
+        baseUrl: compatible ? baseUrl.trim() || null : null,
+        name: compatible ? name.trim() || null : null,
+        test,
+      }),
+    onSuccess: done,
+  });
+  const remove = useMutation({ mutationFn: () => removeProviderKey(provider.provider), onSuccess: done });
+  const keyError = apiKey.trim().length < 8 ? 'Paste the API key.' : undefined;
+  const urlError = compatible && !/^https:\/\//.test(baseUrl.trim()) ? 'Enter an address starting with https://.' : undefined;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`${provider.name} API key`}
+      description="The key is checked with the provider, then stored encrypted. It is never shown again."
+      footer={
+        <>
+          {provider.keySource === 'SAVED' && (
+            <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()} className="mr-auto">
+              Remove the saved key
+            </Button>
+          )}
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="provider-key" loading={save.isPending} onClick={() => setTried(true)}>
+            Save the key
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="provider-key"
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (!keyError && !urlError) save.mutate();
+        }}
+      >
+        <TextField
+          label="API key"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={apiKey}
+          error={tried ? keyError : undefined}
+          {...(provider.keySource === 'SAVED' ? { help: `Replaces the saved key ending …${provider.keyHint ?? ''}.` } : {})}
+          onChange={(e) => setApiKey(e.target.value)}
+        />
+        {compatible && (
+          <>
+            <TextField
+              label="API address"
+              value={baseUrl}
+              placeholder="https://openrouter.ai/api/v1"
+              error={tried ? urlError : undefined}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+            <TextField label="Name shown here" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          </>
+        )}
+        <CheckboxField
+          label="Check the key with the provider first"
+          help="Off: saved without checking, for example while the provider is down."
+          checked={test}
+          onChange={(e) => setTest(e.target.checked)}
+        />
+        {(save.isError || remove.isError) && (
+          <Alert tone="error" title="Nothing was changed">
+            <p>{message(save.error ?? remove.error)}</p>
+          </Alert>
+        )}
+      </form>
+    </Dialog>
   );
 }
 
@@ -253,7 +378,9 @@ function TaskRow({
         </SelectField>
         <p className="mt-1 text-[13px] text-muted">{info?.help}</p>
         {chosen && !configured(chosen.provider) && (
-          <p className="mt-1 text-[13px] text-warning-ink">The {providerLabel(chosen.provider)} key isn’t set on the server.</p>
+          <p className="mt-1 text-[13px] text-warning-ink">
+            The {providerLabel(chosen.provider)} key isn’t set. Add it under Providers.
+          </p>
         )}
         {setting.task === 'EMBEDDING' && setting.modelId && changed && (
           <p className="mt-1 text-[13px] text-warning-ink">
