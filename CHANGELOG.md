@@ -1,5 +1,13 @@
 # Changelog
 
+## Learning and AI start on the live server (8 Dec 2026)
+
+- **Deploy adds Learning and AI itself.** A second compose file, `infra/compose/docker-compose.learning.yml`, is copied
+  to the server and merged with the server's own file, which isn't changed. It adds knowledge-service, content-service
+  and the pgvector database image. The deploy adds any missing settings to `.env` with random values (after a backup),
+  creates the two databases if needed, starts all ten services, and fails if one isn't running.
+  `docs/learning/SERVER_SETUP.md` explains it.
+
 ## Navbar Learning menu, Tabs layout and live-site fixes (7 Dec 2026)
 
 - **Navbar:** Dashboard, Exams, Learning, Pricing. Learning is a menu: All lessons, Saved lessons, and each section of
