@@ -1,13 +1,15 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -15,8 +17,11 @@
     <artifactId>exam-platform-backend</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
+
     <name>Exam platform backend</name>
-    <description>Gateway, services and shared libraries for the Leenex Labs exam platform.</description>
+    <description>
+        Gateway, services and shared libraries for the Leenex Labs exam platform.
+    </description>
 
     <modules>
         <module>libs/platform-web</module>
@@ -27,16 +32,16 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Spring Cloud 2025.1.x (Oakwood) supports Spring Boot 4.1.x from 2025.1.2 onwards. -->
-        <spring-cloud.version>2025.1.4</spring-cloud.version>
-        <springdoc.version>3.2.0</springdoc.version>
-        <!-- Security overrides of versions Spring Boot manages go here, each with its CVE numbers. CI
-             (check_pins.py) fails once a Spring Boot release manages a newer version, so remove the pin then.
-             Spring Boot 4.1.2 covers the Phase 4 pins (Tomcat 11.0.27, Jackson 3.1.7 / 2.21.7). -->
+
+        <!-- Spring ecosystem versions -->
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <springdoc.version>3.2.1</springdoc.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+
+            <!-- Spring Cloud dependency management -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -44,48 +49,64 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+
+            <!-- Shared platform library -->
             <dependency>
                 <groupId>com.leenex.exam</groupId>
                 <artifactId>platform-web</artifactId>
                 <version>${project.version}</version>
             </dependency>
+
+            <!-- Shared platform test library -->
             <dependency>
                 <groupId>com.leenex.exam</groupId>
                 <artifactId>platform-web</artifactId>
                 <version>${project.version}</version>
                 <type>test-jar</type>
             </dependency>
+
+            <!-- Springdoc OpenAPI -->
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
             </dependency>
+
         </dependencies>
     </dependencyManagement>
 
     <build>
         <plugins>
+
+            <!-- Enforce Java and Maven versions -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <executions>
                     <execution>
                         <id>enforce-toolchain</id>
-                        <goals><goal>enforce</goal></goals>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
                         <configuration>
                             <rules>
-                                <requireJavaVersion><version>[21,)</version></requireJavaVersion>
-                                <requireMavenVersion><version>[3.9,)</version></requireMavenVersion>
+                                <requireJavaVersion>
+                                    <version>[21,)</version>
+                                </requireJavaVersion>
+                                <requireMavenVersion>
+                                    <version>[3.9,)</version>
+                                </requireMavenVersion>
                             </rules>
                         </configuration>
                     </execution>
                 </executions>
             </plugin>
+
+            <!-- JUnit test timeout configuration -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- A stuck test fails after 3 minutes with its name, instead of hanging the whole build. -->
                     <properties>
                         <configurationParameters>
                             junit.jupiter.execution.timeout.default = 3 m
@@ -94,21 +115,30 @@
                     </properties>
                 </configuration>
             </plugin>
+
+            <!-- JaCoCo code coverage -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.16</version>
                 <executions>
                     <execution>
-                        <goals><goal>prepare-agent</goal></goals>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
                     </execution>
+
                     <execution>
                         <id>report</id>
                         <phase>verify</phase>
-                        <goals><goal>report</goal></goals>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>
+
         </plugins>
     </build>
+
 </project>
