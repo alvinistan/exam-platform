@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:postgres-latest
+    build: !reset null
+
+  identity-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:identity-service-latest
+    build: !reset null
+
+  catalog-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:catalog-service-latest
+    build: !reset null
+
+  assessment-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:assessment-service-latest
+    build: !reset null
+
+  learning-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:learning-service-latest
+    build: !reset null
+
+  subscription-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:subscription-service-latest
+    build: !reset null
+
+  knowledge-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:knowledge-service-latest
+    build: !reset null
+
+  content-service:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:content-service-latest
+    build: !reset null
+
+  gateway:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:gateway-latest
+    build: !reset null
+    ports: !override []
+
+  web:
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:web-latest
+    build: !reset null
+    environment:
+      SITE_ADDRESS: leenexlabs.duckdns.org
+      GATEWAY_UPSTREAM: gateway:8080
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "pidof caddy >/dev/null && test -s /srv/index.html"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  caddy_data:
+  caddy_config:
