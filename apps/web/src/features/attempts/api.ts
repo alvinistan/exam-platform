@@ -84,7 +84,15 @@ export interface Attempt {
   result: AttemptResult | null;
   /** Questions the attempt will have. An Adaptive exam gets them one at a time, so `questions` may hold fewer. */
   plannedCount: number;
+  /**
+   * Set by this client, not the server: when this copy arrived (device clock, ms). The countdown compares it with
+   * `serverNow`, so a copy kept in the cache still gives the right time left.
+   */
+  receivedAt?: number;
 }
+
+/** Stamps an attempt with the moment it arrived from the server. */
+const received = (attempt: Attempt): Attempt => ({ ...attempt, receivedAt: Date.now() });
 
 export interface AttemptSummary {
   id: string;
@@ -127,7 +135,7 @@ export const startAttempt = (input: StartInput, idempotencyKey: string, channel:
     method: 'POST',
     json: input,
     headers: { ...channel.headers(), 'Idempotency-Key': idempotencyKey },
-  });
+  }).then(received);
 
 export const saveAnswer = (
   attemptId: string,
@@ -142,12 +150,12 @@ export const saveAnswer = (
   });
 
 export const submitAttempt = (attemptId: string, channel: AttemptChannel = studentChannel) =>
-  apiFetch<Attempt>(`${channel.api}/${attemptId}/submit`, { method: 'POST', headers: channel.headers() });
+  apiFetch<Attempt>(`${channel.api}/${attemptId}/submit`, { method: 'POST', headers: channel.headers() }).then(received);
 
 export function useAttempt(id: string, channel: AttemptChannel = studentChannel) {
   return useQuery({
     queryKey: attemptKeys.one(id),
-    queryFn: ({ signal }) => apiFetch<Attempt>(`${channel.api}/${id}`, { signal, headers: channel.headers() }),
+    queryFn: ({ signal }) => apiFetch<Attempt>(`${channel.api}/${id}`, { signal, headers: channel.headers() }).then(received),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
@@ -165,6 +173,6 @@ export function useAttemptHistory(examId?: string) {
 }
 
 /** How far the client clock is from the server's, so a countdown follows the server (ADR-010). */
-export function clockOffsetMs(attempt: Pick<Attempt, 'serverNow'>, receivedAt = Date.now()): number {
+export function clockOffsetMs(attempt: Pick<Attempt, 'serverNow' | 'receivedAt'>, receivedAt = attempt.receivedAt ?? Date.now()): number {
   return new Date(attempt.serverNow).getTime() - receivedAt;
 }

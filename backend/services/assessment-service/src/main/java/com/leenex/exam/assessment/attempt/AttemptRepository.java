@@ -17,6 +17,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AttemptRepository {
 
+    /** access_reason of an attempt that exists before subscription-service has counted it. */
+    public static final String PENDING = "PENDING";
+
     public record AttemptRow(UUID id, UUID studentId, UUID examId, String examTitle, String examSlug, String mode,
                              String generation, Integer requestedCount, Integer requestedSeconds, String bank,
                              String accessReason, String configJson, String status, String finishReason,
@@ -27,6 +30,11 @@ public class AttemptRepository {
 
         public boolean finished() {
             return "SCORED".equals(status);
+        }
+
+        /** Created, but subscription-service has not yet counted it against an allowance; not playable yet. */
+        public boolean pending() {
+            return PENDING.equals(accessReason);
         }
     }
 
@@ -144,6 +152,25 @@ public class AttemptRepository {
                 .update();
     }
 
+    /** Records the access decision on a pending attempt; after this it can be played. */
+    public void grantAccess(UUID attemptId, String bank, String reason) {
+        jdbc.sql("UPDATE attempt SET bank = :bank, access_reason = :reason WHERE id = :id AND access_reason = 'PENDING'")
+                .param("bank", bank).param("reason", reason).param("id", attemptId).update();
+    }
+
+    /** Removes a pending attempt that was refused, or whose access decision failed (its questions go with it). */
+    public void deletePending(UUID attemptId) {
+        jdbc.sql("DELETE FROM attempt WHERE id = :id AND access_reason = 'PENDING'").param("id", attemptId).update();
+    }
+
+    /** Removes this student's pending attempts on an exam left behind by a start that never finished. */
+    public void deleteStalePending(UUID studentId, UUID examId, OffsetDateTime before) {
+        jdbc.sql("""
+                DELETE FROM attempt
+                WHERE student_id = :s AND exam_id = :e AND access_reason = 'PENDING' AND started_at < :before
+                """).param("s", studentId).param("e", examId).param("before", before).update();
+    }
+
     // --- reads --------------------------------------------------------------------------------------------------------
 
     public Optional<AttemptRow> find(UUID id) {
@@ -189,11 +216,11 @@ public class AttemptRepository {
     public List<AttemptRow> history(UUID studentId, UUID examId, int limit) {
         if (examId == null) {
             return jdbc.sql("SELECT " + ATTEMPT_COLUMNS + " FROM attempt a WHERE a.student_id = :s"
-                            + " ORDER BY a.started_at DESC LIMIT :limit")
+                            + " AND a.access_reason <> 'PENDING' ORDER BY a.started_at DESC LIMIT :limit")
                     .param("s", studentId).param("limit", limit).query(AttemptRepository::attempt).list();
         }
         return jdbc.sql("SELECT " + ATTEMPT_COLUMNS + " FROM attempt a WHERE a.student_id = :s AND a.exam_id = :e"
-                        + " ORDER BY a.started_at DESC LIMIT :limit")
+                        + " AND a.access_reason <> 'PENDING' ORDER BY a.started_at DESC LIMIT :limit")
                 .param("s", studentId).param("e", examId).param("limit", limit)
                 .query(AttemptRepository::attempt).list();
     }
