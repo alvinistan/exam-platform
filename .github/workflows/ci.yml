@@ -508,6 +508,8 @@ jobs:
             fi
           }
           add LEENEX_IMAGES "$LEENEX_IMAGES_FROM_CI"
+          # The site's domain. Servers set up before this setting keep the test address until it is changed.
+          add SITE_ADDRESS leenexlabs.duckdns.org
           for key in KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD KNOWLEDGE_SERVICE_CLIENT_SECRET \
                      CONTENT_SERVICE_CLIENT_SECRET CONTENT_MEDIA_SIGNING_KEY; do
             add "$key" "$(newsecret)"

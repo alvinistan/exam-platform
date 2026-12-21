@@ -40,7 +40,8 @@ services:
     image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:web-latest
     build: !reset null
     environment:
-      SITE_ADDRESS: leenexlabs.duckdns.org
+      # The public address Caddy serves and gets certificates for: SITE_ADDRESS in the server's .env.
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env (the site's domain, e.g. edubito.com)}
       GATEWAY_UPSTREAM: gateway:8080
     ports: !override
       - "80:80"
