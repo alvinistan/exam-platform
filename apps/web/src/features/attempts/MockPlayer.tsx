@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { attemptKeys, saveAnswer, submitAttempt, type Attempt, type AttemptQuestion } from './api';
 import { useAttemptChannel } from './channel';
 import { Countdown } from './Countdown';
-import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
+import { toViewQuestion, useQuestionTimer, useSaveQueue, useSecondsLeft } from './hooks';
 
 /**
  * A Mock exam with answers after submitting: a countdown from the server's end time, a question map (answered,
@@ -33,13 +33,16 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
       old ? { ...old, questions: old.questions.map((q) => (q.position === updated.position ? updated : q)) } : old,
     );
 
+  const queue = useSaveQueue();
   const save = useMutation({
-    mutationFn: (v: { position: number; selected?: string[]; flagged?: boolean }) =>
-      saveAnswer(attempt.id, v.position, {
+    mutationFn: (v: { position: number; selected?: string[]; flagged?: boolean }) => {
+      const body = {
         ...(v.selected ? { selected: v.selected } : {}),
         ...(v.flagged !== undefined ? { flagged: v.flagged } : {}),
         timeSpentMs: takeTime(),
-      }, channel),
+      };
+      return queue.run(v.position, () => saveAnswer(attempt.id, v.position, body, channel));
+    },
     onMutate: (v) => {
       // Show the choice at once; the server's answer replaces it.
       const current = attempt.questions.find((q) => q.position === v.position);
@@ -51,14 +54,21 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
         });
       }
     },
-    onSuccess: replace,
+    // A reply to an older save is not shown when a newer one for the same question is on its way.
+    onSuccess: ({ reply, superseded }) => {
+      if (!superseded) replace(reply);
+    },
     onError: (e) => {
       if (e instanceof ApiError && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'ATTEMPT_FINISHED')) setTimedOut(true);
       void queryClient.invalidateQueries({ queryKey: attemptKeys.one(attempt.id) });
     },
   });
   const finish = useMutation({
-    mutationFn: () => submitAttempt(attempt.id, channel),
+    // Answers still being saved reach the server before the paper is handed in.
+    mutationFn: async () => {
+      await queue.idle();
+      return submitAttempt(attempt.id, channel);
+    },
     onSuccess: (done) => {
       queryClient.setQueryData(attemptKeys.one(attempt.id), done);
       void queryClient.invalidateQueries({ queryKey: attemptKeys.histories() });

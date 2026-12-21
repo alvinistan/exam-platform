@@ -10,7 +10,7 @@ import { attemptKeys, saveAnswer, submitAttempt, type Attempt, type AttemptQuest
 import { useAttemptChannel } from './channel';
 import { difficultyLabels, levelLabels } from './modes';
 import { Countdown } from './Countdown';
-import { toViewQuestion, useQuestionTimer, useSecondsLeft } from './hooks';
+import { toViewQuestion, useQuestionTimer, useSaveQueue, useSecondsLeft } from './hooks';
 
 
 /**
@@ -37,8 +37,13 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
       old ? { ...old, questions: old.questions.map((q) => (q.position === updated.position ? updated : q)) } : old,
     );
 
+  const queue = useSaveQueue();
   const check = useMutation({
-    mutationFn: (selected: string[]) => saveAnswer(attempt.id, question?.position ?? 1, { selected, timeSpentMs: takeTime() }, channel),
+    mutationFn: (selected: string[]) => {
+      const position = question?.position ?? 1;
+      const body = { selected, timeSpentMs: takeTime() };
+      return queue.run(position, () => saveAnswer(attempt.id, position, body, channel)).then((r) => r.reply);
+    },
     onSuccess: (updated) => {
       replace(updated);
       // The server has chosen the next question from this answer: fetch it.
@@ -51,7 +56,11 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
     },
   });
   const finish = useMutation({
-    mutationFn: () => submitAttempt(attempt.id, channel),
+    // An answer still being checked reaches the server before the attempt is finished.
+    mutationFn: async () => {
+      await queue.idle();
+      return submitAttempt(attempt.id, channel);
+    },
     onSuccess: (done) => {
       queryClient.setQueryData(attemptKeys.one(attempt.id), done);
       void queryClient.invalidateQueries({ queryKey: attemptKeys.histories() });
