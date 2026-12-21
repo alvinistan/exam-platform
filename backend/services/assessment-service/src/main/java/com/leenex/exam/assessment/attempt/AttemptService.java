@@ -166,7 +166,7 @@ public class AttemptService {
         }
         Optional<AttemptRow> replay = attempts.byKey(studentId, key);
         if (replay.isPresent()) {
-            return new Started(view(studentId, replay.get().id()), false);
+            return replayed(studentId, replay.get());
         }
 
         AssessmentProperties.Guest guestRules = guests.settings();
@@ -200,6 +200,8 @@ public class AttemptService {
         Size size = size(in, mode);
 
         if ("MOCK".equals(in.mode())) {
+            // A start that stopped between creating its attempt and counting it must not block the next one.
+            attempts.deleteStalePending(studentId, in.examId(), now().minus(PENDING_TIMEOUT));
             Optional<UUID> active = attempts.activeMock(studentId, in.examId());
             if (active.isPresent()) {
                 finishIfDue(active.get());
@@ -233,12 +235,12 @@ public class AttemptService {
                 mode.shuffleOptions());
 
         UUID attemptId = UuidV7.generate();
-        // A guest's attempt is counted against the visit in the insert's transaction; a student's by subscription-service.
+        // A guest's attempt is counted against the visit in the insert's transaction. A student's attempt is created
+        // first, marked pending, and only then counted by subscription-service with its id: a start that loses the
+        // insert (a second mock start at the same moment, a database error) never counts an attempt, and a retry
+        // asks again for the same attempt id, which subscription-service counts once.
         Decision decision = owner.guest() ? new Decision(true, "TRIAL", "GUEST", null)
-                : access.consume(studentId, in.examId(), in.mode(), attemptId);
-        if (!decision.allowed()) {
-            throw AccessClient.refusal(decision, label(in.mode()));
-        }
+                : new Decision(true, "MAIN", AttemptRepository.PENDING, null);
 
         // A fixed set is given in full. An Adaptive exam plans its length the same way, then gets its first question
         // now and each further one after the previous answer (ADR-016).
@@ -271,14 +273,47 @@ public class AttemptService {
                 attempts.insert(attempt, questions);
             });
         } catch (DuplicateKeyException e) {
-            // A parallel start with the same key won, or a mock exam was started in parallel.
+            // A parallel start with the same key won, or a mock exam was started in parallel. Nothing was counted.
             Optional<AttemptRow> raced = attempts.byKey(studentId, key);
             if (raced.isPresent()) {
-                return new Started(view(studentId, raced.get().id()), false);
+                return replayed(studentId, raced.get());
             }
             throw new ApiException(ProblemCode.CONFLICT, "You already have a mock exam in progress for this exam.");
         }
+        if (!owner.guest()) {
+            count(studentId, in.examId(), in.mode(), attemptId);
+        }
         return new Started(view(studentId, attemptId), true);
+    }
+
+    /** How long a pending attempt may wait for its access decision before a new start clears it away. */
+    static final Duration PENDING_TIMEOUT = Duration.ofMinutes(2);
+
+    /**
+     * Asks subscription-service to count a pending attempt. Allowed: the attempt becomes playable. Refused, or no
+     * answer: the pending attempt is removed and the start fails, so nothing is played without being counted.
+     */
+    private void count(UUID studentId, UUID examId, String mode, UUID attemptId) {
+        Decision decision;
+        try {
+            decision = access.consume(studentId, examId, mode, attemptId);
+        } catch (RuntimeException e) {
+            attempts.deletePending(attemptId);
+            throw e;
+        }
+        if (!decision.allowed()) {
+            attempts.deletePending(attemptId);
+            throw AccessClient.refusal(decision, label(mode));
+        }
+        attempts.grantAccess(attemptId, decision.bank() == null ? "MAIN" : decision.bank(), decision.reason());
+    }
+
+    /** A start repeated with the same idempotency key: the attempt it made, once it has been counted. */
+    private Started replayed(UUID studentId, AttemptRow row) {
+        if (row.pending()) {
+            throw new ApiException(ProblemCode.CONFLICT, "This exam is still being started. Try again in a moment.");
+        }
+        return new Started(view(studentId, row.id()), false);
     }
 
     static final String ADAPTIVE = "USER_FRIENDLY";
@@ -412,7 +447,7 @@ public class AttemptService {
 
     public QuestionView answer(UUID studentId, UUID attemptId, int position, AnswerInput in) {
         Outcome outcome = tx.execute(s -> {
-            AttemptRow row = attempts.lock(attemptId).filter(a -> a.studentId().equals(studentId))
+            AttemptRow row = attempts.lock(attemptId).filter(a -> a.studentId().equals(studentId) && !a.pending())
                     .orElseThrow(AttemptService::notFound);
             if (row.finished()) {
                 return Outcome.FINISHED;
@@ -472,7 +507,7 @@ public class AttemptService {
     /** Finishes the attempt and returns it with its result. Submitting a finished attempt again just returns it. */
     public AttemptView submit(UUID studentId, UUID attemptId) {
         tx.executeWithoutResult(s -> {
-            AttemptRow row = attempts.lock(attemptId).filter(a -> a.studentId().equals(studentId))
+            AttemptRow row = attempts.lock(attemptId).filter(a -> a.studentId().equals(studentId) && !a.pending())
                     .orElseThrow(AttemptService::notFound);
             if (!row.finished()) {
                 OffsetDateTime now = now();
@@ -566,7 +601,7 @@ public class AttemptService {
     // --- reads --------------------------------------------------------------------------------------------------------
 
     public AttemptView view(UUID studentId, UUID attemptId) {
-        AttemptRow row = attempts.find(attemptId).filter(a -> a.studentId().equals(studentId))
+        AttemptRow row = attempts.find(attemptId).filter(a -> a.studentId().equals(studentId) && !a.pending())
                 .orElseThrow(AttemptService::notFound);
         if (dueReason(row, now()) != null) {
             finishIfDue(attemptId);

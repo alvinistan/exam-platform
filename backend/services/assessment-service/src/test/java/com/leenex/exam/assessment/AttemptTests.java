@@ -61,6 +61,8 @@ class AttemptTests {
     static final List<Map<String, Object>> QUESTIONS = new ArrayList<>();
     static final AtomicReference<Map<String, Object>> DECISION = new AtomicReference<>();
     static final List<JsonNode> DECISIONS_ASKED = new CopyOnWriteArrayList<>();
+    /** How long the stubbed subscription-service takes to answer an access decision. */
+    static final java.util.concurrent.atomic.AtomicLong DECISION_DELAY_MS = new java.util.concurrent.atomic.AtomicLong();
     static final AtomicReference<String> EXAM_STATUS = new AtomicReference<>("PUBLISHED");
     static final AtomicReference<Boolean> MOCK_FEEDBACK_IMMEDIATE = new AtomicReference<>(false);
     /** Whether the stubbed catalog says the exam is open to guests; and which catalog paths were called. */
@@ -114,6 +116,7 @@ class AttemptTests {
     void reset() {
         DECISION.set(Map.of("allowed", true, "bank", "MAIN", "reason", "FREE_ATTEMPT", "attemptsLeft", 2));
         DECISIONS_ASKED.clear();
+        DECISION_DELAY_MS.set(0);
         EXAM_STATUS.set("PUBLISHED");
         MOCK_FEEDBACK_IMMEDIATE.set(false);
         GUEST_OPEN.set(true);
@@ -718,6 +721,35 @@ class AttemptTests {
         return c;
     }
 
+    // --- reliability checks from the pre-deployment review (Dec 2026) -------------------------------------------------
+
+    /**
+     * Two mock starts for the same exam at the same moment (a double click, two tabs): only one attempt can exist, so
+     * only one free attempt or plan use may be counted. Today both starts ask subscription-service to count an attempt
+     * before the insert, and the start that loses the insert is refused without giving its use back.
+     */
+    @Test
+    void aMockStartThatIsRefusedDoesNotUseUpAnAttempt() throws Exception {
+        DECISION_DELAY_MS.set(400);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> startOne = () -> start("MOCK", List.of(HUMAN_BODY), "COUNT", 3).getStatus();
+            List<java.util.concurrent.Future<Integer>> results = pool.invokeAll(List.of(startOne, startOne));
+            List<Integer> statuses = new ArrayList<>();
+            for (java.util.concurrent.Future<Integer> f : results) {
+                statuses.add(f.get());
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        int created = jdbc.queryForObject("SELECT count(*) FROM attempt WHERE student_id = ?", Integer.class, student);
+        assertThat(created).isEqualTo(1);
+        List<String> counted = DECISIONS_ASKED.stream().filter(d -> d.get("consume").asBoolean())
+                .map(d -> d.get("attemptId").asString()).toList();
+        assertThat(counted).as("attempts counted by subscription-service vs attempts that exist").hasSize(created);
+    }
+
     private static boolean authorised(HttpExchange ex) {
         return String.valueOf(ex.getRequestHeaders().getFirst("Authorization")).startsWith("Bearer ");
     }
@@ -785,6 +817,11 @@ class AttemptTests {
                     return;
                 }
                 DECISIONS_ASKED.add(MAPPER.readTree(ex.getRequestBody().readAllBytes()));
+                try {
+                    Thread.sleep(DECISION_DELAY_MS.get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 send(ex, 200, MAPPER.writeValueAsString(DECISION.get()));
             });
             server.start();

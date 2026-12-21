@@ -11,6 +11,10 @@ updates:
     directory: /apps/web
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    groups:
+      # Tiptap packages share one exact version (each declares the others as exact peers); updating one alone breaks npm ci.
+      tiptap:
+        patterns: ["@tiptap/*"]
   # End-to-end tests (Phase 14); Playwright, its core and axe move together.
   - package-ecosystem: npm
     directory: /e2e
