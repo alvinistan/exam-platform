@@ -33,3 +33,7 @@ updates:
   - package-ecosystem: docker
     directories: ["/infra/docker", "/apps/web"]
     schedule: { interval: monthly }
+    # A PostgreSQL major upgrade needs a volume migration and a compatible pgvector build.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
