@@ -336,6 +336,8 @@ jobs:
           tags: leenex/${{ matrix.image }}:ci
           load: true
           push: false
+          # Re-run Alpine updates even when the Java base image is unchanged. Keep the Maven build cache.
+          no-cache-filters: ${{ matrix.dockerfile == 'infra/docker/service.Dockerfile' && 'runtime' || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
