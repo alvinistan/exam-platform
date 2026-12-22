@@ -35,7 +35,7 @@
 
         <!-- Spring ecosystem versions -->
         <spring-cloud.version>2026.0.1</spring-cloud.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
     </properties>
 
     <dependencyManagement>
