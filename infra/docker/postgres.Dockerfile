@@ -6,7 +6,7 @@
 # exactly as it is.
 #
 # Build (Docker Compose does this):  docker build -f infra/docker/postgres.Dockerfile -t leenex/postgres:16-pgvector .
-FROM postgres:19-alpine AS build
+FROM postgres:16-alpine AS build
 
 ARG PGVECTOR_VERSION=0.8.1
 # The commit the v0.8.1 tag points to; the build stops if the tag ever points somewhere else.
