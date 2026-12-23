@@ -3,7 +3,7 @@
 # Build from the repository root:
 #   docker build -f infra/docker/service.Dockerfile --build-arg MODULE=services/catalog-service -t catalog-service .
 
-FROM maven:3.10.0-eclipse-temurin-27 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 # The Maven cache is shared by all images; "locked" stops parallel builds (docker compose build) corrupting it.
 ARG MODULE
 WORKDIR /src
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
        done \
     && cp "$MODULE/target/$(basename "$MODULE").jar" /app.jar
 
-FROM eclipse-temurin:25-jre-alpine
+FROM eclipse-temurin:25-jre-alpine AS runtime
 ARG MODULE
 # Extra Alpine packages for one service only (knowledge-service: Tesseract OCR and fonts for rendering PDF pages).
 ARG EXTRA_APK=""
