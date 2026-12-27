@@ -89,8 +89,9 @@ published.
 
 - A deploy fails with "… is unhealthy": the lines after it in the deploy log say why. To see it again on the server, run
   `bash infra/scripts/explain-unhealthy.sh` (it only reads, and hides secrets).
-- **subscription-service** refuses to start with unsafe payment settings. In `.env`, with `SPRING_PROFILES_ACTIVE=prod`:
-  - `PAYMENT_PROVIDER` must be `PAYHERE` (the `TEST` provider is refused);
+- **Payments** in `.env`, with `SPRING_PROFILES_ACTIVE=prod`. `PAYMENT_PROVIDER=TEST` (or `NONE`) means paid checkout is
+  **off**: the site works and plans are shown, but nobody can buy one. To sell plans, set `PAYMENT_PROVIDER=PAYHERE`;
+  subscription-service then refuses to start with unsafe settings:
   - `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` must both be set;
   - live site: `PAYHERE_SANDBOX=false`, live credentials, and an `https://` `PUBLIC_BASE_URL`;
   - test site only: `PAYHERE_SANDBOX=true` with `PAYMENTS_ALLOW_SANDBOX_IN_PROD=true`. Sandbox test cards then unlock

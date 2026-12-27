@@ -97,3 +97,10 @@ The product owner chose **PayHere** (D8). How the decision is applied:
 - **Privacy**: students see only refund amounts and dates. Reasons and notes stay internal. Emails reach finance
   screens through identity-service's admin-only `/contacts` lookup, not `/names`.
 
+
+## Amendment, 27 Dec 2026: TEST under `prod` switches paid checkout off
+
+Refusing to start with the TEST provider under `prod` stopped subscription-service, and with it exam access and the
+gateway, on a server where PayHere wasn't set up yet. The service now starts and its provider is `NONE`: plans are shown,
+checkout answers 503, and the test confirmation endpoint stays closed. A plan made free by a discount code still works.
+Nobody can get a paid plan without paying, as before. The PayHere checks at start-up are unchanged.

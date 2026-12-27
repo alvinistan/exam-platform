@@ -18,8 +18,9 @@ public record SubscriptionProperties(@DefaultValue CatalogFeed catalogFeed, @Def
     /**
      * Payments (ADR-011).
      *
-     * @param provider      PAYHERE, or TEST: a clearly labelled stand-in where the student presses "pay" on our own
-     *                      page and no money moves. TEST is refused when the "prod" profile is active.
+     * @param provider      PAYHERE; TEST: a clearly labelled stand-in where the student presses "pay" on our own
+     *                      page and no money moves; or NONE: paid checkout is off. Under the "prod" profile TEST
+     *                      counts as NONE, so nobody can get a paid plan without paying.
      * @param publicBaseUrl where students reach the web app; return, cancel and notification links are built from it
      *                      (PayHere must be able to reach {@code /api/payments/webhooks/payhere} on it)
      * @param payhere       merchant settings from the PayHere dashboard
@@ -34,6 +35,15 @@ public record SubscriptionProperties(@DefaultValue CatalogFeed catalogFeed, @Def
 
         public boolean test() {
             return "TEST".equalsIgnoreCase(provider);
+        }
+
+        public boolean payHere() {
+            return "PAYHERE".equalsIgnoreCase(provider);
+        }
+
+        /** The provider in use: PAYHERE, TEST, or NONE when nothing can be paid for on this server. */
+        public String effectiveProvider(boolean prod) {
+            return payHere() ? "PAYHERE" : test() && !prod ? "TEST" : "NONE";
         }
     }
 

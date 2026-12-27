@@ -53,7 +53,8 @@ export const saleIn = (p: Pick<PublicPlan, 'salePriceLkrMinor' | 'salePriceUsdMi
 export const priceNow = (p: PublicPlan, currency: Currency) => saleIn(p, currency) ?? priceIn(p, currency);
 
 export interface PlanCatalogue {
-  provider: 'PAYHERE' | 'TEST';
+  /** NONE: paid checkout is off on this server; only a code that makes a plan free works. */
+  provider: 'PAYHERE' | 'TEST' | 'NONE';
   /** The labelled stand-in: no money moves, and every payment page says so. */
   testPayments: boolean;
   plans: PublicPlan[];

@@ -163,6 +163,14 @@ export function CheckoutPage() {
               {submitting ? 'Starting your plan…' : 'Start my plan'}
             </Button>
           </Card>
+        ) : plans.data.provider === 'NONE' ? (
+          <Card className="flex flex-col items-start gap-2 p-6 sm:p-7">
+            <h2 className="text-lg font-bold">Paid plans aren’t open yet</h2>
+            <p className="text-[14.5px] text-muted">
+              Online payment isn’t set up, so you can’t buy this plan today. Your free attempts still work, and so does a code
+              that covers the whole price.
+            </p>
+          </Card>
         ) : (
           <Card className="p-6 sm:p-7">
             <form noValidate onSubmit={form.handleSubmit((values) => go.mutate(values))} className="flex flex-col gap-5">

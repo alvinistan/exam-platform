@@ -1,6 +1,14 @@
 # Changelog
 
 
+## Paid checkout off instead of a stopped service (27 Dec 2026)
+
+- **Cause of the failed deploys since 18 Dec:** the new server runs the `prod` profile with `PAYMENT_PROVIDER=TEST`, which
+  subscription-service refused to start with. That also stopped the gateway from starting.
+- It now starts with paid checkout off: plans are shown, checkout answers 503, the checkout page says paid plans aren't
+  open yet, and test payments stay impossible in production. Setting up PayHere turns selling on.
+- A failed deploy no longer leaves the gateway and web app stopped.
+
 ## A failed deploy says why (27 Dec 2026)
 
 - When a service doesn't become healthy, the deploy log now shows its error lines and, for subscription-service, which

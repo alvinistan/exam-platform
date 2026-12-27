@@ -1,5 +1,6 @@
 package com.leenex.exam.subscription.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -26,9 +27,19 @@ class PaymentSettingsCheckTest {
     }
 
     @Test
-    void prodRefusesTheTestProvider() {
-        assertThatThrownBy(() -> check(settings("TEST", true, "https://exams.example.lk", false), env("prod")))
-                .hasMessageContaining("TEST payment provider");
+    void theTestProviderIsNeverUsedInProdButTheServiceStarts() {
+        SubscriptionProperties test = settings("TEST", true, "https://exams.example.lk", false);
+        assertThatCode(() -> check(test, env("prod"))).doesNotThrowAnyException();
+        assertThat(test.payments().effectiveProvider(true)).isEqualTo("NONE");
+        assertThat(test.payments().effectiveProvider(false)).isEqualTo("TEST");
+        SubscriptionProperties payHere = settings("PAYHERE", false, "https://exams.example.lk", false);
+        assertThat(payHere.payments().effectiveProvider(true)).isEqualTo("PAYHERE");
+    }
+
+    @Test
+    void unknownProvidersAreRefused() {
+        assertThatThrownBy(() -> check(settings("STRIPE", false, "https://exams.example.lk", false), env("prod")))
+                .hasMessageContaining("PAYHERE, TEST or NONE");
     }
 
     @Test
