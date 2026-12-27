@@ -87,6 +87,14 @@ published.
 
 ## If something goes wrong
 
+- A deploy fails with "… is unhealthy": the lines after it in the deploy log say why. To see it again on the server, run
+  `bash infra/scripts/explain-unhealthy.sh` (it only reads, and hides secrets).
+- **subscription-service** refuses to start with unsafe payment settings. In `.env`, with `SPRING_PROFILES_ACTIVE=prod`:
+  - `PAYMENT_PROVIDER` must be `PAYHERE` (the `TEST` provider is refused);
+  - `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` must both be set;
+  - live site: `PAYHERE_SANDBOX=false`, live credentials, and an `https://` `PUBLIC_BASE_URL`;
+  - test site only: `PAYHERE_SANDBOX=true` with `PAYMENTS_ALLOW_SANDBOX_IN_PROD=true`. Sandbox test cards then unlock
+    paid plans without real money, so never use this once real students pay.
 - A service doesn't become healthy: `$C logs --tail 200 content-service` (or `knowledge-service`).
 - A database login fails: compare `KNOWLEDGE_DB_PASSWORD` / `CONTENT_DB_PASSWORD` in `.env` with the newest
   `.env.backup-*`. The next deploy sets the logins' passwords to `.env` again.

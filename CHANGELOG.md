@@ -1,6 +1,13 @@
 # Changelog
 
 
+## A failed deploy says why (27 Dec 2026)
+
+- When a service doesn't become healthy, the deploy log now shows its error lines and, for subscription-service, which
+  payment settings it was given (secrets hidden). `infra/scripts/explain-unhealthy.sh` does the same by hand.
+- main now has the production server's deploy files, which were only on `deploy`.
+
+
 ## AI keys in AI settings (9 Dec 2026)
 
 - **Admin → AI settings → Providers → Add the key.** Paste an OpenAI, Gemini or OpenAI-compatible key. It is checked

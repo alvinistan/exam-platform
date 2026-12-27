@@ -454,6 +454,7 @@ jobs:
         with:
           sparse-checkout: |
             infra/compose/docker-compose.production.yml
+            infra/scripts/explain-unhealthy.sh
           sparse-checkout-cone-mode: false
 
       # Copy the production Compose override for the new EC2 host.
@@ -466,9 +467,11 @@ jobs:
           SSH_OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
                     -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
           ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
-            'mkdir -p "$HOME/exam-platform/infra/compose"'
+            'mkdir -p "$HOME/exam-platform/infra/compose" "$HOME/exam-platform/infra/scripts"'
           scp "${SSH_OPTS[@]}" infra/compose/docker-compose.production.yml \
             "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/docker-compose.production.yml"
+          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/explain-unhealthy.sh"
 
       - name: Deploy application on EC2
         env:
@@ -528,7 +531,11 @@ jobs:
           echo "Starting the database..."
           dc up -d --wait --wait-timeout 180 postgres
           echo "Updating application containers..."
-          dc up -d --remove-orphans --wait --wait-timeout 300
+          if ! dc up -d --remove-orphans --wait --wait-timeout 300 </dev/null; then
+            # Compose only says "unhealthy"; this says why (error lines only, with secrets hidden).
+            bash infra/scripts/explain-unhealthy.sh </dev/null
+            exit 1
+          fi
 
           echo "Removing unused Docker images..."
           docker image prune -af
