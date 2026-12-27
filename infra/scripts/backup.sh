@@ -15,6 +15,7 @@
 #
 # It never prints a secret and stops at the first problem. Local copies older than KEEP (default 7) are removed.
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/../.."
 
 BACKUPS="${BACKUPS:-$HOME/backups}"
@@ -82,7 +83,14 @@ step "5/5 Manifest"
 {
   echo "backup $STAMP"
   echo "host $(hostname)"
-  echo "commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  # The server files are copied by CI; its Git checkout may not point at the deployed release.
+  if [ -z "${PG_LOCAL:-}" ] && [ -f infra/compose/docker-compose.production.yml ]; then
+    release=$(dc config --images | sed -n 's/.*:postgres-\([0-9a-f]\{40\}\)$/\1/p')
+    [ -n "$release" ] || die "cannot identify the pinned release"
+    echo "commit $release"
+  else
+    echo "commit $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  fi
   if [ -z "${PG_LOCAL:-}" ]; then
     dc images --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | sed 's/^/image /' || true
   fi
