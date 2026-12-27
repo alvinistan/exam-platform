@@ -8,7 +8,7 @@ name: CI and Deploy
 # every push to main and deploy.
 on:
   push:
-    branches: [main, deploy]
+    branches: [main, deploy, 'release-hardening/**']
   workflow_dispatch:
 
 permissions:
@@ -261,6 +261,34 @@ jobs:
         if: always()
         run: $COMPOSE down -v
 
+  # Validate the actual production override without contacting a server.
+  production-config:
+    name: Production Compose validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Assert production policy
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          LEENEX_IMAGES: example/leenex-platform
+          SITE_ADDRESS: edubito.example
+          PUBLIC_BASE_URL: https://edubito.example
+          IDENTITY_JWT_SIGNING_KEYS: '{"keys":[]}'
+          CATALOG_MEDIA_SIGNING_KEY: ci-only-media-signing-key-placeholder
+          CONTENT_MEDIA_SIGNING_KEY: ci-only-media-signing-key-placeholder
+          PAYMENT_PROVIDER: NONE
+        run: |
+          set -euo pipefail
+          for k in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD CATALOG_DB_PASSWORD ASSESSMENT_DB_PASSWORD \
+                   LEARNING_DB_PASSWORD KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD BILLING_DB_PASSWORD \
+                   SUBSCRIPTION_SERVICE_CLIENT_SECRET ASSESSMENT_SERVICE_CLIENT_SECRET; do
+            echo "$k=$(openssl rand -hex 24)" >> .env
+          done
+          docker compose --env-file .env -f infra/compose/docker-compose.yml \
+            -f infra/compose/docker-compose.production.yml config --format json \
+            | python3 infra/scripts/validate-production.py "$RELEASE_SHA"
+
   # 7. Build, scan and publish Docker images
   images:
     name: Image ${{ matrix.image }}
@@ -271,6 +299,7 @@ jobs:
       - database
       - security-scan
       - e2e
+      - production-config
 
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -453,12 +482,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: |
-            infra/compose/docker-compose.production.yml
+            infra/compose
             infra/scripts/explain-unhealthy.sh
+            infra/scripts/add-knowledge-database.sh
+            infra/scripts/add-content-database.sh
+            infra/scripts/smoke-check.sh
+            infra/scripts/validate-production.py
           sparse-checkout-cone-mode: false
 
-      # Copy the production Compose override for the new EC2 host.
-      - name: Copy the production Compose file
+      # Copy the same base and override used in CI, preserving the previous configuration.
+      - name: Synchronise production configuration
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
@@ -467,11 +500,14 @@ jobs:
           SSH_OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
                     -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
           ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
-            'mkdir -p "$HOME/exam-platform/infra/compose" "$HOME/exam-platform/infra/scripts"'
-          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.production.yml \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/docker-compose.production.yml"
-          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/explain-unhealthy.sh"
+            'set -eu; cd "$HOME/exam-platform"; umask 077; mkdir -p infra/compose infra/scripts release-config-backups; stamp=$(date -u +%Y%m%d%H%M%S); tar -czf "release-config-backups/$stamp.tar.gz" infra/compose .env'
+          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.yml infra/compose/docker-compose.production.yml \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
+          scp "${SSH_OPTS[@]}" -r infra/compose/postgres-init \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
+          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh infra/scripts/add-knowledge-database.sh \
+            infra/scripts/add-content-database.sh infra/scripts/smoke-check.sh infra/scripts/validate-production.py \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/"
 
       - name: Deploy application on EC2
         env:
@@ -488,7 +524,7 @@ jobs:
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             -o BatchMode=yes \
             "$EC2_USER@$EC2_HOST" \
-            "LEENEX_IMAGES_FROM_CI='$DOCKERHUB_USERNAME/leenex-platform' bash -s" <<'REMOTE'
+            "LEENEX_IMAGES_FROM_CI='$DOCKERHUB_USERNAME/leenex-platform' RELEASE_SHA='$GITHUB_SHA' bash -s" <<'REMOTE'
 
           set -euo pipefail
 
@@ -513,15 +549,15 @@ jobs:
             fi
           }
           add LEENEX_IMAGES "$LEENEX_IMAGES_FROM_CI"
-          # The site's domain. Servers set up before this setting keep the test address until it is changed.
-          add SITE_ADDRESS leenexlabs.duckdns.org
+          export LEENEX_IMAGES="$LEENEX_IMAGES_FROM_CI"
+          # SITE_ADDRESS and PUBLIC_BASE_URL must already be explicitly configured.
           for key in KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD KNOWLEDGE_SERVICE_CLIENT_SECRET \
                      CONTENT_SERVICE_CLIENT_SECRET CONTENT_MEDIA_SIGNING_KEY; do
             add "$key" "$(newsecret)"
           done
 
           echo "Checking Docker Compose configuration..."
-          dc config --quiet
+          dc config --format json | python3 infra/scripts/validate-production.py "$RELEASE_SHA"
 
           echo "Pulling new Docker Hub images..."
           dc pull
@@ -530,6 +566,8 @@ jobs:
           # two new databases. The scripts only create what is missing, so this is safe on every deploy.
           echo "Starting the database..."
           dc up -d --wait --wait-timeout 180 postgres
+          dc exec -T postgres sh -s < infra/scripts/add-knowledge-database.sh
+          dc exec -T postgres sh -s < infra/scripts/add-content-database.sh
           echo "Updating application containers..."
           if ! dc up -d --remove-orphans --wait --wait-timeout 300 </dev/null; then
             # Compose only says "unhealthy"; this says why (error lines only, with secrets hidden).
@@ -540,10 +578,12 @@ jobs:
             exit 1
           fi
 
-          echo "Removing unused Docker images..."
-          docker image prune -af
+          echo "Checking the public site..."
+          public_url=$(dc config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["identity-service"]["environment"]["PUBLIC_BASE_URL"])')
+          public_host=$(python3 -c 'from urllib.parse import urlsplit; import sys; print(urlsplit(sys.argv[1]).hostname)' "$public_url")
+          SMOKE_RESOLVE="$public_host:443:127.0.0.1" bash infra/scripts/smoke-check.sh "$public_url"
+          bash infra/scripts/smoke-check.sh "$public_url"
 
-          echo "Deployment completed."
           dc ps
 
           running=$(dc ps --status running --services)
@@ -556,5 +596,10 @@ jobs:
             echo "::error::Not running on the server:$missing. See docs/learning/SERVER_SETUP.md."
             exit 1
           fi
+
+          # Record only after every check passes. Keep previous images for rollback.
+          sed -i '/^RELEASE_SHA=/d; /^LEENEX_IMAGES=/d' .env
+          printf '\nRELEASE_SHA=%s\nLEENEX_IMAGES=%s\n' "$RELEASE_SHA" "$LEENEX_IMAGES" >> .env
+          echo "Deployment completed."
 
           REMOTE

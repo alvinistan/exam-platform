@@ -1,43 +1,72 @@
+# Production only. All images must be from one verified release.
+x-prod-env: &prod-env
+  SPRING_PROFILES_ACTIVE: prod
+  SWAGGER_UI_ENABLED: "false"
+
 services:
   postgres:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:postgres-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:postgres-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
 
   identity-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:identity-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:identity-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set the HTTPS public URL}
+      IDENTITY_JWT_SIGNING_KEYS: ${IDENTITY_JWT_SIGNING_KEYS:?set persistent signing keys}
 
   catalog-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:catalog-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:catalog-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
+      CATALOG_MEDIA_SIGNING_KEY: ${CATALOG_MEDIA_SIGNING_KEY:?set a persistent media signing key}
 
   assessment-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:assessment-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:assessment-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
 
   learning-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:learning-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:learning-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
 
   subscription-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:subscription-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:subscription-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set the HTTPS public URL}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-NONE}
+      PAYHERE_SANDBOX: ${PAYHERE_SANDBOX:-false}
+      PAYMENTS_ALLOW_SANDBOX_IN_PROD: "false"
 
   knowledge-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:knowledge-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:knowledge-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
 
   content-service:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:content-service-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:content-service-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
+      CONTENT_MEDIA_SIGNING_KEY: ${CONTENT_MEDIA_SIGNING_KEY:?set a persistent media signing key}
 
   gateway:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:gateway-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:gateway-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
+    environment:
+      <<: *prod-env
     ports: !override []
 
   web:
-    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:web-latest
+    image: ${LEENEX_IMAGES:?set LEENEX_IMAGES in .env}:web-${RELEASE_SHA:?set RELEASE_SHA to the verified Git commit}
     build: !reset null
     environment:
       # The public address Caddy serves and gets certificates for: SITE_ADDRESS in the server's .env.
