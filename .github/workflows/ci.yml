@@ -369,7 +369,7 @@ jobs:
           esac
 
       - name: Login to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+        if: github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -379,7 +379,7 @@ jobs:
             --password-stdin
 
       - name: Publish Docker Hub images
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+        if: github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
@@ -396,7 +396,7 @@ jobs:
           docker push "$COMMIT"
 
       - name: Logout from Docker Hub
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+        if: always() && github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: docker logout
 
   # 8. Deploy to EC2 after all image jobs succeed
@@ -406,7 +406,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+    if: github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
 
     steps:
       - name: Configure SSH
@@ -453,13 +453,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: |
-            infra/compose/docker-compose.learning.yml
-            infra/scripts
+            infra/compose/docker-compose.production.yml
+            infra/scripts/explain-unhealthy.sh
           sparse-checkout-cone-mode: false
 
-      # The server keeps its own docker-compose.yml (its domain, HTTPS, Docker Hub images). Learning and AI are added
-      # by a second file from the repo, merged on top of it, so nothing in the server's own file changes.
-      - name: Copy the Learning compose file and database scripts
+      # Copy the production Compose override for the new EC2 host.
+      - name: Copy the production Compose file
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
@@ -469,10 +468,10 @@ jobs:
                     -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
           ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
             'mkdir -p "$HOME/exam-platform/infra/compose" "$HOME/exam-platform/infra/scripts"'
-          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.learning.yml \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/docker-compose.learning.yml"
-          scp "${SSH_OPTS[@]}" infra/scripts/add-knowledge-database.sh infra/scripts/add-content-database.sh \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/"
+          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.production.yml \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/docker-compose.production.yml"
+          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/explain-unhealthy.sh"
 
       - name: Deploy application on EC2
         env:
@@ -496,7 +495,7 @@ jobs:
           cd "$HOME/exam-platform"
           dc() {
             docker compose --env-file .env \
-              -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.learning.yml "$@"
+              -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.production.yml "$@"
           }
 
           # Settings Learning and AI need. Existing values are never changed; missing ones are added with new
@@ -514,6 +513,8 @@ jobs:
             fi
           }
           add LEENEX_IMAGES "$LEENEX_IMAGES_FROM_CI"
+          # The site's domain. Servers set up before this setting keep the test address until it is changed.
+          add SITE_ADDRESS leenexlabs.duckdns.org
           for key in KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD KNOWLEDGE_SERVICE_CLIENT_SECRET \
                      CONTENT_SERVICE_CLIENT_SECRET CONTENT_MEDIA_SIGNING_KEY; do
             add "$key" "$(newsecret)"
@@ -529,17 +530,12 @@ jobs:
           # two new databases. The scripts only create what is missing, so this is safe on every deploy.
           echo "Starting the database..."
           dc up -d --wait --wait-timeout 180 postgres
-          dc exec -T postgres sh -s < infra/scripts/add-knowledge-database.sh
-          dc exec -T postgres sh -s < infra/scripts/add-content-database.sh
-          # Keep the two logins' passwords the same as .env (the source of truth), in case a role was made earlier.
-          dc exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres \
-            -v k="$KNOWLEDGE_DB_PASSWORD" -v c="$CONTENT_DB_PASSWORD"' <<'SQL'
-          SELECT format('ALTER ROLE knowledge_svc PASSWORD %L', :'k') \gexec
-          SELECT format('ALTER ROLE content_svc PASSWORD %L', :'c') \gexec
-          SQL
-
           echo "Updating application containers..."
-          dc up -d --remove-orphans --wait --wait-timeout 300
+          if ! dc up -d --remove-orphans --wait --wait-timeout 300 </dev/null; then
+            # Compose only says "unhealthy"; this says why (error lines only, with secrets hidden).
+            bash infra/scripts/explain-unhealthy.sh </dev/null
+            exit 1
+          fi
 
           echo "Removing unused Docker images..."
           docker image prune -af

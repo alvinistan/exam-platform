@@ -40,6 +40,29 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml exec -T postg
   | gzip > ~/backups/before-learning.sql.gz
 ```
 
+## Changing the site's domain
+
+The address Caddy serves, and gets HTTPS certificates for, is `SITE_ADDRESS` in the server's `.env`. The deploy adds
+`SITE_ADDRESS=leenexlabs.duckdns.org` when it is missing, so a server set up before this setting keeps the test
+address. To move to the production domain (for example edubito.com):
+
+1. Point the domain's DNS A record at the server's static IP and wait until `dig +short edubito.com` shows it.
+   Ports 80 and 443 must be open so Caddy can get the certificate.
+2. In `.env` on the server set both addresses together:
+   - `SITE_ADDRESS=edubito.com` (several names: `SITE_ADDRESS=edubito.com, www.edubito.com`)
+   - `PUBLIC_BASE_URL=https://edubito.com` (identity-service uses it for the Google sign-in return address,
+     subscription-service for the PayHere return and notify addresses)
+3. In Google Cloud Console, add `https://edubito.com` to the OAuth client's authorised JavaScript origins and the
+   matching redirect URI, and add the domain to the consent screen's authorised domains.
+4. In the PayHere merchant portal, add the new domain. PayHere issues a merchant secret for each domain, so put the
+   new domain's secret in `.env` as `PAYHERE_MERCHANT_SECRET`.
+5. Run the deploy (push to `deploy`, or run the workflow on that branch), or restart by hand:
+   `docker compose --env-file .env -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.production.yml up -d web identity-service subscription-service`
+6. Check `infra/scripts/smoke-check.sh https://edubito.com`, then sign in with Google and open a checkout.
+
+Keep the old name working for a while by listing both in `SITE_ADDRESS` (Caddy gets a certificate for each), and
+only remove it once Google sign-in and PayHere work on the new domain.
+
 ## Running Compose by hand on the server
 
 Always name both files:
@@ -64,6 +87,14 @@ published.
 
 ## If something goes wrong
 
+- A deploy fails with "… is unhealthy": the lines after it in the deploy log say why. To see it again on the server, run
+  `bash infra/scripts/explain-unhealthy.sh` (it only reads, and hides secrets).
+- **subscription-service** refuses to start with unsafe payment settings. In `.env`, with `SPRING_PROFILES_ACTIVE=prod`:
+  - `PAYMENT_PROVIDER` must be `PAYHERE` (the `TEST` provider is refused);
+  - `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` must both be set;
+  - live site: `PAYHERE_SANDBOX=false`, live credentials, and an `https://` `PUBLIC_BASE_URL`;
+  - test site only: `PAYHERE_SANDBOX=true` with `PAYMENTS_ALLOW_SANDBOX_IN_PROD=true`. Sandbox test cards then unlock
+    paid plans without real money, so never use this once real students pay.
 - A service doesn't become healthy: `$C logs --tail 200 content-service` (or `knowledge-service`).
 - A database login fails: compare `KNOWLEDGE_DB_PASSWORD` / `CONTENT_DB_PASSWORD` in `.env` with the newest
   `.env.backup-*`. The next deploy sets the logins' passwords to `.env` again.
