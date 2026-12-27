@@ -2,6 +2,8 @@ package com.leenex.exam.subscription.config;
 
 import com.leenex.exam.platform.security.ApiAuthorizationRules;
 import java.time.Clock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +17,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableConfigurationProperties(SubscriptionProperties.class)
 public class SubscriptionConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(SubscriptionConfig.class);
 
     /** Anyone browsing the catalogue may ask which exams are free; signed-in callers also get their own status. */
     @Bean
@@ -31,21 +35,22 @@ public class SubscriptionConfig {
     }
 
     /**
-     * Refuses to start with payment settings that would be unsafe: the TEST stand-in under the "prod" profile, PayHere
-     * without merchant credentials, the PayHere sandbox under "prod" (test cards would buy real access), or live
-     * PayHere without HTTPS (ADR-011).
+     * Refuses to start with payment settings that would be unsafe: PayHere without merchant credentials, the PayHere
+     * sandbox under "prod" (test cards would buy real access), or live PayHere without HTTPS (ADR-011). The TEST
+     * stand-in under "prod" switches paid checkout off instead: refusing to start took exam access down as well.
      */
     @Bean
     ApplicationRunner paymentSettingsCheck(SubscriptionProperties properties, Environment environment) {
         SubscriptionProperties.Payments p = properties.payments();
         boolean prod = environment.acceptsProfiles(Profiles.of("prod"));
-        if (!p.test() && !"PAYHERE".equalsIgnoreCase(p.provider())) {
-            throw new IllegalStateException("subscription.payments.provider must be PAYHERE or TEST");
+        if (!p.test() && !p.payHere() && !"NONE".equalsIgnoreCase(p.provider())) {
+            throw new IllegalStateException("subscription.payments.provider must be PAYHERE, TEST or NONE");
         }
-        if (p.test() && prod) {
-            throw new IllegalStateException("The TEST payment provider is not allowed with the prod profile");
+        if ("NONE".equals(p.effectiveProvider(prod))) {
+            log.warn("Paid checkout is OFF: no payment provider is set up (PAYMENT_PROVIDER={}{}). Set PAYMENT_PROVIDER="
+                    + "PAYHERE with its merchant ID and secret to sell plans.", p.provider(), prod ? ", prod profile" : "");
         }
-        if (!p.test()) {
+        if (p.payHere()) {
             if (isBlank(p.payhere().merchantId()) || isBlank(p.payhere().merchantSecret())) {
                 throw new IllegalStateException("PAYHERE needs PAYHERE_MERCHANT_ID and PAYHERE_MERCHANT_SECRET");
             }

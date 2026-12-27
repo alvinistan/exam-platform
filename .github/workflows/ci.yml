@@ -534,6 +534,9 @@ jobs:
           if ! dc up -d --remove-orphans --wait --wait-timeout 300 </dev/null; then
             # Compose only says "unhealthy"; this says why (error lines only, with secrets hidden).
             bash infra/scripts/explain-unhealthy.sh </dev/null
+            # Compose leaves gateway and web stopped when a service they wait for fails. Start them anyway, so the
+            # rest of the site keeps working.
+            dc up -d --no-deps gateway web </dev/null || true
             exit 1
           fi
 

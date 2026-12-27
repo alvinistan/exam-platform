@@ -160,6 +160,14 @@ describe('plans page', () => {
 });
 
 describe('checkout', () => {
+  it('says paid plans aren’t open when payments are off, and asks for no details', async () => {
+    mockApi({ ...signedIn(), 'GET /api/plans': () => jsonResponse({ ...catalogue(), provider: 'NONE' }) });
+    renderRoute('/checkout/p3');
+    expect(await screen.findByRole('heading', { name: 'Paid plans aren’t open yet' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Pay / })).not.toBeInTheDocument();
+  });
+
   it('prefills the student’s details, checks them, and sends PayHere a signed form', async () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     const fetchMock = mockApi({

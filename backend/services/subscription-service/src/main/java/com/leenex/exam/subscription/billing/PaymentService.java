@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,23 +46,26 @@ public class PaymentService {
     private final Payments payments;
     private final Pricing pricing;
     private final SubscriptionProperties.Payments settings;
+    private final String provider;
     private final AuditLog audit;
     private final JsonMapper json;
     private final Clock clock;
 
     public PaymentService(Plans plans, Payments payments, Pricing pricing, SubscriptionProperties properties,
-                          AuditLog audit, JsonMapper json, Clock clock) {
+                          AuditLog audit, JsonMapper json, Clock clock, Environment environment) {
         this.plans = plans;
         this.payments = payments;
         this.pricing = pricing;
         this.settings = properties.payments();
+        this.provider = settings.effectiveProvider(environment.acceptsProfiles(Profiles.of("prod")));
         this.audit = audit;
         this.json = json;
         this.clock = clock;
     }
 
+    /** PAYHERE, TEST, or NONE when paid checkout is off. */
     public String provider() {
-        return settings.test() ? "TEST" : "PAYHERE";
+        return provider;
     }
 
     // --- checkout -----------------------------------------------------------------------------------------------------
@@ -90,6 +95,9 @@ public class PaymentService {
                     .orElseThrow(() -> new ApiException(ProblemCode.NOT_FOUND, "This plan isn't available."));
             Pricing.Quote price = pricing.quote(studentId, plan, currency, code, clock.instant(), true);
             String provider = price.totalMinor() == 0 ? "FREE" : provider();
+            if ("NONE".equals(provider)) {
+                throw paymentsOff();
+            }
             if ("PAYHERE".equals(provider) && customer == null) {
                 throw Requests.invalid("customer", "PayHere needs your name, email, phone and address");
             }
@@ -164,6 +172,10 @@ public class PaymentService {
             return new Checkout(tx.id(), tx.provider(), tx.status(), URI.create(base + "/checkout/return?tx=" + tx.id()),
                     "GET", Map.of());
         }
+        if ("NONE".equals(provider)) {
+            // Started before payments were switched off.
+            throw paymentsOff();
+        }
         if ("TEST".equals(tx.provider())) {
             return new Checkout(tx.id(), tx.provider(), tx.status(), URI.create(base + "/checkout/test/" + tx.id()), "GET",
                     Map.of());
@@ -193,6 +205,10 @@ public class PaymentService {
         return new Checkout(tx.id(), tx.provider(), tx.status(), payhere.checkoutUrl(), "POST", f);
     }
 
+    private static ApiException paymentsOff() {
+        return new ApiException(ProblemCode.SERVICE_UNAVAILABLE, "Paid plans can't be bought yet. Please try again later.");
+    }
+
     // --- PayHere notifications ----------------------------------------------------------------------------------------
 
     /**
@@ -201,7 +217,7 @@ public class PaymentService {
      */
     public Notification verifyPayHere(Map<String, String> p) {
         SubscriptionProperties.PayHere payhere = settings.payhere();
-        if (settings.test() || payhere.merchantId() == null || !payhere.merchantId().equals(p.get("merchant_id"))) {
+        if (!settings.payHere() || payhere.merchantId() == null || !payhere.merchantId().equals(p.get("merchant_id"))) {
             return null;
         }
         String orderId = p.getOrDefault("order_id", "");

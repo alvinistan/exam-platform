@@ -87,7 +87,7 @@ paths:
                 type: object
                 required: [provider, testPayments, plans]
                 properties:
-                  provider: { type: string, enum: [PAYHERE, TEST] }
+                  provider: { type: string, enum: [PAYHERE, TEST, NONE], description: 'NONE: paid checkout is off (503 at checkout); plans made free by a code still work.' }
                   testPayments: { type: boolean, description: 'True for the labelled TEST stand-in: no money moves and pages must say so.' }
                   plans: { type: array, items: { $ref: '#/components/schemas/PublicPlan' } }
         '429':
