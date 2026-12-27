@@ -9,10 +9,12 @@ BASE="${1:-http://localhost:8088}"
 BASE="${BASE%/}"
 pass=0
 fail=0
+CURL_OPTS=()
+[ -z "${SMOKE_RESOLVE:-}" ] || CURL_OPTS+=(--resolve "$SMOKE_RESOLVE")
 
 check() { # name expected-status path
   local got
-  got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$3")
+  got=$(curl "${CURL_OPTS[@]}" -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE$3")
   if [ "$got" = "$2" ]; then
     echo "PASS  $1 ($3 → $got)"
     pass=$((pass + 1))
@@ -37,7 +39,7 @@ check "Lessons need a sign-in"                 401 /api/lessons/subtopics/000000
 check "internal routes are not exposed"        404 /api/internal/events
 
 if [ -z "${SKIP_HEADERS:-}" ]; then
-  headers=$(curl -s -D - -o /dev/null --max-time 20 "$BASE/")
+  headers=$(curl "${CURL_OPTS[@]}" -s -D - -o /dev/null --max-time 20 "$BASE/")
   for h in "content-security-policy: default-src 'self'" "x-content-type-options: nosniff" "referrer-policy: strict-origin-when-cross-origin"; do
     if grep -qi "^${h}" <<<"$headers"; then
       echo "PASS  header ${h%%:*}"

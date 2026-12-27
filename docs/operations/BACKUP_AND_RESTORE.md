@@ -49,6 +49,8 @@ Either let the backup keep it encrypted (below), or keep a copy in a password ma
 
 The newest 7 backups stay on the server (`KEEP=` to change). S3 keeps its own copies under its lifecycle rules.
 
+Run the pre-release backup with writes paused (maintenance window), so the row-count manifest and file archives correspond to the dumps. The backup is not a cross-database atomic snapshot while students/admins are writing.
+
 **What a nightly backup does not cover.** Anything after the last backup is lost if the server fails: up to a day of
 attempts and payments. Continuous database backup (WAL archiving, section 7 of the infrastructure proposal) closes that
 gap and is the next step after this.
@@ -82,7 +84,7 @@ on the spare server:
 
 - set `SITE_ADDRESS_OVERRIDE` when running the restore (below) so the copy does not ask for the real domain's
   certificate;
-- blank `PAYHERE_MERCHANT_SECRET` and `PAYHERE_APP_SECRET`, and set `PAYHERE_SANDBOX=true`;
+- set `PAYMENT_PROVIDER=NONE`, blank `PAYHERE_MERCHANT_SECRET` and `PAYHERE_APP_SECRET`, and disable sandbox;
 - blank `OPENAI_API_KEY`, `GEMINI_API_KEY` and `AI_COMPATIBLE_API_KEY`, and do not start AI jobs (keys saved in AI
   settings are restored too, so leave AI settings alone);
 - leave `PUBLIC_BASE_URL` pointing at the spare server's address.
@@ -91,8 +93,7 @@ Steps:
 
 1. Note the time of the backup you will restore (from its folder name) and the time you start.
 2. Make the spare server, install Docker, clone and check out the manifest's commit, and `docker login` if the
-   images are private. The production images are tagged `latest`; the manifest lists the image IDs the backed-up
-   server ran, so check `docker compose images` matches them when the rehearsal is not right after a deploy.
+   images are private. Set `RELEASE_SHA` to the full commit in the manifest, and verify `docker compose images` matches the recorded image IDs.
 3. Copy the backup, then decrypt only `.env` first to edit it as above:
 
    ```bash
@@ -102,10 +103,10 @@ Steps:
 4. Restore, with the spare server's address:
 
    ```bash
-   SITE_ADDRESS_OVERRIDE="http://<spare server IP>" infra/scripts/restore.sh ~/BACKUP
+   SITE_ADDRESS_OVERRIDE="restore.example.com" infra/scripts/restore.sh ~/BACKUP
    ```
 
-5. Check: `infra/scripts/smoke-check.sh http://<spare server IP>`; sign in as admin (Google sign-in needs the
+5. Check: `infra/scripts/smoke-check.sh https://restore.example.com`; sign in as admin (Google sign-in needs the
    spare's address in the OAuth client, or skip this and check through the database); open an exam, a question with a
    picture, a study material and a lesson; open one student's attempt history and a payment.
 6. Record the results in the sheet below, then delete the spare server and its snapshots.
