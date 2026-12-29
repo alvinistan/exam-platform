@@ -61,10 +61,10 @@ describe('free attempts for students', () => {
       'GET /api/access/exams': () => jsonResponse({ [FREE_ID]: visitorView }),
     });
     renderRoute('/exams/nursing-licensure');
-    const practice = (await screen.findByRole('heading', { level: 3, name: 'Practice' })).closest('li') as HTMLElement;
+    const practice = (await screen.findByRole('heading', { level: 3, name: 'Topic Practice' })).closest('li') as HTMLElement;
     expect(await within(practice).findByText('3 free attempts')).toBeInTheDocument();
     expect(within(practice).getByRole('button', { name: 'Sign in to start' })).toBeInTheDocument();
-    const mock = screen.getByRole('heading', { level: 3, name: 'Mock exam' }).closest('li') as HTMLElement;
+    const mock = screen.getByRole('heading', { level: 3, name: 'Timed Mock Exam' }).closest('li') as HTMLElement;
     expect(within(mock).getByText('1 free attempt')).toBeInTheDocument();
   });
 
@@ -79,10 +79,10 @@ describe('free attempts for students', () => {
         }),
     });
     renderRoute('/exams/nursing-licensure');
-    const practice = (await screen.findByRole('heading', { level: 3, name: 'Practice' })).closest('li') as HTMLElement;
+    const practice = (await screen.findByRole('heading', { level: 3, name: 'Topic Practice' })).closest('li') as HTMLElement;
     expect(await within(practice).findByText('2 of 3 free attempts left')).toBeInTheDocument();
     expect(within(practice).getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/exams/nursing-licensure/start/practice');
-    const mock = screen.getByRole('heading', { level: 3, name: 'Mock exam' }).closest('li') as HTMLElement;
+    const mock = screen.getByRole('heading', { level: 3, name: 'Timed Mock Exam' }).closest('li') as HTMLElement;
     expect(within(mock).getByText('Free attempts used (1 of 1)')).toBeInTheDocument();
     expect(within(mock).getByRole('button', { name: 'Needs a plan' })).toBeDisabled();
     expect(within(mock).getByText('Premium')).toBeInTheDocument();

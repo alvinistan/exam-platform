@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Check, CircleCheck, CircleX, X } from 'lucide-react';
 import { RichContent } from '@/components/ui/RichContent';
 import { cn } from '@/lib/cn';
@@ -31,6 +31,8 @@ interface QuestionViewProps {
   selected: string[];
   onSelect?: (labels: string[]) => void;
   number?: number;
+  /** Shown between the options and the explanation once the answer is checked. */
+  verdict?: ReactNode;
 }
 
 /**
@@ -38,7 +40,7 @@ interface QuestionViewProps {
  * HTML here is server-sanitised question text (or editor output in the admin preview); formulas are typeset by KaTeX. Right and wrong are shown
  * with words and icons as well as colour.
  */
-export function QuestionView({ question, mode, selected, onSelect, number }: QuestionViewProps) {
+export function QuestionView({ question, mode, selected, onSelect, number, verdict }: QuestionViewProps) {
   const groupId = useId();
   const multi = question.answerType === 'MULTI';
   const review = mode === 'review';
@@ -74,7 +76,7 @@ export function QuestionView({ question, mode, selected, onSelect, number }: Que
               aria-disabled={review || undefined}
               onClick={() => choose(o.label)}
               className={cn(
-                'flex w-full items-start gap-3 rounded-md border bg-surface px-4 py-3 text-left transition-colors',
+                'flex min-h-14 w-full items-start gap-3 rounded-md border bg-surface px-4 py-3.5 text-left transition-colors',
                 !review && 'hover:border-primary',
                 !review && isSelected && 'border-primary bg-primary-soft',
                 !review && !isSelected && 'border-border-strong',
@@ -96,12 +98,12 @@ export function QuestionView({ question, mode, selected, onSelect, number }: Que
                 {right ? <Check className="size-4" /> : wrongPick ? <X className="size-4" /> : o.label}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-2">
-                <RichContent as="span" html={o.bodyHtml} className="rich-text text-[15.5px] text-ink" />
+                <RichContent as="span" html={o.bodyHtml} className="rich-text text-[16px] text-ink" />
                 {o.mediaUrl && <img src={o.mediaUrl} alt={o.mediaAlt ?? ''} className="max-h-48 max-w-full self-start rounded-sm" />}
                 {review && (right || wrongPick || isSelected) && (
                   <span className={cn('flex items-center gap-1.5 text-[13px] font-semibold', right ? 'text-success-ink' : 'text-danger-ink')}>
                     {right ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleX aria-hidden="true" className="size-4" />}
-                    {right && isSelected ? 'Correct — your answer' : right ? 'Correct answer' : 'Your answer — incorrect'}
+                    {right && isSelected ? 'Your answer · Correct' : right ? 'Correct answer' : 'Your answer · Incorrect'}
                   </span>
                 )}
               </span>
@@ -111,18 +113,20 @@ export function QuestionView({ question, mode, selected, onSelect, number }: Que
         })}
       </div>
 
+      {review && verdict}
+
       {review && (question.explanationHtml || question.keyPoints?.length || question.definitions?.length) ? (
-        <div className="flex flex-col gap-4 rounded-md border border-border bg-[#fafbfc] p-4">
+        <div className="flex flex-col gap-4 rounded-md border border-border bg-bg p-4 sm:p-5">
           {question.explanationHtml && (
             <section className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-bold">Explanation</h3>
-              <RichContent html={question.explanationHtml} className="rich-text text-[15px] text-ink-2" />
+              <h3 className="text-[15px] font-bold">Why this answer is correct</h3>
+              <RichContent html={question.explanationHtml} className="rich-text text-[16px] leading-relaxed text-ink-2" />
             </section>
           )}
           {question.keyPoints && question.keyPoints.length > 0 && (
             <section className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-bold">Key points</h3>
-              <ul className="list-disc pl-5 text-[15px] text-ink-2">
+              <h3 className="text-[15px] font-bold">Key points to remember</h3>
+              <ul className="list-disc pl-5 text-[16px] leading-relaxed text-ink-2">
                 {question.keyPoints.map((k) => (
                   <RichContent as="li" key={k} text={k} />
                 ))}
@@ -131,8 +135,8 @@ export function QuestionView({ question, mode, selected, onSelect, number }: Que
           )}
           {question.definitions && question.definitions.length > 0 && (
             <section className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-bold">Definitions</h3>
-              <dl className="flex flex-col gap-1 text-[15px]">
+              <h3 className="text-[15px] font-bold">Key definitions</h3>
+              <dl className="flex flex-col gap-1 text-[16px]">
                 {question.definitions.map((d) => (
                   <div key={d.term}>
                     <RichContent as="dt" text={`${d.term}: `} className="inline font-semibold" />

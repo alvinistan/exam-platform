@@ -1,5 +1,18 @@
 # Changelog
 
+## Practice, mock exams and results (29 Dec 2026)
+
+Design review batch 4 (web only: scoring, timing, question selection, access and the API are unchanged).
+
+- **Check answer.** A tap no longer answers a one-answer question; the student presses "Check answer" (owner decision).
+  Choices are kept while moving between questions, a failed check keeps the choice, and an unchecked choice is sent when
+  time runs out. The result shows straight under the options, then why it is correct, and stays until "Next question".
+- **Setup.** Topics follow the exam's own structure, and "Your session" sums up topics, length, when answers are shown and
+  the clock. New names: Topic Practice, Timed Mock Exam (a custom format, not an official paper), Adaptive Practice.
+- **Mock.** "Review and submit", unanswered counts, a tick as well as a colour in the question map, and "Saved".
+- **Results.** "3 of 5 correct"; marks only when they differ from the count. A topic is called one to revisit only after
+  three answers on it, with the counts, and a button to practise just those topics.
+
 ## Lesson pages (29 Dec 2026)
 
 Design review batch 3 (web only: no API, database, access or content change).

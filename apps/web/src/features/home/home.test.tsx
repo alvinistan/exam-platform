@@ -53,7 +53,7 @@ describe('public home page', () => {
     mockApi({ ...courses('Biology'), ...exams(examSummary({ modes: ['PRACTICE'] })) });
     renderRoute('/');
     const modes = await screen.findByRole('region', { name: 'Choose how to practise' });
-    expect(within(modes).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Practice']);
+    expect(within(modes).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Topic Practice']);
     expect(await screen.findByRole('link', { name: 'Practise questions' })).toHaveAttribute('href', '/exams');
   });
 

@@ -3,15 +3,15 @@ import { ADMIN_EMAIL, api, chooseFirstAnswer, newStudentEmail, questionTotal, sa
 
 async function startMock(page: Page, slug: string) {
   await page.goto(`/exams/${slug}/start/mock`);
-  await expect(page.getByRole('heading', { name: 'Start a mock exam', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start a timed mock exam', level: 1 })).toBeVisible();
   await page.getByRole('radio', { name: 'Number of questions' }).click();
   await page.getByRole('radiogroup', { name: 'Questions' }).getByRole('radio', { name: '5', exact: true }).click();
-  await page.getByRole('button', { name: 'Start mock exam' }).click();
+  await page.getByRole('button', { name: 'Start timed mock exam' }).click();
   await page.waitForURL(/\/attempts\/[0-9a-f-]+$/);
 }
 
 function mockCard(page: Page) {
-  return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Mock exam', exact: true }) });
+  return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Timed Mock Exam', exact: true }) });
 }
 
 test('mock exam: server timer, no answers before submitting, review screen, then the paid plan unlocks more', async ({
@@ -31,25 +31,25 @@ test('mock exam: server timer, no answers before submitting, review screen, then
     await chooseFirstAnswer(page);
     await expect(page.getByText(`${n} answered`, { exact: false })).toBeVisible();
     // Nothing gives the answer away during a mock exam.
-    await expect(page.getByText(/^(Correct — your answer|Correct answer|Your answer — incorrect)$/)).toHaveCount(0);
+    await expect(page.getByText(/^(Your answer · Correct|Correct answer|Your answer · Incorrect)$/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Next →' }).click();
   }
   // The last question is left unanswered on purpose.
-  await page.getByRole('button', { name: 'Review and submit' }).click();
-  const review = page.getByRole('dialog', { name: 'Submit your mock exam?' });
+  await page.getByRole('button', { name: 'Review and submit' }).last().click();
+  const review = page.getByRole('dialog', { name: 'Review and submit' });
   await expect(review).toContainText(`${total - 1} of ${total} answered`);
-  await review.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your result', level: 1 })).toBeVisible();
+  await review.getByRole('button', { name: 'Submit answers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Session results', level: 1 })).toBeVisible();
   const stat = (label: string) =>
     page
       .locator('dl > div')
       .filter({ has: page.locator('dt', { hasText: label }) })
       .locator('dd');
-  await expect(stat('Not answered')).toHaveText('1');
+  await expect(stat('Unanswered')).toHaveText('1');
 
   // A reload shows the same finished result: the attempt can't be restarted or submitted twice.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Your result', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', level: 1 })).toBeVisible();
 
   // --- Free mock used: the exam page and the API both refuse a second one -----------------------------------------
   await page.goto(`/exams/${exam.slug}`);

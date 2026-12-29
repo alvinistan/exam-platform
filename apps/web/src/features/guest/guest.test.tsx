@@ -102,11 +102,11 @@ describe('guest exams', () => {
       },
     });
     renderRoute('/try/nursing-licensure/practice');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Start a practice' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Start topic practice' })).toBeInTheDocument();
     expect(screen.getByText(/No sign-in needed/)).toBeInTheDocument();
     // Guests can't ask for more than the guest maximum (20), even though the exam allows 50.
     expect(screen.queryByRole('radio', { name: '30' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Start practice' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start topic practice' }));
     expect(await screen.findByText('Question 1 of 1')).toBeInTheDocument();
     expect(visitsStarted).toBe(1);
     expect(tokens[0]).toBe('visit-token-1');
@@ -120,7 +120,7 @@ describe('guest exams', () => {
     });
     renderRoute('/try/nursing-licensure/practice');
     expect(await screen.findByText('You’ve used this visit’s guest attempts')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start practice' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start topic practice' })).toBeDisabled();
   });
 
   it('shows a guest’s result with an invitation to sign in', async () => {
@@ -147,7 +147,7 @@ describe('guest exams', () => {
     expect(await screen.findByText('You’re trying this as a guest')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in to save your progress' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'My progress' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Another practice/ })).toHaveAttribute('href', '/try/nursing-licensure/practice');
+    expect(screen.getByRole('link', { name: /Start another session/ })).toHaveAttribute('href', '/try/nursing-licensure/practice');
   });
 
   it('refuses guests on exams not opened to them', async () => {

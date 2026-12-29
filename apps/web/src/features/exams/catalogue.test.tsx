@@ -69,7 +69,7 @@ describe('catalogue', () => {
     expect(nursing).toHaveAttribute('href', '/exams/nursing-licensure');
     expect(screen.getByText('2 exams')).toBeInTheDocument();
     expect(screen.getAllByText('IT certifications').length).toBeGreaterThan(0);
-    expect(screen.getByText('Adaptive exam')).toBeInTheDocument();
+    expect(screen.getByText('Adaptive Practice')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'it-certifications');
     await waitFor(() =>

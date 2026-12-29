@@ -98,7 +98,7 @@ describe('student dashboard', () => {
     expect(asked[0]).toBeTruthy();
 
     const open = await screen.findByRole('region', { name: 'Continue where you left off' });
-    expect(within(open).getByText('Mock exam')).toBeInTheDocument();
+    expect(within(open).getByText('Timed Mock Exam')).toBeInTheDocument();
     expect(within(open).getByRole('link', { name: /Continue/ })).toHaveAttribute('href', '/attempts/open-1');
 
     expect(screen.getByText('Day streak').closest('div')).toHaveTextContent('3');

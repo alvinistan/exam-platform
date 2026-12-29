@@ -88,7 +88,7 @@ describe('my progress', () => {
       'href',
       '/exams/nursing-licensure/start/practice?topics=t1',
     );
-    expect(screen.getByRole('link', { name: /^Practice on .+: 50%$/ })).toHaveAttribute('href', '/attempts/a1');
+    expect(screen.getByRole('link', { name: /^Topic Practice on .+: 50%$/ })).toHaveAttribute('href', '/attempts/a1');
 
     await userEvent.selectOptions(screen.getByLabelText('Exam'), 'e2');
     expect(await screen.findByText(/No marked answers yet/)).toBeInTheDocument();

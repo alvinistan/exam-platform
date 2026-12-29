@@ -346,8 +346,8 @@ describe('question editor', () => {
     expect(within(preview).getByRole('radio', { name: /^50 mg/ })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(within(preview).getByRole('button', { name: 'Review' }));
     expect(within(preview).getByText('Correct answer')).toBeInTheDocument();
-    expect(within(preview).getByText('Your answer — incorrect')).toBeInTheDocument();
-    expect(within(preview).getByText('Explanation')).toBeInTheDocument();
+    expect(within(preview).getByText('Your answer · Incorrect')).toBeInTheDocument();
+    expect(within(preview).getByText('Why this answer is correct')).toBeInTheDocument();
     expect(within(preview).getByText('Multiply weight by dose')).toBeInTheDocument();
   });
 

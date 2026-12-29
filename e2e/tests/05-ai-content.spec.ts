@@ -277,10 +277,10 @@ test('AI content: a textbook becomes checked, reviewed questions that a guest ca
     await page.goto(`/exams/${exam.slug}`);
     await expect(page.getByRole('heading', { name: SAMPLE_TITLE, level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Try it free, no sign-in' }).first().click();
-    await expect(page.getByRole('heading', { name: 'Start a practice', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Start topic practice', level: 1 })).toBeVisible();
     await expect(page.getByText(/No sign-in needed/)).toBeVisible();
     await audit(page, 'guest-start');
-    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.getByRole('button', { name: 'Start topic practice' }).click();
     await page.waitForURL(/\/try\/attempts\/[0-9a-f-]+$/);
     const total = await questionTotal(page);
     expect(total).toBeGreaterThan(0);
@@ -289,8 +289,9 @@ test('AI content: a textbook becomes checked, reviewed questions that a guest ca
       await expect(page.getByText(`Question ${n} of ${total}`, { exact: true })).toBeVisible();
       seen.push((await page.locator('body').textContent()) ?? '');
       if (n === 1) await audit(page, 'guest-question');
-      if ((await chooseFirstAnswer(page)) === 'multi') await page.getByRole('button', { name: 'Check answer' }).click();
-      await expect(page.getByText(/^(Correct — your answer|Correct answer)$/).first()).toBeVisible();
+      await chooseFirstAnswer(page);
+      await page.getByRole('button', { name: 'Check answer' }).click();
+      await expect(page.getByText(/^(Your answer · Correct|Correct answer)$/).first()).toBeVisible();
       if (n < total) await page.getByRole('button', { name: 'Next question' }).click();
     }
     // Guests only ever get Free Public bank questions: here, the ones this journey wrote and published.

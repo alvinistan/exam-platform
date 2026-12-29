@@ -453,8 +453,8 @@ describe('step 4: exam types', () => {
       },
     });
     renderRoute('/admin/exams/exam-1/modes');
-    const mock = await screen.findByRole('form', { name: 'Mock exam' });
-    await userEvent.click(within(mock).getByLabelText('Offer the mock exam for this exam'));
+    const mock = await screen.findByRole('form', { name: 'Timed Mock Exam' });
+    await userEvent.click(within(mock).getByLabelText('Offer the timed mock exam for this exam'));
     const most = within(mock).getByLabelText('Most questions in one session');
     await userEvent.clear(most);
     await userEvent.type(most, '30');
@@ -465,8 +465,8 @@ describe('step 4: exam types', () => {
     await userEvent.clear(minutes);
     await userEvent.type(minutes, '90');
     await userEvent.selectOptions(within(mock).getByLabelText('When students see the answers'), 'IMMEDIATE');
-    await userEvent.click(within(mock).getByRole('button', { name: 'Save mock exam settings' }));
-    expect(await within(mock).findByText('Mock exam settings saved.')).toBeInTheDocument();
+    await userEvent.click(within(mock).getByRole('button', { name: 'Save timed mock exam settings' }));
+    expect(await within(mock).findByText('Timed Mock Exam settings saved.')).toBeInTheDocument();
     expect(saved[0]).toMatchObject({
       enabled: true,
       maxCount: 30,
@@ -478,7 +478,7 @@ describe('step 4: exam types', () => {
       shuffleOptions: false,
     });
     // Practice and Adaptive always show answers straight away, so they have no feedback setting.
-    expect(within(screen.getByRole('form', { name: 'Practice' })).queryByLabelText('When students see the answers')).toBeNull();
+    expect(within(screen.getByRole('form', { name: 'Topic Practice' })).queryByLabelText('When students see the answers')).toBeNull();
   });
 });
 
