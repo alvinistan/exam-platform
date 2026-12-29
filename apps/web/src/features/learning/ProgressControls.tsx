@@ -32,7 +32,7 @@ export function PageProgress({ page }: { page: SubtopicPage }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
       {total > 0 && (
-        <div className="flex min-w-48 flex-1 items-center gap-3">
+        <div className="flex min-w-[min(12rem,100%)] flex-1 items-center gap-3">
           <div
             role="progressbar"
             aria-label="Published lessons completed"

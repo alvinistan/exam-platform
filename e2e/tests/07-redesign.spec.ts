@@ -207,6 +207,23 @@ test('a question can be answered with the keyboard alone [R23]', async ({ page }
   await expect(page.getByText('Question 2 of 5', { exact: true })).toBeVisible();
 });
 
+/** How far the page scrolls sideways, measured once it has stopped changing: content that comes late counts too. */
+async function sideways(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const pause = () => new Promise((r) => setTimeout(r, 100));
+    const now = () => `${document.body.innerText.length} ${document.documentElement.scrollWidth} ${document.documentElement.scrollHeight}`;
+    let last = '';
+    for (let same = 0, i = 0; same < 5 && i < 60; i++) {
+      const next = document.querySelector('[aria-busy="true"], .animate-shimmer') ? '' : now();
+      same = next !== '' && next === last ? same + 1 : 0;
+      last = next;
+      await pause();
+    }
+    return document.documentElement.scrollWidth - window.innerWidth;
+  });
+}
+
 test('no page scrolls sideways when narrow or with text at 200% [R22]', async ({ page }) => {
   test.setTimeout(180_000);
   const exam = await sampleExam(page);
@@ -214,14 +231,14 @@ test('no page scrolls sideways when narrow or with text at 200% [R22]', async ({
   await startPractice(page, exam.slug);
   const attempt = new URL(page.url()).pathname;
   const tooWide: string[] = [];
-  for (const path of ['/dashboard', '/learn', '/learn/saved', '/exams', `/exams/${exam.slug}`, `/exams/${exam.slug}/start/mock`, attempt, '/progress', '/plans', '/account']) {
+  for (const path of ['/dashboard', '/learn', '/learn/saved', '/exams', `/exams/${exam.slug}`, `/exams/${exam.slug}/start/mock`, attempt, '/progress', '/plans', '/account', '/forgot-password']) {
     for (const [width, zoom] of [[320, 1], [360, 2], [1024, 1], [1024, 2]] as const) {
       await page.setViewportSize({ width, height: 700 });
       await page.goto(path);
       await expect(page.locator('h1').first()).toBeVisible();
       await expect(page.locator('[aria-busy="true"], .animate-shimmer')).toHaveCount(0);
       if (zoom > 1) await page.evaluate((z) => (document.documentElement.style.fontSize = `${z * 100}%`), zoom);
-      const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const extra = await sideways(page);
       if (extra > 0) tooWide.push(`${path} at ${width}px, text ×${zoom}: ${extra}px too wide`);
     }
   }
