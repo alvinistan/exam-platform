@@ -15,7 +15,7 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  primaryColor: '#176b61',
+  primaryColor: '#0b3efb',
   buttonShape: 'ROUNDED',
   pageWidth: 'STANDARD',
   chapterLayout: 'LIST',
@@ -28,12 +28,12 @@ export const DEFAULT_APPEARANCE: Appearance = {
 
 /** Ready-made colours. All read well under white text and stay clear of the green, red and amber of answers. */
 export const PRESETS: readonly { name: string; color: string }[] = [
-  { name: 'Academic teal', color: '#176b61' },
-  { name: 'Logo blue', color: '#0a52d6' },
   { name: 'Classic blue', color: '#0b3efb' },
+  { name: 'Logo blue', color: '#0a52d6' },
   { name: 'Navy', color: '#1e3a8a' },
   { name: 'Violet', color: '#6432d9' },
   { name: 'Plum', color: '#86256f' },
+  { name: 'Academic teal', color: '#176b61' },
 ];
 
 /** The server refuses less: button text is white, and links also sit on the tinted page. */

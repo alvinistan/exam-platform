@@ -2,7 +2,7 @@
 -- always there. The service also refuses a colour that white button text can't be read on.
 CREATE TABLE catalog.site_appearance (
     id             smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    primary_color  text        NOT NULL DEFAULT '#176b61' CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
+    primary_color  text        NOT NULL DEFAULT '#0b3efb' CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
     button_shape   text        NOT NULL DEFAULT 'ROUNDED' CHECK (button_shape IN ('SQUARE', 'ROUNDED', 'PILL')),
     page_width     text        NOT NULL DEFAULT 'STANDARD' CHECK (page_width IN ('STANDARD', 'WIDE')),
     chapter_layout text        NOT NULL DEFAULT 'LIST' CHECK (chapter_layout IN ('LIST', 'CARDS')),

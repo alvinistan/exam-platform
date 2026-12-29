@@ -2,13 +2,13 @@
 
 ## Admin → Appearance (29 Dec 2026)
 
-- **Colours, layout and logo without a developer.** Six ready colours (teal, two blues, navy, violet, plum) or your own;
+- **Colours, layout and logo without a developer.** Six ready colours (two blues, navy, violet, plum, teal) or your own;
   button shape; page width; home page and chapter list layout; logo upload, with or without the name. Tried in a preview,
   then saved for everyone. A colour that white button text can't be read on is refused, by the page and by the server.
   Green, red and amber never change: they mean right, wrong and careful.
 - catalog-service: `GET /api/appearance` (public), `PUT /api/admin/catalog/appearance` (ADMIN, If-Match, audited),
   migration V9 (`catalog.site_appearance`, one row). The gateway has a new route, so deploy catalog, gateway and web
-  together. Nothing to configure; the site starts in teal.
+  together. Nothing to configure; the site starts in the earlier blue (#0b3efb, owner decision).
 
 ## Course-led home, catalogue and chapter pages (29 Dec 2026)
 

@@ -1,3 +1,4 @@
+import css from '@/styles/index.css?raw';
 import { applyTheme, cachedAppearance, contrast, DEFAULT_APPEARANCE, MIN_CONTRAST, palette, PRESETS, rememberAppearance, themeVars } from './theme';
 
 afterEach(() => {
@@ -28,6 +29,9 @@ describe('theme colours', () => {
   it('offers only presets the server accepts', () => {
     for (const p of PRESETS) expect(contrast(p.color, '#ffffff')).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
+  it('derives the stylesheet’s own colours from the default colour, so the two can’t drift apart', () => {
+    for (const [name, value] of Object.entries(palette(DEFAULT_APPEARANCE.primaryColor))) expect(css, name).toContain(`${name}: ${value};`);
+  });
   it('changes nothing for the defaults, and never the colours of right and wrong', () => {
     expect(themeVars(DEFAULT_APPEARANCE)).toEqual({});
     expect(Object.keys(palette('#0b3efb')).join()).not.toMatch(/success|danger|warning/);
@@ -37,8 +41,8 @@ describe('theme colours', () => {
 describe('applying it', () => {
   it('sets the page’s tokens and takes them off again', () => {
     const style = document.documentElement.style;
-    applyTheme({ ...DEFAULT_APPEARANCE, primaryColor: '#0b3efb', buttonShape: 'PILL', pageWidth: 'WIDE' });
-    expect(style.getPropertyValue('--color-primary')).toBe('#0b3efb');
+    applyTheme({ ...DEFAULT_APPEARANCE, primaryColor: '#176b61', buttonShape: 'PILL', pageWidth: 'WIDE' });
+    expect(style.getPropertyValue('--color-primary')).toBe('#176b61');
     expect(style.getPropertyValue('--radius-button')).toBe('999px');
     expect(style.getPropertyValue('--container-page')).toBe('1440px');
     applyTheme(DEFAULT_APPEARANCE);
