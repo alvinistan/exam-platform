@@ -33,7 +33,7 @@ export function ExamPage() {
 
   if (isPending) {
     return (
-      <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-12 sm:px-8">
+      <div className="mx-auto flex max-w-page flex-col gap-4 px-4 py-12 sm:px-8">
         <p role="status" className="sr-only">
           Loading exam…
         </p>
@@ -92,7 +92,7 @@ function ExamDetailView({ exam }: { exam: ExamDetail }) {
   const allLocked = !!access && access.modes.length > 0 && access.modes.every((m) => m.access === 'LOCKED');
   const topics = exam.subjects.flatMap((s) => s.modules.flatMap((m) => m.topics));
   return (
-    <article className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-10 sm:px-8">
+    <article className="mx-auto flex max-w-page flex-col gap-8 px-4 py-10 sm:px-8">
       <title>{`${exam.seo.title ?? exam.title} · Edubito`}</title>
       {exam.seo.description && <meta name="description" content={exam.seo.description} />}
 

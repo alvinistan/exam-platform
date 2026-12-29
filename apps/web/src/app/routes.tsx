@@ -2,6 +2,7 @@ import { Navigate, type RouteObject } from 'react-router';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
   AiSettingsPage,
+  AppearancePage,
   LearnCategoryPage,
   LearnChapterPage,
   LearnPage,
@@ -267,6 +268,7 @@ export const routes: RouteObject[] = [
           { path: 'ai/autopilot/:runId', element: <AutopilotRunPage /> },
           { path: 'ai/writing', element: <WritingPage /> },
           { path: 'ai/writing/:requestId', element: <WritingRequestPage /> },
+          { path: 'appearance', element: <AppearancePage /> },
           { path: 'users', element: <UsersPage /> },
         ],
       },

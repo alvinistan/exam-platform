@@ -3,12 +3,14 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { BookOpenCheck, ChevronDown, Sparkles, Timer } from 'lucide-react';
 import { Card, Skeleton, buttonClasses } from '@/components/ui';
 import { useExamAccess } from '@/features/access/api';
+import { useAppearance } from '@/features/appearance/api';
 import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { ExamCard } from '@/features/exams/ExamCard';
 import { MODES, modeLabels, useCategories, useExams, type Mode } from '@/features/exams/api';
 import { CourseCard } from '@/features/learning/CourseCard';
 import { useCourses, type Course } from '@/features/learning/courses';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { cn } from '@/lib/cn';
 
 const modes: Record<Mode, { icon: typeof Timer; text: string }> = {
   PRACTICE: {
@@ -38,11 +40,17 @@ function PublicHome() {
   const offered = MODES.filter((m) => exams.data?.items.some((e) => e.modes.includes(m)));
   const hasExams = (exams.data?.items.length ?? 0) > 0;
   const only = courses.length === 1 ? courses[0] : undefined;
+  const centered = useAppearance().homeLayout === 'CENTERED';
   return (
     <>
       <section className="border-b border-border bg-surface">
-        <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-4 py-10 sm:px-8 sm:py-16 lg:grid-cols-[55fr_45fr] lg:gap-12">
-          <div className="flex flex-col gap-4">
+        <div
+          className={cn(
+            'mx-auto grid max-w-page items-center gap-8 px-4 py-10 sm:px-8 sm:py-16',
+            centered ? 'justify-items-center text-center' : 'lg:grid-cols-[55fr_45fr] lg:gap-12',
+          )}
+        >
+          <div className={cn('flex flex-col gap-4', centered && 'max-w-3xl items-center')}>
             <p className="font-semibold text-primary">Understand more. Remember better.</p>
             <h1 className="text-[36px] leading-[1.1] font-extrabold tracking-tight text-balance sm:text-[52px]">
               Learn the concepts. Build your exam confidence.
@@ -50,14 +58,19 @@ function PublicHome() {
             {pending ? (
               <Skeleton className="h-24 w-full max-w-md" />
             ) : (
-              <HeroNext courses={courses} hasExams={hasExams} />
+              <HeroNext courses={courses} hasExams={hasExams} centered={centered} />
             )}
           </div>
-          {pending ? <Skeleton className="h-60 w-full rounded-lg" /> : only && <div><CourseCard course={only} /></div>}
+          {pending && <Skeleton className="h-60 w-full rounded-lg" />}
+          {!pending && only && (
+            <div className={cn('w-full max-w-xl text-left', !centered && 'lg:max-w-none')}>
+              <CourseCard course={only} />
+            </div>
+          )}
         </div>
       </section>
       {courses.length > 1 && (
-        <section aria-labelledby="courses-heading" className="mx-auto max-w-[1200px] px-4 pt-14 sm:px-8">
+        <section aria-labelledby="courses-heading" className="mx-auto max-w-page px-4 pt-14 sm:px-8">
           <h2 id="courses-heading" className="text-[26px] font-bold sm:text-[32px]">
             Available courses
           </h2>
@@ -73,7 +86,7 @@ function PublicHome() {
       <FeaturedExams />
       {!pending && (hasCourses || hasExams) && <HowItWorks learn={hasCourses} practise={hasExams} />}
       {offered.length > 0 && (
-        <section aria-labelledby="modes-heading" className="mx-auto max-w-[1200px] px-4 pt-14 sm:px-8">
+        <section aria-labelledby="modes-heading" className="mx-auto max-w-page px-4 pt-14 sm:px-8">
           <h2 id="modes-heading" className="text-[26px] font-bold sm:text-[32px]">
             Choose how to practise
           </h2>
@@ -98,7 +111,7 @@ function PublicHome() {
   );
 }
 
-function HeroNext({ courses, hasExams }: { courses: Course[]; hasExams: boolean }) {
+function HeroNext({ courses, hasExams, centered }: { courses: Course[]; hasExams: boolean; centered: boolean }) {
   const first = courses[0];
   if (!first && !hasExams) return <p className="text-lg text-muted">Courses and practice questions are not available yet.</p>;
   return (
@@ -110,7 +123,7 @@ function HeroNext({ courses, hasExams }: { courses: Course[]; hasExams: boolean 
             ? 'Study your course chapter by chapter, at your own pace.'
             : 'Practise exam-style questions and see which topics to revisit.'}
       </p>
-      <div className="flex flex-wrap gap-3">
+      <div className={cn('flex flex-wrap gap-3', centered && 'justify-center')}>
         {first && (
           <Link
             to={courses.length === 1 ? first.to : '/learn'}
@@ -159,7 +172,7 @@ function HowItWorks({ learn, practise }: { learn: boolean; practise: boolean }) 
       id="how-it-works"
       tabIndex={-1}
       aria-labelledby="how-heading"
-      className="mx-auto w-full max-w-[1200px] px-4 pt-14 focus:shadow-none sm:px-8"
+      className="mx-auto w-full max-w-page px-4 pt-14 focus:shadow-none sm:px-8"
     >
       <h2 id="how-heading" className="text-[26px] font-bold sm:text-[32px]">
         How it works
@@ -196,7 +209,7 @@ function Questions({ learn }: { learn: boolean }) {
     ['Can I delete my account?', 'Yes, at any time, from Account settings.'],
   ];
   return (
-    <section aria-labelledby="faq-heading" className="mx-auto max-w-[1200px] px-4 py-14 sm:px-8">
+    <section aria-labelledby="faq-heading" className="mx-auto max-w-page px-4 py-14 sm:px-8">
       <h2 id="faq-heading" className="text-[26px] font-bold sm:text-[32px]">
         Common questions
       </h2>
@@ -232,7 +245,7 @@ function FeaturedExams() {
 
   if (featured.isPending) {
     return (
-      <div aria-busy="true" className="mx-auto grid max-w-[1200px] gap-5 px-4 pt-14 sm:px-8 [grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))]">
+      <div aria-busy="true" className="mx-auto grid max-w-page gap-5 px-4 pt-14 sm:px-8 [grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))]">
         <p role="status" className="sr-only">
           Loading featured exams…
         </p>
@@ -245,7 +258,7 @@ function FeaturedExams() {
   if (exams.length === 0 && activeCategories.length === 0) return null;
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-10 px-4 pt-14 sm:px-8">
+    <div className="mx-auto flex max-w-page flex-col gap-10 px-4 pt-14 sm:px-8">
       {exams.length > 0 && (
         <section aria-labelledby="featured-heading" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">

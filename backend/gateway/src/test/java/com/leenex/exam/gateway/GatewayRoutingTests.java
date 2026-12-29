@@ -101,6 +101,7 @@ class GatewayRoutingTests {
         "/api/users/me,                       identity",
         "/api/admin/users,                    identity",
         "/.well-known/jwks.json,              identity",
+        "/api/appearance,                     catalog",
         "/api/categories,                     catalog",
         "/api/exams/by-slug/ielts-academic,   catalog",
         "/api/admin/catalog/exams,            catalog",
