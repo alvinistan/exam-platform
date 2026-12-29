@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Breadcrumbs, Button, EmptyState, ErrorState, Skeleton, buttonClasses } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAppearance } from '@/features/appearance/api';
@@ -10,7 +9,6 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories } from '@/features/exams/api';
 import {
   levelAt,
-  removeBookmark,
   useBookmarks,
   useCategoryAccess,
   useChapterProgress,
@@ -18,7 +16,6 @@ import {
   useLearningChapter,
   useLearningTree,
   useSubtopicPage,
-  learningKeys,
   type NodeProgress,
   type PublicNode,
 } from './api';
@@ -27,6 +24,7 @@ import { coursesOf, plainTitle, useCourses, type Course } from './courses';
 import { LearnShell } from './LearnShell';
 import { resourceName } from './resources';
 import { LessonView } from './LessonView';
+import { SavedLessons } from './SavedLessons';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -414,11 +412,6 @@ export function LearnSavedPage() {
   const signedIn = state.status === 'signedIn';
   const bookmarks = useBookmarks(signedIn);
   const categories = useCategories();
-  const queryClient = useQueryClient();
-  const remove = useMutation({
-    mutationFn: removeBookmark,
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: learningKeys.all }),
-  });
   if (state.status === 'signedOut') {
     return (
       <Page title="Saved for revision">
@@ -430,16 +423,36 @@ export function LearnSavedPage() {
       </Page>
     );
   }
-  const slug = (categoryId: string) => categories.data?.find((c) => c.id === categoryId)?.slug;
+  const saved = bookmarks.data ?? [];
+  // one list per category, in the order the newest saves come; headings only when there is more than one
+  const groups = [...new Set(saved.map((b) => b.categoryId))].map((id) => ({
+    id,
+    name: categories.data?.find((c) => c.id === id)?.name ?? 'Other lessons',
+    items: saved.filter((b) => b.categoryId === id),
+  }));
   return (
     <Page title="Saved for revision">
       <Breadcrumbs items={[{ label: 'Courses', to: '/learn' }, { label: 'Saved' }]} />
-      <h1 className="text-3xl font-extrabold tracking-tight">Saved for revision</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Saved for revision</h1>
+          {saved.length > 0 && (
+            <p className="text-muted">
+              {saved.length} saved {saved.length === 1 ? 'lesson' : 'lessons'}, newest first
+            </p>
+          )}
+        </div>
+        {saved.length > 0 && (
+          <Link to="/learn" className={buttonClasses('secondary')}>
+            Browse courses
+          </Link>
+        )}
+      </div>
       {!signedIn || bookmarks.isPending || categories.isPending ? (
         <Loading label="Loading what you saved…" />
       ) : bookmarks.isError ? (
         <ErrorState title="We couldn’t load what you saved" onRetry={() => void bookmarks.refetch()} />
-      ) : bookmarks.data.length === 0 ? (
+      ) : saved.length === 0 ? (
         <EmptyState
           icon={Bookmark}
           title="No saved lessons yet"
@@ -451,42 +464,17 @@ export function LearnSavedPage() {
         >
           <p>Save a lesson to revisit it here whenever you need.</p>
         </EmptyState>
+      ) : groups.length === 1 ? (
+        <SavedLessons items={saved} removable />
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
-          {bookmarks.data.map((b) => {
-            const categorySlug = slug(b.categoryId);
-            const to = categorySlug
-              ? `/learn/${categorySlug}/chapters/${b.chapterId}/subtopics/${b.nodeId}${b.topicId ? `#topic-${b.topicId}` : ''}`
-              : null;
-            const title = b.topicTitle ?? plainTitle(b.nodeTitle);
-            return (
-              <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <span>
-                  {to ? (
-                    <Link to={to} className="font-semibold">
-                      {title}
-                    </Link>
-                  ) : (
-                    <span className="font-semibold">{title}</span>
-                  )}
-                  <span className="block text-sm text-muted">
-                    {plainTitle(b.chapterTitle)}
-                    {b.topicTitle && ` › ${plainTitle(b.nodeTitle)}`}
-                  </span>
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${title}`}
-                  loading={remove.isPending && remove.variables === b.id}
-                  onClick={() => remove.mutate(b.id)}
-                >
-                  Remove
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+        groups.map((g) => (
+          <section key={g.id} aria-labelledby={`saved-${g.id}`} className="flex flex-col gap-3">
+            <h2 id={`saved-${g.id}`} className="text-xl font-bold">
+              {g.name}
+            </h2>
+            <SavedLessons items={g.items} removable />
+          </section>
+        ))
       )}
     </Page>
   );

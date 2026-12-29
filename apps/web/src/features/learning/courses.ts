@@ -25,6 +25,13 @@ export interface Course {
  */
 export const plainTitle = (title: string) => title.replace(/^C\d{2}(-S\d{2})?\s*[-–—:]\s+(?=\S)/, '');
 
+/** The words on a button that opens what is published: the only course by name, unless the name is long. */
+export const exploreLabel = (courses: Course[]) => {
+  const [first] = courses;
+  if (!first || courses.length > 1) return 'Explore courses';
+  return first.shortTitle.length > 24 ? 'Explore the course' : `Explore ${first.shortTitle}`;
+};
+
 /** The published courses of one category, in reading order. */
 export function coursesOf(category: Category, tree: LearningTree): Course[] {
   const chapterDepth = tree.levels.find((l) => l.chapter)?.depth ?? 0;

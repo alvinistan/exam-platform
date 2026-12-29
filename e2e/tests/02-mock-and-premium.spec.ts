@@ -88,7 +88,7 @@ test('mock exam: server timer, no answers before submitting, review screen, then
   // --- The student buys it with the labelled TEST provider ----------------------------------------------------------
   await page.goto('/plans');
   await page.getByRole('link', { name: new RegExp(`^Choose ${planName}, `) }).click();
-  await expect(page.getByRole('heading', { name: 'Get Premium', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Checkout', level: 1 })).toBeVisible();
   await page.getByLabel('Phone').fill('+94 77 123 4567');
   await page.getByLabel('Address').fill('12 Galle Road');
   await page.getByLabel('City').fill('Colombo');

@@ -87,7 +87,7 @@ describe('sale prices and offers', () => {
     const offer = await screen.findByText('Exam week');
     const box = offer.closest('[role="alert"], [role="status"], div') as HTMLElement;
     expect(box.parentElement).toHaveTextContent(
-      /Free for every student until .*: Science\. Practice: unlimited · Mock exams: 2 attempts/,
+      /Free for every student until .*: Science\. Topic practice: unlimited · Timed mock exams: 2 attempts/,
     );
     expect(screen.getByRole('link', { name: 'Sign in to use it' })).toBeInTheDocument();
   });

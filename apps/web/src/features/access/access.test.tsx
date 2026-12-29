@@ -134,12 +134,34 @@ describe('free attempts for students', () => {
         }),
     });
     renderRoute('/account');
-    expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My plan' })).toBeInTheDocument();
     expect(await screen.findByText('Science – 1 month')).toBeInTheDocument();
     expect(screen.getByText(/Until/)).toBeInTheDocument();
-    expect(screen.getByText('Practice: unlimited · Mock: 6 of 8 left')).toBeInTheDocument();
+    expect(screen.getByText('Topic Practice: unlimited · Timed Mock Exam: 6 of 8 left')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Science' })).toHaveAttribute('href', '/exams/ol-science');
-    expect(screen.getByRole('link', { name: 'Get another plan' })).toHaveAttribute('href', '/plans');
+    expect(screen.getByText('No payments yet.')).toBeInTheDocument();
+    // nothing is on sale here, so nothing leads to an empty price list
+    expect(screen.queryByRole('link', { name: 'Get another plan' })).toBeNull();
+  });
+
+  it('says when the last plan ended, and links to plans while some are on sale', async () => {
+    const period = (planName: string, endsAt: string) => ({ id: planName, planName, status: 'EXPIRED', startsAt: '2026-01-01T00:00:00Z', endsAt });
+    mockApi({
+      ...signedIn(),
+      'GET /api/plans': () => jsonResponse({ provider: 'PAYHERE', testPayments: false, plans: [{ id: 'p1' }] }),
+      'GET /api/subscriptions/me': () =>
+        jsonResponse({
+          premium: false,
+          premiumEndsAt: null,
+          plans: [],
+          periods: [period('Older plan', '2026-05-01T12:00:00Z'), period('Biology – 3 months', '2026-11-30T12:00:00Z')],
+          payments: [],
+        }),
+    });
+    renderRoute('/account');
+    expect(await screen.findByText(/^Biology – 3 months ended on .*2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Older plan/)).toBeNull();
+    expect(await screen.findByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
   });
 });
 

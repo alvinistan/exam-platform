@@ -1,5 +1,18 @@
 # Changelog
 
+## Dashboard, progress, saved lessons, pricing, sign-in and account (29 Dec 2026)
+
+Design review batch 5 (web only: sign-in, access rules, checkout, payments and the API are unchanged).
+
+- **Dashboard.** Unfinished sessions come first and stay in reach when the figures fail to load; then the courses,
+  recommended practice, saved lessons and recent results. Accuracy shows its counts, and nothing marked shows as "–".
+- **Progress.** Every figure says how many answers it rests on. Sessions are a list with date, kind and size; a chart
+  appears only from three sessions of the same kind. Lesson completion is kept apart from practice.
+- **Pricing.** Each plan names the lessons it opens, or says paid lessons are not included. Plans can be compared but not
+  chosen while payments are off. Checkout repeats what the plan includes and that nothing renews.
+- **Sign-in and account.** Clearer purpose and errors; account settings split into profile, access, plan, billing and
+  privacy; the last plan's end date; deleting an account says what is lost.
+
 ## Practice, mock exams and results (29 Dec 2026)
 
 Design review batch 4 (web only: scoring, timing, question selection, access and the API are unchanged).

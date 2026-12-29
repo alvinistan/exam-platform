@@ -1,17 +1,20 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowDown, ArrowUp, ChartNoAxesColumn, Target } from 'lucide-react';
 import { Badge, Card, EmptyState, ErrorState, SelectField, Skeleton, buttonClasses } from '@/components/ui';
 import type { BadgeTone } from '@/components/ui';
-import { modeLabels, useExamBySlug } from '@/features/exams/api';
+import { modeLabels, useExamBySlug, type Mode } from '@/features/exams/api';
 import { startPath } from '@/features/attempts/modes';
 import { StudyLinks } from '@/features/availability/StudyLinks';
+import { useCourses } from '@/features/learning/courses';
 import { cn } from '@/lib/cn';
 import {
+  recentCount,
   statusLabels,
   useExamProgress,
   useExamsPractised,
   type ExamPractised,
+  type ExamProgress,
   type TopicProgress,
   type TopicStatus,
 } from './api';
@@ -23,11 +26,13 @@ const statusTone: Record<TopicStatus, BadgeTone> = {
   NOT_ENOUGH: 'neutral',
 };
 
+const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
 /**
- * /progress — the student's performance profile (ADR-016): per exam, each topic's accuracy, current level (Easy,
- * Medium, Hard) and status, what to practise next, and recent results. Everything comes from marked answers.
+ * /progress — the student's practice (ADR-016): per exam, each topic's accuracy, current practice difficulty (Easy,
+ * Medium, Hard) and status, topics to revisit, and recent sessions. Everything comes from marked answers; lessons
+ * marked complete are a separate count, kept on the chapter pages.
  */
 export function ProgressPage() {
   const exams = useExamsPractised();
@@ -61,6 +66,7 @@ export function ProgressPage() {
         >
           <p>Once you answer some questions, you’ll see your accuracy on each topic here.</p>
         </EmptyState>
+        <LessonProgress />
       </Shell>
     );
   }
@@ -83,6 +89,7 @@ export function ProgressPage() {
         </div>
       )}
       {selected && <ExamProgressView exam={selected} />}
+      <LessonProgress />
     </Shell>
   );
 }
@@ -94,7 +101,7 @@ function Shell({ children }: { children: ReactNode }) {
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-extrabold tracking-tight">My progress</h1>
         <p className="text-muted">
-          How you’re doing on each topic. Questions are chosen at your level, and it moves as you improve.
+          See your practice accuracy, recent sessions and topics to revisit.
         </p>
       </header>
       {children}
@@ -125,9 +132,13 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Figure label="Questions answered" value={p.answered} />
-        <Figure label="Correct overall" value={`${p.accuracy}%`} />
+        <Figure
+          label="Overall accuracy"
+          value={p.answered === 0 ? '–' : `${p.accuracy}%`}
+          note={p.answered === 0 ? undefined : `${p.correct} of ${p.answered} correct`}
+        />
         <Figure label="Topics practised" value={p.topics.length} />
-        <Figure label="Need work" value={focus.length} />
+        <Figure label="Topics to revisit" value={focus.length} />
       </dl>
 
       {p.answered === 0 ? (
@@ -140,7 +151,7 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
             <Card className="flex flex-col gap-4 border-[#f2d8a6] bg-warning-soft/40 p-5 sm:p-6">
               <div className="flex items-center gap-2">
                 <Target aria-hidden="true" className="size-5 text-warning-ink" />
-                <h3 className="text-lg font-bold">Practise next</h3>
+                <h3 className="text-lg font-bold">Topics to revisit</h3>
               </div>
               <ul className="flex flex-wrap gap-2">
                 {focus.map((t) => (
@@ -148,7 +159,7 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
                     key={t.topicId}
                     className="rounded-full bg-surface px-3.5 py-1.5 text-[14.5px] font-semibold ring-1 ring-[#f2d8a6]"
                   >
-                    {t.title} <span className="font-normal text-muted">· {t.recentAccuracy}% lately</span>
+                    {t.title} <span className="font-normal text-muted">· {t.recentAccuracy}% of the last {recentCount(t)} correct</span>
                   </li>
                 ))}
               </ul>
@@ -158,7 +169,7 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
                     to={`${startPath(exam.slug, practiseMode)}?topics=${focus.map((t) => t.topicId).join(',')}`}
                     className={buttonClasses('primary')}
                   >
-                    Practise these topics ({modeLabels[practiseMode].toLowerCase()})
+                    Practise {focus.length === 1 ? 'this topic' : 'these topics'} again
                   </Link>
                 </div>
               )}
@@ -170,7 +181,7 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
               Topics
             </h3>
             {/* Phones: one card per topic. Wider screens: a table. */}
-            <ul className="flex flex-col gap-3 sm:hidden" aria-label="Your level and accuracy on each topic">
+            <ul className="flex flex-col gap-3 sm:hidden" aria-label="Practice accuracy and difficulty on each topic">
               {p.topics.map((t) => (
                 <li key={t.topicId}>
                   <Card className="flex flex-col gap-2.5 p-4">
@@ -180,7 +191,8 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
                     </div>
                     <LevelPill topic={t} />
                     <p className="text-[14px] text-ink-2">
-                      Last 8 answers: <strong>{t.recentAccuracy}%</strong> · all: {t.correct} / {t.answered}
+                      Recent accuracy: <strong>{t.recentAccuracy}%</strong> (last {recentCount(t)}) · All: {t.correct} of{' '}
+                      {t.answered} correct
                     </p>
                   </Card>
                 </li>
@@ -188,17 +200,17 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
             </ul>
             <Card className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[640px] border-collapse text-[14.5px]">
-                <caption className="sr-only">Your level and accuracy on each topic</caption>
+                <caption className="sr-only">Practice accuracy and difficulty on each topic</caption>
                 <thead>
                   <tr className="border-b border-border bg-[#fafbfc] text-left text-[12.5px] font-bold tracking-wider text-muted uppercase">
                     <th scope="col" className="px-4 py-3">
                       Topic
                     </th>
                     <th scope="col" className="px-4 py-3">
-                      Your level
+                      Current practice difficulty
                     </th>
                     <th scope="col" className="px-4 py-3">
-                      Last 8 answers
+                      Recent accuracy (last 8 answers)
                     </th>
                     <th scope="col" className="px-4 py-3">
                       All answers
@@ -224,7 +236,7 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
                         <div className="flex items-center gap-3">
                           <div
                             role="meter"
-                            aria-label={`${t.title}, last answers: ${t.recentAccuracy}% correct`}
+                            aria-label={`${t.title}, recent accuracy: ${t.recentAccuracy}% of the last ${recentCount(t)} answers`}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={t.recentAccuracy}
@@ -233,16 +245,19 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
                             <div
                               className={cn(
                                 'h-full rounded-full',
-                                t.recentAccuracy >= 80 ? 'bg-success' : t.recentAccuracy < 50 ? 'bg-warning' : 'bg-primary',
+                                t.status === 'STRONG' ? 'bg-success' : t.status === 'NEEDS_WORK' ? 'bg-warning' : 'bg-primary',
                               )}
                               style={{ width: `${t.recentAccuracy}%` }}
                             />
                           </div>
-                          <span className="tabular-nums">{t.recentAccuracy}%</span>
+                          <span className="tabular-nums">
+                            {t.recentAccuracy}%
+                            {recentCount(t) < 8 && <span className="text-muted"> of {recentCount(t)}</span>}
+                          </span>
                         </div>
                       </td>
                       <td className="px-4 py-3 tabular-nums text-ink-2">
-                        {t.correct} / {t.answered}
+                        {t.correct} of {t.answered}
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={statusTone[t.status]}>{statusLabels[t.status]}</Badge>
@@ -253,8 +268,8 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
               </table>
             </Card>
             <p className="text-[13.5px] text-muted">
-              Levels move one step at a time: up after 80% or more correct, down below 40%, judged on at least 5 answers since the
-              last change.
+              Practice difficulty decides how hard your next questions are. It is not a grade. It moves one step at a time, judged on
+              at least 5 answers since the last change: up at 80% correct or more, down below 40%.
             </p>
           </section>
 
@@ -265,11 +280,12 @@ function ExamProgressView({ exam }: { exam: ExamPractised }) {
   );
 }
 
-function Figure({ label, value }: { label: string; value: number | string }) {
+function Figure({ label, value, note }: { label: string; value: number | string; note?: string | undefined }) {
   return (
     <Card className="flex flex-col gap-1 p-4">
       <dt className="text-[13.5px] text-muted">{label}</dt>
       <dd className="text-2xl font-extrabold tabular-nums">{value}</dd>
+      {note && <dd className="text-[12.5px] text-muted">{note}</dd>}
     </Card>
   );
 }
@@ -300,31 +316,110 @@ function LevelPill({ topic }: { topic: TopicProgress }) {
   );
 }
 
-function Sessions({
-  sessions,
-}: {
-  sessions: { attemptId: string; mode: keyof typeof modeLabels; finishedAt: string; percent: number }[];
-}) {
+/** A chart needs this many sessions of one kind: fewer are a list, not a trend. */
+const ENOUGH_FOR_CHART = 3;
+
+/** Finished sessions, newest first, each with its kind, date and size. Scores are only charted against their own kind. */
+function Sessions({ sessions }: { sessions: ExamProgress['sessions'] }) {
+  const charted = (Object.keys(modeLabels) as Mode[]).filter(
+    (m) => sessions.filter((s) => s.mode === m).length >= ENOUGH_FOR_CHART,
+  );
+  const [chosen, setChosen] = useState<Mode | null>(null);
+  const mode = chosen && charted.includes(chosen) ? chosen : charted[0];
   return (
     <section aria-labelledby="sessions-heading" className="flex flex-col gap-3">
       <h3 id="sessions-heading" className="text-xl font-bold">
-        Recent results
+        Recent sessions
       </h3>
-      <Card className="p-5">
-        <ol className="flex h-40 items-end gap-2 overflow-x-auto" aria-label="Score of each finished session, oldest first">
-          {sessions.map((s) => (
-            <li key={s.attemptId} className="flex h-full min-w-9 flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-[12px] font-semibold tabular-nums">{s.percent}%</span>
+      {mode && (
+        <Card className="flex flex-col gap-4 p-5">
+          {charted.length > 1 ? (
+            <div role="group" aria-label="Show scores for" className="flex flex-wrap gap-2">
+              {charted.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={m === mode}
+                  onClick={() => setChosen(m)}
+                  className={buttonClasses(m === mode ? 'primary' : 'secondary', 'sm')}
+                >
+                  {modeLabels[m]}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="font-semibold">{modeLabels[mode]} scores, oldest first</p>
+          )}
+          <ol className="flex h-40 items-end gap-2 overflow-x-auto" aria-label={`${modeLabels[mode]} scores, oldest first`}>
+            {sessions
+              .filter((s) => s.mode === mode)
+              .map((s) => (
+                <li key={s.attemptId} className="flex h-full min-w-11 flex-1 flex-col items-center justify-end gap-1">
+                  <span className="text-[12px] font-semibold tabular-nums">{s.percent}%</span>
+                  <span
+                    aria-hidden="true"
+                    className="block w-full max-w-10 rounded-t-sm bg-primary"
+                    style={{ height: `${Math.max(2, s.percent * 0.7)}%` }}
+                  />
+                  <span className="text-[11px] text-muted">{shortDate.format(new Date(s.finishedAt))}</span>
+                </li>
+              ))}
+          </ol>
+          <p className="text-[13px] text-muted">
+            Sessions differ in topics, length and difficulty, so scores can move for those reasons too.
+          </p>
+        </Card>
+      )}
+      <Card>
+        <ul className="flex flex-col divide-y divide-border" aria-label="Finished sessions, newest first">
+          {[...sessions].reverse().map((s) => (
+            <li key={s.attemptId} className="flex items-center gap-4 px-5 py-3.5">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{modeLabels[s.mode]}</span>
+                <span className="text-[13.5px] text-muted">
+                  {fullDate.format(new Date(s.finishedAt))} · {s.questions} {s.questions === 1 ? 'question' : 'questions'}
+                </span>
+              </span>
+              <span className="text-lg font-extrabold tabular-nums">{s.percent}%</span>
               <Link
                 to={`/attempts/${s.attemptId}`}
-                aria-label={`${modeLabels[s.mode]} on ${shortDate.format(new Date(s.finishedAt))}: ${s.percent}%`}
-                className="block w-full max-w-10 rounded-t-sm bg-primary/80 hover:bg-primary"
-                style={{ height: `${Math.max(4, s.percent)}%` }}
-              />
-              <span className="text-[11px] text-muted">{shortDate.format(new Date(s.finishedAt))}</span>
+                aria-label={`Review ${modeLabels[s.mode]} of ${fullDate.format(new Date(s.finishedAt))}, ${s.percent}%`}
+                className="py-1 font-semibold"
+              >
+                Review
+              </Link>
             </li>
           ))}
-        </ol>
+        </ul>
+      </Card>
+    </section>
+  );
+}
+
+/** Where lesson completion is counted. There is no total across a course yet, so none is shown. */
+function LessonProgress() {
+  const { courses } = useCourses();
+  if (courses.length === 0) return null;
+  return (
+    <section aria-labelledby="lessons-heading">
+      <Card className="flex flex-col gap-3 p-5 sm:p-6">
+        <div>
+          <h2 id="lessons-heading" className="text-xl font-bold">
+            Lessons completed
+          </h2>
+          <p className="text-muted">
+            Lessons you mark as complete are counted separately from practice. Open a chapter to see how many you’ve completed.
+          </p>
+        </div>
+        <ul className="flex flex-wrap gap-3">
+          {courses.map((c) => (
+            <li key={c.id}>
+              <Link to={c.to} className={buttonClasses('secondary', 'md', 'text-center whitespace-normal')}>
+                {c.title}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Card>
     </section>
   );

@@ -7,9 +7,11 @@ import { z } from 'zod';
 import { ArrowLeft, Gift, Lock, Tag } from 'lucide-react';
 import { Alert, Button, Card, EmptyState, ErrorState, Skeleton, TextField } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
+import { useCategories } from '@/features/exams/api';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { TestModeNotice } from './PlansPage';
 import {
+  describeLearning,
   describeLimits,
   describeScope,
   formatPrice,
@@ -61,6 +63,7 @@ export function CheckoutPage() {
   const [params] = useSearchParams();
   const asked: Currency = params.get('currency') === 'USD' ? 'USD' : 'LKR';
   const plans = usePlans();
+  const categories = useCategories();
   const found = plans.data?.plans.find((p) => p.id === planId);
   // Use the currency asked for when the plan is sold in it; otherwise the one it is sold in.
   const currency: Currency = found && priceIn(found, asked) === null ? (asked === 'LKR' ? 'USD' : 'LKR') : asked;
@@ -224,8 +227,8 @@ export function CheckoutPage() {
                 />
               </div>
               {startError}
-              <Button type="submit" disabled={submitting} className="self-start">
-                <Lock aria-hidden="true" className="size-4" />
+              <Button type="submit" disabled={submitting} className="max-w-full self-start whitespace-normal">
+                <Lock aria-hidden="true" className="size-4 flex-none" />
                 {submitting
                   ? 'Opening the payment page…'
                   : plans.data.testPayments
@@ -245,11 +248,12 @@ export function CheckoutPage() {
             {describeLimits(plan.limits).map((line) => (
               <li key={line}>{plan.scopeType === 'BUNDLE' ? `${line} per subject` : line}</li>
             ))}
+            <li>{describeLearning(plan.learning, (id) => categories.data?.find((c) => c.id === id)?.name)}</li>
           </ul>
           <PriceLines plan={plan} currency={currency} applied={applied} total={total} />
           <CodeBox planId={plan.id} currency={currency} applied={applied} disabled={submitting} onChange={changeCode} />
           <p className="text-[13px] text-muted">
-            One payment, no automatic renewal. The plan starts as soon as the payment is confirmed and adds to any plan you
+            One payment for the selected access period. No automatic renewal. Unused attempts expire when the plan ends. The plan starts as soon as the payment is confirmed and adds to any plan you
             already have.
           </p>
         </Card>
@@ -380,7 +384,7 @@ function Shell({ children }: { children: ReactNode }) {
         <ArrowLeft aria-hidden="true" className="size-4" />
         All plans
       </Link>
-      <h1 className="text-3xl font-extrabold tracking-tight">Get Premium</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">Checkout</h1>
       {children}
     </div>
   );
