@@ -24,6 +24,7 @@ public record SubscriptionProperties(@DefaultValue CatalogFeed catalogFeed, @Def
      * @param publicBaseUrl where students reach the web app; return, cancel and notification links are built from it
      *                      (PayHere must be able to reach {@code /api/payments/webhooks/payhere} on it)
      * @param payhere       merchant settings from the PayHere dashboard
+     * @param saved         where the details an administrator saves are encrypted (ADR-024)
      * @param allowSandboxInProd lets a "prod" server use the PayHere sandbox, for a staging site only: sandbox test
      *                      cards would otherwise buy real subscriptions
      */
@@ -31,7 +32,8 @@ public record SubscriptionProperties(@DefaultValue CatalogFeed catalogFeed, @Def
             @DefaultValue("TEST") String provider,
             @DefaultValue("http://localhost:8088") URI publicBaseUrl,
             @DefaultValue PayHere payhere,
-            @DefaultValue("false") boolean allowSandboxInProd) {
+            @DefaultValue("false") boolean allowSandboxInProd,
+            @DefaultValue Saved saved) {
 
         public boolean test() {
             return "TEST".equalsIgnoreCase(provider);
@@ -45,6 +47,13 @@ public record SubscriptionProperties(@DefaultValue CatalogFeed catalogFeed, @Def
         public String effectiveProvider(boolean prod) {
             return payHere() ? "PAYHERE" : test() && !prod ? "TEST" : "NONE";
         }
+    }
+
+    /**
+     * @param secretKey encrypts saved details (32 bytes, base64); when blank, one is made and kept in {@code keyDir}
+     * @param ignore    use only the environment's settings
+     */
+    public record Saved(String secretKey, @DefaultValue("./data/keys") String keyDir, @DefaultValue("false") boolean ignore) {
     }
 
     /**

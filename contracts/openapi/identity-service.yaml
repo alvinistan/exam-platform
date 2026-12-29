@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: identity-service
   version: 0.1.0
-  description: Google sign-in, platform tokens, profiles, roles and account status. Routed by the gateway under /api/auth, /api/users and /api/admin/users.
+  description: Sign-in with Google, Apple or an email address, platform tokens, profiles, roles and account status. Routed by the gateway under /api/auth, /api/users, /api/admin/users and /api/admin/auth.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -16,6 +16,8 @@ tags:
     description: The signed-in user's profile
   - name: Admin users
     description: Role and account management (Administrator only)
+  - name: Sign-in settings
+    description: Keys an administrator saves (Administrator only)
   - name: Keys
     description: Public keys other services use to verify tokens
 security:
@@ -71,6 +73,349 @@ paths:
               schema: { type: string }
         '429':
           $ref: './common.yaml#/components/responses/TooManyRequests'
+  /api/auth/options:
+    get:
+      tags: [Auth]
+      operationId: getSignInOptions
+      summary: The ways to sign in that work now
+      security: []
+      responses:
+        '200':
+          description: One flag for each way.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [google, apple, password]
+                properties:
+                  google: { type: boolean }
+                  apple: { type: boolean }
+                  password: { type: boolean, description: Email address with a password. }
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+  /api/auth/apple/start:
+    get:
+      tags: [Auth]
+      operationId: startAppleSignIn
+      summary: Start Sign in with Apple
+      description: >-
+        Like the Google start, with response_mode=form_post. The state cookie is SameSite=None, because Apple answers with
+        a form POST from its own site.
+      security: []
+      parameters:
+        - name: returnTo
+          in: query
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '302':
+          description: Redirect to Apple, or to /signin?error=not_configured.
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+  /api/auth/apple/callback:
+    post:
+      tags: [Auth]
+      operationId: completeAppleSignIn
+      summary: Complete Sign in with Apple
+      description: >-
+        Same checks and error codes as the Google callback, plus apple_error and apple_unavailable. The person's name comes
+        in the form, unsigned, at the first sign-in only and is used as their display name.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+                state: { type: string }
+                user: { type: string, description: JSON with the name. }
+                error: { type: string }
+      responses:
+        '302':
+          description: Redirect to the sign-in page with an error code.
+        '303':
+          description: Signed in; redirect to the page they came from.
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+  /api/auth/password/register:
+    post:
+      tags: [Auth]
+      operationId: registerByEmail
+      summary: Ask for a link to register
+      description: >-
+        Sends a link that opens the account. The answer is the same when the address already has one; its owner gets a message saying so. For people of 16 and over.
+      security: []
+      parameters:
+        - { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, displayName, ageConfirmed]
+              properties:
+                email: { type: string, maxLength: 254 }
+                displayName: { type: string, maxLength: 120 }
+                ageConfirmed: { type: boolean }
+                returnTo: { type: string, maxLength: 200 }
+      responses:
+        '202':
+          description: A message is on its way.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Email sign-in is not switched on (SERVICE_UNAVAILABLE).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/auth/password/forgot:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      summary: Ask for a link to choose a new password
+      description: >-
+        The answer is the same whether or not the address has an account.
+      security: []
+      parameters:
+        - { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        '202':
+          description: If there is an account, a message is on its way.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Email sign-in is not switched on (SERVICE_UNAVAILABLE).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/auth/password/check:
+    post:
+      tags: [Auth]
+      operationId: checkPasswordLink
+      summary: What a link is for
+      description: >-
+        Lets the page say so before a password is typed. Doesn't use the link up.
+      security: []
+      parameters:
+        - { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: The link works.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purpose, email]
+                properties:
+                  purpose: { type: string, enum: [REGISTER, PASSWORD] }
+                  email: { type: string }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Email sign-in is not switched on (SERVICE_UNAVAILABLE).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/auth/password/set:
+    post:
+      tags: [Auth]
+      operationId: setPassword
+      summary: Choose a password with a link
+      description: >-
+        Opens the account or changes the password, ends every other session, uses the link up and sets the refresh cookie.
+      security: []
+      parameters:
+        - { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, password]
+              properties:
+                code: { type: string }
+                password: { type: string, description: At least 10 characters and at most 72 bytes. }
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [returnTo]
+                properties:
+                  returnTo: { type: string }
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Email sign-in is not switched on (SERVICE_UNAVAILABLE).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/auth/password/login:
+    post:
+      tags: [Auth]
+      operationId: signInWithPassword
+      summary: Sign in with an email address and password
+      description: >-
+        Sets the refresh cookie. Ten wrong passwords for one address in 15 minutes have to wait (429). Administrators and reviewers are refused (403).
+      security: []
+      parameters:
+        - { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, maxLength: 254 }
+                password: { type: string }
+      responses:
+        '200':
+          description: Signed in.
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
+        '503':
+          description: Email sign-in is not switched on (SERVICE_UNAVAILABLE).
+          content:
+            application/problem+json:
+              schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /api/admin/auth/settings:
+    get:
+      tags: [Sign-in settings]
+      operationId: getSignInSettings
+      summary: Google, Apple and email settings
+      responses:
+        '200':
+          description: The settings as they are now, without secrets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInSettings' }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+  /api/admin/auth/settings/{provider}:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [google, apple, email] } }
+    put:
+      tags: [Sign-in settings]
+      operationId: saveSignInSettings
+      summary: Save one provider's settings
+      description: >-
+        An empty secret keeps the saved one. With check, Google or Apple is asked first whether it accepts the keys. A change
+        that would leave the administrator without a way to sign in is refused (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, enabled]
+              properties:
+                version: { type: integer, description: The version the page was opened with; 0 when nothing is saved. }
+                enabled: { type: boolean }
+                check: { type: boolean }
+                clientId: { type: string, description: Google. }
+                clientSecret: { type: string, writeOnly: true, description: Google. }
+                servicesId: { type: string, description: Apple. }
+                teamId: { type: string, description: Apple. }
+                keyId: { type: string, description: Apple. }
+                privateKey: { type: string, writeOnly: true, description: Apple; the .p8 file's text. }
+                host: { type: string, description: Email. }
+                port: { type: integer, description: Email. }
+                username: { type: string, description: Email. }
+                password: { type: string, writeOnly: true, description: Email. }
+                fromAddress: { type: string, description: Email. }
+                fromName: { type: string, description: Email. }
+      responses:
+        '200':
+          description: The settings as they are now, without secrets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInSettings' }
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+    delete:
+      tags: [Sign-in settings]
+      operationId: removeSignInSettings
+      summary: Forget one provider's saved settings
+      responses:
+        '200':
+          description: The settings as they are now, without secrets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInSettings' }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+  /api/admin/auth/settings/email/test:
+    post:
+      tags: [Sign-in settings]
+      operationId: testMailSettings
+      summary: Send a test message to the administrator's own address
+      responses:
+        '200':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sentTo]
+                properties:
+                  sentTo: { type: string }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
   /api/auth/token:
     post:
       tags: [Auth]
@@ -394,6 +739,45 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    SignInSettingState:
+      type: object
+      required: [enabled, source, secretReadable, version]
+      properties:
+        enabled: { type: boolean }
+        source: { type: string, enum: [SAVED, ENVIRONMENT, NONE] }
+        secretHint: { type: [string, 'null'], description: Google's secret's last four characters; empty for a saved mail password or Apple key; null when nothing is saved. }
+        secretReadable: { type: boolean, description: false when the encryption key changed and it must be entered again. }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    SignInSettings:
+      type: object
+      required: [google, apple, email, savedIgnored]
+      properties:
+        google:
+          type: object
+          properties:
+            state: { $ref: '#/components/schemas/SignInSettingState' }
+            clientId: { type: string }
+            redirectUri: { type: string }
+        apple:
+          type: object
+          properties:
+            state: { $ref: '#/components/schemas/SignInSettingState' }
+            servicesId: { type: string }
+            teamId: { type: string }
+            keyId: { type: string }
+            redirectUri: { type: string }
+            domain: { type: string }
+        email:
+          type: object
+          properties:
+            state: { $ref: '#/components/schemas/SignInSettingState' }
+            host: { type: string }
+            port: { type: integer }
+            username: { type: string }
+            fromAddress: { type: string }
+            fromName: { type: string }
+        savedIgnored: { type: boolean, description: The server was told to use only its own settings. }
     TokenResponse:
       type: object
       required: [accessToken, expiresIn, tokenType]
@@ -413,6 +797,9 @@ components:
         roles:
           type: array
           items: { type: string, enum: [STUDENT, ADMIN, REVIEWER] }
+        signInMethods:
+          type: array
+          items: { type: string, enum: [GOOGLE, APPLE, PASSWORD] }
         status: { type: string, enum: [ACTIVE, SUSPENDED] }
         preferences: { type: object }
         createdAt: { type: string, format: date-time }

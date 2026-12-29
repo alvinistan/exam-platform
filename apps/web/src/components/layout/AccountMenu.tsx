@@ -46,7 +46,7 @@ export function AccountMenu() {
   }
 
   if (state.status === 'signedOut') {
-    if (location.pathname === '/signin') return null;
+    if (['/signin', '/register', '/forgot-password', '/set-password'].includes(location.pathname)) return null;
     return (
       <Button size="sm" onClick={() => signIn()}>
         Sign in

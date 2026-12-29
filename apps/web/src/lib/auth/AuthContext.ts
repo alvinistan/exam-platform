@@ -3,7 +3,7 @@ import type { AuthState, Me, Role } from './types';
 
 export interface AuthContextValue {
   state: AuthState;
-  /** Sends the browser to Google; comes back to `returnTo` (default: the current page). */
+  /** Starts signing in; comes back to `returnTo` (default: the current page). Opens the sign-in page when there is a choice. */
   signIn: (returnTo?: string) => void;
   signOut: () => Promise<void>;
   /** Re-reads the profile, e.g. after the user edits it. */

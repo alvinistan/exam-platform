@@ -19,6 +19,7 @@ import {
   PenLine,
   Receipt,
   Search,
+  Settings2,
   Users,
   Target,
 } from 'lucide-react';
@@ -96,6 +97,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/appearance" className={linkClass}>
             <Palette aria-hidden="true" className="size-4" /> Appearance
+          </NavLink>
+          <NavLink to="/admin/keys" className={linkClass}>
+            <Settings2 aria-hidden="true" className="size-4" /> Sign-in &amp; payment keys
           </NavLink>
           <NavLink to="/admin/users" className={linkClass}>
             <Users aria-hidden="true" className="size-4" /> Users

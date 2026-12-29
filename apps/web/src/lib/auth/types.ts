@@ -8,6 +8,8 @@ export interface Me {
   displayName: string;
   photoUrl?: string | null;
   roles: Role[];
+  /** How this account can sign in. */
+  signInMethods?: ('GOOGLE' | 'APPLE' | 'PASSWORD')[];
   status: 'ACTIVE' | 'SUSPENDED';
   preferences?: Record<string, unknown>;
   createdAt?: string;

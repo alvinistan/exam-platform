@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { Alert, Avatar, Badge, Button, Card, Dialog, ErrorState, Skeleton, TextField } from '@/components/ui';
 import { Link } from 'react-router';
@@ -10,8 +10,11 @@ import { describeLimits, formatPrice, useMySubscription, type ActivePlan, type S
 import { modeLabels } from '@/features/exams/api';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { forgotPassword, signInOptionsQuery } from '@/lib/auth/options';
 import type { Me } from '@/lib/auth/types';
 import { deleteAccount, updateProfile } from './api';
+
+const methodLabel = { GOOGLE: 'Google', APPLE: 'Apple', PASSWORD: 'Email and password' } as const;
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(1, 'Enter the name to show on your results.').max(120, 'Use 120 characters or fewer.'),
@@ -47,6 +50,10 @@ function Account({ user }: { user: Me }) {
       form.reset({ displayName: updated.displayName });
     },
   });
+
+  const options = useQuery(signInOptionsQuery);
+  const methods = user.signInMethods ?? ['GOOGLE'];
+  const link = useMutation({ mutationFn: () => forgotPassword(user.email) });
 
   const remove = useMutation({
     mutationFn: deleteAccount,
@@ -93,7 +100,9 @@ function Account({ user }: { user: Me }) {
         <h2 className="text-lg font-bold">Sign-in and access</h2>
         <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 text-[15px]">
           <dt className="text-muted">Signed in with</dt>
-          <dd className="break-words">Google ({user.email})</dd>
+          <dd className="break-words">
+            {methods.map((m) => methodLabel[m]).join(', ')} ({user.email})
+          </dd>
           <dt className="text-muted">Access</dt>
           <dd className="flex flex-wrap gap-2">
             {user.roles.map((role) => (
@@ -103,6 +112,24 @@ function Account({ user }: { user: Me }) {
             ))}
           </dd>
         </dl>
+        {options.data?.password && !user.roles.some((r) => r !== 'STUDENT') && (
+          <div className="flex flex-col items-start gap-3 border-t border-border pt-4">
+            <p className="text-[14.5px] text-muted">
+              {methods.includes('PASSWORD')
+                ? 'To change your password, open the link we send to your email address.'
+                : 'You can also sign in with your email address and a password. We send you a link to choose one.'}
+            </p>
+            <Button variant="secondary" loading={link.isPending} disabled={link.isSuccess} onClick={() => link.mutate()}>
+              {methods.includes('PASSWORD') ? 'Change my password' : 'Add a password'}
+            </Button>
+            {link.isSuccess && <Alert tone="success" title={`We sent a link to ${user.email}. It works for one hour.`} />}
+            {link.isError && (
+              <Alert tone="error" title="The message wasn’t sent">
+                {errorMessage(link.error)}
+              </Alert>
+            )}
+          </div>
+        )}
       </Card>
 
       <PlanCard />
@@ -111,7 +138,7 @@ function Account({ user }: { user: Me }) {
       <Card className="flex flex-col gap-3 border-danger-soft p-6">
         <h2 className="text-lg font-bold">Privacy</h2>
         <p className="text-muted">
-          Google gives us your name, email address and photo. Deleting your account removes them and signs you out everywhere.
+          We keep your name and email address, and your photo if you use Google. Deleting your account removes them and signs you out everywhere.
           Anonymous statistics are kept. This can’t be undone.
         </p>
         <div>

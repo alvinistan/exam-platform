@@ -31,6 +31,8 @@ class Housekeeping {
                 WHERE COALESCE(t.revoked_at, t.expires_at) < now() - interval '30 days'
                   AND NOT EXISTS (SELECT 1 FROM refresh_token n WHERE n.replaced_by = t.id)
                 """).update();
+        jdbc.sql("DELETE FROM email_link WHERE expires_at < now()").update();
+        jdbc.sql("DELETE FROM auth_throttle WHERE window_ends_at < now()").update();
         if (logins + tokens > 0) {
             log.info("Housekeeping removed {} expired sign-in requests and {} old refresh tokens", logins, tokens);
         }

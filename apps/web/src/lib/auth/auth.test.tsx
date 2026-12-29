@@ -15,30 +15,32 @@ afterEach(() => {
   clearSession();
 });
 
+const googleOnly = { 'GET /api/auth/options': () => jsonResponse({ google: true, apple: false, password: false }) };
+
 describe('signed out', () => {
   it('offers "Sign in", which goes to Google and returns to the current page', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/exams/ielts-academic?mode=mock');
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-    expect(session.startSignIn).toHaveBeenCalledOnce();
+    await waitFor(() => expect(session.startSignIn).toHaveBeenCalledOnce());
   });
 
   it('sends visitors to sign-in from pages that need an account, remembering where they were', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/account');
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Edubito' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
     expect(session.startSignIn).toHaveBeenCalledWith('/account');
   });
 
   it('explains why a sign-in failed', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/signin?error=suspended');
     expect(await screen.findByRole('alert')).toHaveTextContent('Your account is suspended');
   });
 
   it('never returns to another site after sign-in', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/signin?returnTo=//evil.example');
     await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
     expect(session.startSignIn).toHaveBeenCalledWith('/');

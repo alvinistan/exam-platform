@@ -51,6 +51,11 @@ subscription:
       # Phase 13: PayHere API key (Settings > API Keys) for automatic refunds; empty = refunds are recorded manually.
       app-id: ${PAYHERE_APP_ID:}
       app-secret: ${PAYHERE_APP_SECRET:}
+    # ADR-024: PayHere details saved in Admin → Sign-in & payment keys come before the ones above.
+    saved:
+      secret-key: ${SETTINGS_SECRET_KEY:}
+      key-dir: ${SUBSCRIPTION_KEY_DIR:./data/keys}
+      ignore: ${PAYMENTS_IGNORE_SAVED_SETTINGS:false}
 
 platform:
   security:

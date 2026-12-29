@@ -12,6 +12,7 @@ public record UserView(
         String displayName,
         String photoUrl,
         List<String> roles,
+        List<String> signInMethods,
         String status,
         Map<String, Object> preferences,
         OffsetDateTime createdAt,

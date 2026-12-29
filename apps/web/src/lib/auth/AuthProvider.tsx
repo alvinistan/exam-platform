@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { AuthContext, type AuthContextValue } from './AuthContext';
-import { msUntilRenewal, onSessionChange, refreshAccessToken, signOutOnServer, startSignIn } from './session';
+import { defaultSignInOptions, signInOptionsQuery } from './options';
+import { msUntilRenewal, onSessionChange, openPage, refreshAccessToken, signOutOnServer, startSignIn } from './session';
 import type { AuthState, Me, Role } from './types';
 
 /**
@@ -56,15 +57,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'signedOut', user: null, endedByUser: true });
   }, [queryClient]);
 
+  const signIn = useCallback(
+    (returnTo?: string) => {
+      const back = returnTo ?? window.location.pathname + window.location.search;
+      void queryClient
+        .ensureQueryData(signInOptionsQuery)
+        .catch(() => defaultSignInOptions)
+        .then((o) =>
+          o.google && !o.apple && !o.password ? startSignIn(back) : openPage(`/signin?returnTo=${encodeURIComponent(back)}`),
+        );
+    },
+    [queryClient],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       state,
-      signIn: (returnTo) => startSignIn(returnTo ?? window.location.pathname + window.location.search),
+      signIn,
       signOut,
       setUser: (user: Me) => setState({ status: 'signedIn', user }),
       hasRole: (role: Role) => state.status === 'signedIn' && state.user.roles.includes(role),
     }),
-    [state, signOut],
+    [state, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
