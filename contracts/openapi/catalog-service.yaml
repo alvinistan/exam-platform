@@ -26,6 +26,41 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/appearance:
+    get:
+      tags: [Catalogue]
+      operationId: getAppearance
+      summary: The site's colour, layout choices and logo
+      description: No sign-in; every page needs it.
+      security: [{}, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: The current appearance.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appearance' }
+  /api/admin/catalog/appearance:
+    put:
+      tags: [Admin exams]
+      operationId: updateAppearance
+      summary: Change the site's appearance (ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppearanceInput' }
+      responses:
+        '200':
+          description: Saved; every visitor sees it on their next page load.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appearance' }
+        '400': { $ref: "./common.yaml#/components/responses/BadRequest" }
+        '409': { $ref: './common.yaml#/components/responses/Conflict' }
   /api/categories:
     get:
       tags: [Catalogue]
@@ -1147,6 +1182,28 @@ components:
       description: The record version from the ETag header (optimistic locking).
       schema: { type: string }
   schemas:
+    AppearanceInput:
+      type: object
+      required: [primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, showName]
+      properties:
+        primaryColor:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: "Buttons, links and highlights. Refused under 5:1 contrast with white."
+        buttonShape: { type: string, enum: [SQUARE, ROUNDED, PILL] }
+        pageWidth: { type: string, enum: [STANDARD, WIDE] }
+        chapterLayout: { type: string, enum: [LIST, CARDS] }
+        homeLayout: { type: string, enum: [SPLIT, CENTERED] }
+        logoKey: { type: [string, 'null'], description: An image uploaded through /api/admin/catalog/media; null for the built-in symbol. }
+        showName: { type: boolean, description: "The word Edubito beside the logo; can be off only with an uploaded logo." }
+    Appearance:
+      allOf:
+        - $ref: '#/components/schemas/AppearanceInput'
+        - type: object
+          required: [version]
+          properties:
+            logoUrl: { type: [string, 'null'], description: A signed link that lasts about 10–20 minutes. }
+            version: { type: integer }
     CategoryDeletionPreview:
       type: object
       required: [categoryId, name, exams, subjects, topics, questions, pictures, keptSubjects, library, lessons, blockers]

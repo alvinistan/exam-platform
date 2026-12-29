@@ -45,6 +45,7 @@ export const LearningListPage = lazy(() =>
 export const LearningCategoryPage = lazy(() =>
   import('@/features/admin/learning/LearningAdminPages').then((m) => ({ default: m.LearningCategoryPage })),
 );
+export const AppearancePage = lazy(() => import('@/features/admin/appearance/AppearancePage').then((m) => ({ default: m.AppearancePage })));
 export const UsersPage = lazy(() => import('@/features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 export const AdminExamsPage = lazy(() => import('@/features/admin/catalog/ExamsPage').then((m) => ({ default: m.ExamsPage })));
 export const NewExamPage = lazy(() => import('@/features/admin/setup/ExamSetupPage').then((m) => ({ default: m.NewExamPage })));

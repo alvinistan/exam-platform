@@ -51,6 +51,9 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 12px;
+  /* Admin → Appearance changes these two, and the colours above, while the site runs (features/appearance/theme.ts). */
+  --radius-button: 10px;
+  --container-page: 1200px;
 
   --shadow-card: 0 1px 2px rgb(22 48 71 / 0.05);
   --shadow-raised: 0 1px 3px rgb(22 48 71 / 0.08), 0 8px 24px rgb(22 48 71 / 0.1);

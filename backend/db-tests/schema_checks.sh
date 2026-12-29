@@ -42,6 +42,11 @@ ok   catalog "trial role exists"          "SET ROLE catalog_trial_reader; SELECT
 deny catalog "trial role can't read main bank" "SET ROLE catalog_trial_reader; SELECT count(*) FROM bank_main.question"
 ok   catalog "audit insert"               "INSERT INTO catalog.audit_event (id,actor_id,action,target_type) VALUES (gen_random_uuid(),'$U1','EXAM_CREATED','EXAM')"
 deny catalog "audit is append-only"       "DELETE FROM catalog.audit_event"
+ok   catalog "the site's appearance is there from the start" "DO \$\$BEGIN IF (SELECT count(*) FROM catalog.site_appearance) <> 1 THEN RAISE EXCEPTION 'missing'; END IF; END\$\$"
+deny catalog "only one appearance"            "INSERT INTO catalog.site_appearance (id) VALUES (2)"
+deny catalog "a colour that isn't a colour"   "UPDATE catalog.site_appearance SET primary_color='red; }'"
+deny catalog "no name and no logo"            "UPDATE catalog.site_appearance SET show_name=false"
+deny catalog "a logo that isn't stored"       "UPDATE catalog.site_appearance SET logo_key='0123456789abcdef0123456789abcdef.png'"
 AP="INSERT INTO catalog.ai_provenance (generated_question_id,bank,question_id,request_id,topic_name,curriculum,evidence,writer_model,writer_prompt,check_status,answer_source,sent_by"
 AEV='[{"title":"Coursebook","pageFrom":1,"pageTo":2}]'
 ok   catalog "an AI draft the check agreed with" "$AP) VALUES (gen_random_uuid(),'MAIN','$Q1',gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','PASS','WRITER','$U1')"

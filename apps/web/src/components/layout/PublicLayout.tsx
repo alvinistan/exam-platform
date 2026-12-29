@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { BookOpen, ChartNoAxesColumn, LayoutDashboard, ListChecks } from 'lucide-react';
 import { useAvailability, usePlansOnSale } from '@/features/availability/useAvailability';
+import { useApplyAppearance } from '@/features/appearance/api';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { AccountMenu } from './AccountMenu';
@@ -25,6 +26,7 @@ const studentLinks = [
 export function PublicLayout() {
   const { state } = useAuth();
   const { pathname } = useLocation();
+  useApplyAppearance();
   const { courses, exams } = useAvailability();
   const plansOnSale = usePlansOnSale();
   const signedIn = state.status === 'signedIn';
@@ -47,7 +49,7 @@ export function PublicLayout() {
       </a>
       <header className="border-b border-border bg-surface print:hidden">
         {/* Phones: the menu links take a row of their own under the logo, or move to the bottom bar when signed in. */}
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 px-4 pt-2 min-h-14 sm:min-h-[68px] sm:flex-nowrap sm:gap-6 sm:px-8 sm:pt-0">
+        <div className="mx-auto flex max-w-page flex-wrap items-center gap-x-4 px-4 pt-2 min-h-14 sm:min-h-[68px] sm:flex-nowrap sm:gap-6 sm:px-8 sm:pt-0">
           <Brand />
           <nav
             aria-label="Main"
@@ -78,7 +80,7 @@ export function PublicLayout() {
         </Suspense>
       </main>
       <footer className="border-t border-border bg-surface print:hidden">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-6 text-sm text-muted sm:px-8">
+        <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-6 text-sm text-muted sm:px-8">
           <p>
             <span className="font-bold text-ink">Edubito</span> · Understand more. Remember better.
           </p>

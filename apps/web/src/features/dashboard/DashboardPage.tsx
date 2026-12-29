@@ -44,7 +44,7 @@ export function DashboardPage() {
   const me = useMyAccess();
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto flex max-w-page flex-col gap-8 px-4 py-8 sm:px-8 sm:py-10">
       <title>Dashboard · Edubito</title>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>

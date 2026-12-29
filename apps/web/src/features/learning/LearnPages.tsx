@@ -4,6 +4,8 @@ import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-rea
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Breadcrumbs, Button, EmptyState, ErrorState, Skeleton, buttonClasses } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
+import { useAppearance } from '@/features/appearance/api';
+import { cn } from '@/lib/cn';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories } from '@/features/exams/api';
 import {
@@ -207,13 +209,20 @@ function ChapterList({
   /** The student's plan opens paid chapters. */
   paidOpen: boolean;
 }) {
+  const cards = useAppearance().chapterLayout === 'CARDS';
   return (
-    <ol aria-label={label} className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+    <ol
+      aria-label={label}
+      className={cards ? 'grid gap-3 sm:grid-cols-2' : 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface'}
+    >
       {chapters.map((n, i) => (
         <li key={n.id}>
           <Link
             to={linkFor(n)}
-            className="flex min-h-14 items-center gap-3 px-4 py-3 text-ink no-underline hover:bg-surface-2 hover:text-ink focus-visible:relative"
+            className={cn(
+              'flex min-h-14 items-center gap-3 px-4 py-3 text-ink no-underline hover:bg-surface-2 hover:text-ink focus-visible:relative',
+              cards && 'h-full rounded-lg border border-border bg-surface py-5 hover:border-primary hover:bg-surface',
+            )}
           >
             <span className="w-7 flex-none font-bold text-primary tabular-nums">{i + 1}.</span>
             <span className="min-w-0 flex-1">

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { jsonResponse, mockApi, renderRoute } from '@/test/render';
 import { categoryNursing } from '@/test/fixtures';
+import { DEFAULT_APPEARANCE } from '@/features/appearance/theme';
 import { clearSession } from '@/lib/auth/session';
 
 afterEach(() => {
@@ -177,5 +178,21 @@ describe('Learn area', () => {
     });
     renderRoute('/learn/cambridge/chapters/missing');
     expect(await screen.findByRole('heading', { level: 1, name: 'This chapter isn’t available' })).toBeInTheDocument();
+  });
+});
+
+describe('chapter layout from Admin → Appearance', () => {
+  it('shows the same chapters as cards', async () => {
+    mockApi({
+      'GET /api/appearance': () => jsonResponse({ ...DEFAULT_APPEARANCE, chapterLayout: 'CARDS', version: 2 }),
+      'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]),
+      'GET /api/categories': () => jsonResponse([cambridge]),
+      'GET /api/lessons/categories/c-cam': () => jsonResponse({ categoryId: 'c-cam', levels, nodes: [biology, cells, molecules] }),
+    });
+    renderRoute('/learn/cambridge');
+    const list = await screen.findByRole('list', { name: 'Chapters' });
+    await waitFor(() => expect(list).toHaveClass('grid'));
+    expect(within(list).getAllByRole('link')).toHaveLength(2);
+    localStorage.clear();
   });
 });

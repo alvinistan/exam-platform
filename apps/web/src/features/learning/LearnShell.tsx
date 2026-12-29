@@ -26,7 +26,7 @@ export function LearnShell({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-8 lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+    <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-8 lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:py-10">
       <title>{`${title} · Edubito`}</title>
       <aside aria-label="Course" className="mb-6 lg:mb-0">
         <button
