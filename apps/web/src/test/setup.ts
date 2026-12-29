@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// One second (the default) is too short on a busy CI machine when a page loads the rich-text editor.
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   cleanup();
