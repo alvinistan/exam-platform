@@ -221,12 +221,13 @@ public class LearningSettingsService {
     /** The category's levels, top first. */
     public static List<Level> levelsOf(JdbcClient jdbc, UUID categoryId) {
         return jdbc.sql("""
-                        SELECT id, depth, key, name, plural_name, holds_display_settings, holds_sections
+                        SELECT id, depth, key, name, plural_name, holds_display_settings, holds_sections,
+                               divides_parent
                           FROM node_type WHERE category_id = :c ORDER BY depth""")
                 .param("c", categoryId)
                 .query((rs, i) -> new Level(rs.getObject("id", UUID.class), rs.getInt("depth"), rs.getString("key"),
                         rs.getString("name"), rs.getString("plural_name"), rs.getBoolean("holds_display_settings"),
-                        rs.getBoolean("holds_sections")))
+                        rs.getBoolean("holds_sections"), rs.getBoolean("divides_parent")))
                 .list();
     }
 

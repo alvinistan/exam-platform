@@ -6,6 +6,7 @@ import type { BadgeTone } from '@/components/ui';
 import { modeLabels, useExamBySlug, type Mode } from '@/features/exams/api';
 import { startPath } from '@/features/attempts/modes';
 import { StudyLinks } from '@/features/availability/StudyLinks';
+import { CourseProgress } from '@/features/learning/CourseCard';
 import { useCourses } from '@/features/learning/courses';
 import { cn } from '@/lib/cn';
 import {
@@ -396,7 +397,7 @@ function Sessions({ sessions }: { sessions: ExamProgress['sessions'] }) {
   );
 }
 
-/** Where lesson completion is counted. There is no total across a course yet, so none is shown. */
+/** Lessons finished in each course, or each part of a subject. */
 function LessonProgress() {
   const { courses } = useCourses();
   if (courses.length === 0) return null;
@@ -408,12 +409,13 @@ function LessonProgress() {
             Lessons completed
           </h2>
           <p className="text-muted">
-            Lessons you mark as complete are counted separately from practice. Open a chapter to see how many you’ve completed.
+            Lessons you mark as complete are counted separately from practice.
           </p>
         </div>
-        <ul className="flex flex-wrap gap-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {courses.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="flex flex-col items-start gap-3 rounded-md border border-border p-4 [&>div]:w-full">
+              <CourseProgress course={c} />
               <Link to={c.to} className={buttonClasses('secondary', 'md', 'text-center whitespace-normal')}>
                 {c.title}
               </Link>

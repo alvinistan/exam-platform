@@ -37,6 +37,8 @@ export interface Level {
   pluralName: string;
   holdsDisplaySettings: boolean;
   holdsSections: boolean;
+  /** Its items are parts of the item above, such as AS Level and A Level. */
+  dividesParent?: boolean;
 }
 
 export interface Levels {
@@ -170,6 +172,15 @@ export const saveLevels = (categoryId: string, levels: LevelInput[], chapterLeve
 
 export const createNode = (categoryId: string, parentId: string | null, title: string) =>
   apiFetch<LessonNode>(`/admin/lessons/categories/${categoryId}/nodes`, { method: 'POST', json: { parentId, title } });
+
+export interface SubjectParts {
+  subjectId: string;
+  parts: { title: string; chapterIds: string[] }[];
+}
+
+/** Puts a level (AS Level, A Level) between the subjects and their chapters; every chapter keeps its id and lessons. */
+export const divideSubjects = (categoryId: string, levelName: string, levelPlural: string, subjects: SubjectParts[]) =>
+  apiFetch<AdminTree>(`/admin/lessons/categories/${categoryId}/parts`, { method: 'POST', json: { levelName, levelPlural, subjects } });
 
 export const updateNode = (nodeId: string, input: NodeUpdate) =>
   apiFetch<LessonNode>(`/admin/lessons/nodes/${nodeId}`, { method: 'PUT', json: input });

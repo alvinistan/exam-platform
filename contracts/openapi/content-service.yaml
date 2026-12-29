@@ -283,6 +283,65 @@ paths:
         '403': { $ref: './common.yaml#/components/responses/Forbidden' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
         '409': { $ref: './common.yaml#/components/responses/Conflict' }
+  /api/admin/lessons/categories/{categoryId}/parts:
+    post:
+      tags: [Admin lessons]
+      operationId: divideSubjects
+      summary: Divide the subjects into parts, such as AS Level and A Level
+      description: >-
+        Adds one level between the subjects and their chapters and moves the chapters into the parts. Every chapter keeps
+        its id, lessons and state. Every chapter of every subject must be placed exactly once, else 409. All or nothing.
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [levelName, levelPlural, subjects]
+              properties:
+                levelName: { type: string, maxLength: 60 }
+                levelPlural: { type: string, maxLength: 60 }
+                subjects:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [subjectId, parts]
+                    properties:
+                      subjectId: { type: string, format: uuid }
+                      parts:
+                        type: array
+                        minItems: 1
+                        maxItems: 10
+                        items:
+                          type: object
+                          required: [title, chapterIds]
+                          properties:
+                            title: { type: string, maxLength: 200 }
+                            chapterIds: { type: array, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The tree after the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categoryId, levels, nodes]
+                properties:
+                  categoryId: { type: string, format: uuid }
+                  levels: { type: array, items: { $ref: '#/components/schemas/Level' } }
+                  nodes: { type: array, items: { $ref: '#/components/schemas/Node' } }
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
   /api/admin/lessons/categories/{categoryId}/tree-import:
     post:
       tags: [Admin lessons]
@@ -751,6 +810,29 @@ paths:
       responses:
         '204': { description: Removed (or there was none). }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+  /api/lessons/categories/{categoryId}/progress:
+    get:
+      tags: [Lessons]
+      operationId: getCategoryProgress
+      summary: The student's progress on each published chapter of a category
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      responses:
+        '200':
+          description: One entry per chapter that has published lessons, in reading order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [nodeId, completed, total]
+                  properties:
+                    nodeId: { type: string, format: uuid }
+                    completed: { type: integer }
+                    total: { type: integer }
+        '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/components/responses/NotFound' }
   /api/lessons/chapters/{nodeId}/progress:
     get:
       tags: [Lessons]
@@ -1909,7 +1991,7 @@ components:
         inheritingChapters: { type: integer, description: 'Chapters that follow the default layout, so changing it changes them.' }
     Level:
       type: object
-      required: [id, depth, key, name, pluralName, holdsDisplaySettings, holdsSections]
+      required: [id, depth, key, name, pluralName, holdsDisplaySettings, holdsSections, dividesParent]
       properties:
         id: { type: string, format: uuid }
         depth: { type: integer }
@@ -1918,6 +2000,7 @@ components:
         pluralName: { type: string }
         holdsDisplaySettings: { type: boolean, description: The chapter level. }
         holdsSections: { type: boolean, description: 'The deepest level, where learning sections live.' }
+        dividesParent: { type: boolean, description: 'Its items are parts of the item above, such as AS Level and A Level.' }
     Levels:
       type: object
       required: [categoryId, levels, inUse]
@@ -1951,7 +2034,7 @@ components:
         version: { type: integer }
     PublicLevel:
       type: object
-      required: [depth, key, name, pluralName, chapter, sections]
+      required: [depth, key, name, pluralName, chapter, sections, part]
       properties:
         depth: { type: integer }
         key: { type: string }
@@ -1959,6 +2042,7 @@ components:
         pluralName: { type: string }
         chapter: { type: boolean }
         sections: { type: boolean }
+        part: { type: boolean, description: 'Its items are parts of the item above, such as AS Level and A Level: chapters are numbered, and free, across them.' }
     PublicNode:
       type: object
       required: [id, depth, title, slug, position]
