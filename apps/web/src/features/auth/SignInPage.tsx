@@ -1,5 +1,6 @@
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { Alert, Button, Card } from '@/components/ui';
+import { useAvailability } from '@/features/availability/useAvailability';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { safeReturnTo } from '@/lib/auth/returnTo';
 
@@ -28,10 +29,11 @@ const errors: Record<string, { title: string; text: string }> = {
     text: 'Google sign-in hasn’t been configured on this server.',
   },
 };
-const fallbackError = { title: 'Sign-in failed', text: 'Google sign-in couldn’t be completed. Please try again.' };
+const fallbackError = { title: 'Google sign-in couldn’t be completed', text: 'Please try again.' };
 
 export function SignInPage() {
   const { state, signIn } = useAuth();
+  const available = useAvailability();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get('returnTo'));
   const errorCode = params.get('error');
@@ -40,11 +42,12 @@ export function SignInPage() {
   if (state.status === 'signedIn') return <Navigate to={returnTo} replace />;
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-6 px-4 py-16">
-      <Card className="flex flex-col gap-5 p-8">
+    <div className="mx-auto flex max-w-md flex-col gap-5 px-4 py-8 sm:py-16">
+      <title>Sign in · Edubito</title>
+      <Card className="flex flex-col gap-5 p-6 sm:p-8">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-extrabold tracking-tight">Sign in to Edubito</h1>
-          <p className="text-muted">Save lessons for revision and keep your practice progress. We only receive your name, email address and photo from Google.</p>
+          <p className="text-muted">Save lessons for revision and keep your practice progress.</p>
         </div>
         {error && (
           <Alert tone={errorCode === 'cancelled' ? 'info' : 'error'} title={error.title}>
@@ -55,9 +58,17 @@ export function SignInPage() {
           Continue with Google
         </Button>
         <p className="text-[13px] text-muted">
-          New here? Signing in creates your free account. You can delete it at any time from your account page.
+          New here? Signing in creates your free account. We only receive your name, email address and photo from Google. You can
+          delete your account at any time from your account page.
         </p>
       </Card>
+      {available.courses && (
+        <p className="text-center">
+          <Link to="/learn" className="inline-block py-1 font-semibold">
+            Browse courses without signing in
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

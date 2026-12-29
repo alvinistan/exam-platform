@@ -8,7 +8,7 @@ import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { ExamCard } from '@/features/exams/ExamCard';
 import { MODES, modeLabels, useCategories, useExams, type Mode } from '@/features/exams/api';
 import { CourseCard } from '@/features/learning/CourseCard';
-import { useCourses, type Course } from '@/features/learning/courses';
+import { exploreLabel, useCourses, type Course } from '@/features/learning/courses';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 
@@ -130,7 +130,7 @@ function HeroNext({ courses, hasExams, centered }: { courses: Course[]; hasExams
             className={buttonClasses('primary', 'lg', 'text-center whitespace-normal')}
           >
             {/* a long name is already on the card beside the button */}
-            {courses.length > 1 ? 'Explore courses' : first.shortTitle.length > 24 ? 'Explore the course' : `Explore ${first.shortTitle}`}
+            {exploreLabel(courses)}
           </Link>
         )}
         {hasExams && (

@@ -78,7 +78,7 @@ describe('money helpers', () => {
     expect(formatPriceShort(450000, 'LKR')).toBe('LKR 4,500');
     expect(formatPriceShort(450050, 'LKR')).toBe('LKR 4,500.50');
     expect(perMonth(1200000, 12)).toBe(100000);
-    expect(describeLimits({ practice: null, mock: 8, adaptive: 0 })).toEqual(['Practice: unlimited', 'Mock exams: 8 attempts']);
+    expect(describeLimits({ practice: null, mock: 8, adaptive: 0 })).toEqual(['Topic practice: unlimited', 'Timed mock exams: 8 attempts']);
   });
 
   it('reads prices typed by an administrator', () => {
@@ -105,14 +105,14 @@ describe('plans page', () => {
     const bundles = screen.getByRole('region', { name: 'Subject bundles' });
     expect(await within(bundles).findByRole('heading', { name: 'GCE Ordinary Level' })).toBeInTheDocument();
     expect(within(bundles).getByText('2 subjects: Science, Mathematics')).toBeInTheDocument();
-    expect(within(bundles).getByText('Mock exams: 5 attempts per subject')).toBeInTheDocument();
+    expect(within(bundles).getByText('Timed mock exams: 5 attempts per subject')).toBeInTheDocument();
 
     const singles = screen.getByRole('region', { name: 'Single subjects' });
     expect(within(singles).getByRole('heading', { name: 'Science' })).toBeInTheDocument();
-    expect(within(singles).getByText('Mock exams: 8 attempts')).toBeInTheDocument();
+    expect(within(singles).getByText('Timed mock exams: 8 attempts')).toBeInTheDocument();
     expect(within(singles).queryByText(/Adaptive/)).not.toBeInTheDocument();
 
-    const everything = screen.getByRole('region', { name: 'Everything' });
+    const everything = screen.getByRole('region', { name: 'All exams' });
     expect(within(everything).getByText('LKR 1,500')).toBeInTheDocument();
     // 12 months is LKR 1,000 a month against LKR 1,500: the best value, saving 33%.
     const year = within(everything).getByRole('heading', { name: '12 months' }).closest('li') as HTMLElement;
@@ -129,6 +129,35 @@ describe('plans page', () => {
       'href',
       '/checkout/sci1?currency=USD',
     );
+  });
+
+  it('says which lessons each plan opens, and when it opens none', async () => {
+    const [first, second, third] = plans;
+    mockApi({
+      'GET /api/plans': () =>
+        jsonResponse(
+          catalogue(false, [
+            { ...first, learning: { scope: 'CATEGORIES', categoryIds: [OL] } },
+            { ...second, learning: { scope: 'ALL', categoryIds: [] } },
+            { ...third, learning: { scope: 'NONE', categoryIds: [] } },
+          ]),
+        ),
+      'GET /api/categories': () => jsonResponse([{ id: OL, name: 'GCE Ordinary Level', slug: 'ol' }]),
+    });
+    renderRoute('/plans');
+    expect(await screen.findByText('Lessons in GCE Ordinary Level')).toBeInTheDocument();
+    expect(screen.getByText('Every lesson in every course')).toBeInTheDocument();
+    expect(screen.getByText('Paid lessons are not included')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'How plans work' })).toHaveTextContent('No automatic renewal');
+  });
+
+  it('lets plans be compared, not bought, while payments are off', async () => {
+    mockApi({ 'GET /api/plans': () => jsonResponse({ ...catalogue(), provider: 'NONE' }), 'GET /api/categories': () => jsonResponse([]) });
+    renderRoute('/plans');
+    expect(await screen.findByText('Paid plans are not yet available')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Choose/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /^See details of/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/PayHere/)).toBeNull();
   });
 
   it('narrows to the plans for one exam', async () => {
@@ -191,7 +220,7 @@ describe('checkout', () => {
         ),
     });
     renderRoute('/checkout/p3');
-    expect(await screen.findByRole('heading', { name: 'Get Premium' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeInTheDocument();
     expect(await screen.findByLabelText('First name')).toHaveValue('Amaya');
     expect(screen.getByLabelText('Last name')).toHaveValue('Perera');
     expect(screen.getByLabelText('Email')).toHaveValue('amaya@example.com');
@@ -362,7 +391,7 @@ describe('admin plans and payments', () => {
     expect(within(plansTable).getByText('LKR 3,000.00')).toBeInTheDocument();
     expect(within(plansTable).getByText('USD 15.00')).toBeInTheDocument();
     expect(await within(plansTable).findByText('Science')).toBeInTheDocument();
-    expect(within(plansTable).getByText('Mock exams: 8 attempts')).toBeInTheDocument();
+    expect(within(plansTable).getByText('Timed mock exams: 8 attempts')).toBeInTheDocument();
     expect(within(plansTable).getByText('On sale')).toBeInTheDocument();
 
     const user = userEvent.setup();

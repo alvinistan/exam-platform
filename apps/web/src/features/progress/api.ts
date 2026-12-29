@@ -118,9 +118,15 @@ export function useExamProgress(examId: string | undefined) {
   });
 }
 
+/** The server's window for recent accuracy. */
+const RECENT = 8;
+
+/** How many answers a topic's recent accuracy is worked out from. */
+export const recentCount = (t: Pick<TopicProgress, 'answered'>) => Math.min(RECENT, t.answered);
+
 export const statusLabels: Record<TopicStatus, string> = {
   STRONG: 'Strong',
   DEVELOPING: 'Developing',
-  NEEDS_WORK: 'Needs work',
-  NOT_ENOUGH: 'Just started',
+  NEEDS_WORK: 'Revisit',
+  NOT_ENOUGH: 'More practice needed',
 };

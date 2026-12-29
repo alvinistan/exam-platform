@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Check, CreditCard, Gift, Layers, BookOpen, Sparkles } from 'lucide-react';
+import { Check, CreditCard, Gift, Layers, BookOpen, Minus, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Alert, Badge, Card, EmptyState, ErrorState, Skeleton, buttonClasses } from '@/components/ui';
 import { useCategories } from '@/features/exams/api';
@@ -9,6 +9,7 @@ import { useAvailability } from '@/features/availability/useAvailability';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import {
+  describeLearning,
   describeLimits,
   formatPrice,
   formatPriceShort,
@@ -42,6 +43,7 @@ export function PlansPage() {
   const available = useAvailability();
   // Prices, currency and payment terms only make sense while something is on sale.
   const nothingOnSale = plans.data?.plans.length === 0;
+  const canPay = plans.data !== undefined && plans.data.provider !== 'NONE';
 
   const setCurrency = (c: Currency) => {
     const next = new URLSearchParams(params);
@@ -55,7 +57,7 @@ export function PlansPage() {
       <title>Pricing · Edubito</title>
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          {examTitle ? `Plans for ${examTitle}` : nothingOnSale ? 'Pricing' : 'Find the right study plan'}
+          {examTitle ? `Plans for ${examTitle}` : nothingOnSale || (plans.data && !canPay) ? 'Pricing' : 'Find the right study plan'}
         </h1>
         {plans.data && !nothingOnSale && (
           <p className="max-w-2xl text-lg text-ink-2">Compare available access, learning resources and practice allowances.</p>
@@ -112,14 +114,22 @@ export function PlansPage() {
           plans={plans.data.plans}
           currency={currency}
           categoryName={(id) => categories.data?.find((c) => c.id === id)?.name}
+          canPay={canPay}
         />
       )}
 
-      {plans.data && !nothingOnSale && (
-        <p className="text-[13.5px] text-muted">
-          Payments are processed by PayHere. One payment for the selected access period. No automatic renewal. Unused attempts
-          expire when the plan ends.
-        </p>
+      {canPay && !nothingOnSale && (
+        <section aria-labelledby="terms-heading" className="flex flex-col gap-2 rounded-md border border-border bg-surface p-5">
+          <h2 id="terms-heading" className="font-bold">
+            How plans work
+          </h2>
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-[14.5px] text-ink-2">
+            <li>One payment for the selected access period. No automatic renewal.</li>
+            <li>A plan starts as soon as the payment is confirmed and adds to any plan you already have.</li>
+            <li>Unused attempts expire when the plan ends.</li>
+            {plans.data.provider === 'PAYHERE' && <li>Payments are processed by PayHere.</li>}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -200,10 +210,12 @@ function PlanSections({
   plans,
   currency,
   categoryName,
+  canPay,
 }: {
   plans: PublicPlan[];
   currency: Currency;
   categoryName: (id: string) => string | undefined;
+  canPay: boolean;
 }) {
   const groups = (scope: PublicPlan['scopeType'], keyOf: (p: PublicPlan) => string, titleOf: (p: PublicPlan) => string) => {
     const map = new Map<string, Group>();
@@ -240,21 +252,21 @@ function PlanSections({
       {bundles.length > 0 && (
         <Section icon={Layers} title="Subject bundles" intro="One price for a group of subjects.">
           {bundles.map((g) => (
-            <GroupRow key={g.key} group={g} currency={currency} showSubjects />
+            <GroupRow key={g.key} group={g} currency={currency} categoryName={categoryName} canPay={canPay} showSubjects />
           ))}
         </Section>
       )}
       {singles.length > 0 && (
         <Section icon={BookOpen} title="Single subjects" intro="Just the subject you need.">
           {singles.map((g) => (
-            <GroupRow key={g.key} group={g} currency={currency} />
+            <GroupRow key={g.key} group={g} currency={currency} categoryName={categoryName} canPay={canPay} />
           ))}
         </Section>
       )}
       {everything.length > 0 && (
-        <Section icon={Sparkles} title="Everything" intro="Every exam on the site, including new ones.">
+        <Section icon={Sparkles} title="All exams" intro="Every exam on the site, including new ones. Each plan says whether it includes lessons.">
           {everything.map((g) => (
-            <GroupRow key={g.key} group={g} currency={currency} />
+            <GroupRow key={g.key} group={g} currency={currency} categoryName={categoryName} canPay={canPay} />
           ))}
         </Section>
       )}
@@ -276,7 +288,7 @@ function Section({
   return (
     <section className="flex flex-col gap-5" aria-label={title}>
       <div className="flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-md bg-primary-soft text-primary">
+        <span className="flex size-9 flex-none items-center justify-center rounded-md bg-primary-soft text-primary">
           <Icon aria-hidden="true" className="size-5" />
         </span>
         <div>
@@ -289,7 +301,15 @@ function Section({
   );
 }
 
-function GroupRow({ group, currency, showSubjects }: { group: Group; currency: Currency; showSubjects?: boolean }) {
+interface CardContext {
+  currency: Currency;
+  categoryName: (id: string) => string | undefined;
+  /** False while this server takes no payments: plans can be compared, not bought. */
+  canPay: boolean;
+}
+
+function GroupRow({ group, showSubjects, ...context }: CardContext & { group: Group; showSubjects?: boolean }) {
+  const { currency } = context;
   // "Best value": the lowest price per month in this group, when there's a real difference.
   const monthly = group.plans.map((p) => {
     const price = priceNow(p, currency);
@@ -316,7 +336,7 @@ function GroupRow({ group, currency, showSubjects }: { group: Group; currency: C
           const saving = best && priciest ? Math.round((1 - cheapest / priciest) * 100) : 0;
           return (
             <li key={p.id}>
-              <PlanCard plan={p} currency={currency} best={best} saving={saving} />
+              <PlanCard plan={p} best={best} saving={saving} {...context} />
             </li>
           );
         })}
@@ -325,7 +345,14 @@ function GroupRow({ group, currency, showSubjects }: { group: Group; currency: C
   );
 }
 
-function PlanCard({ plan, currency, best, saving }: { plan: PublicPlan; currency: Currency; best: boolean; saving: number }) {
+function PlanCard({
+  plan,
+  best,
+  saving,
+  currency,
+  categoryName,
+  canPay,
+}: CardContext & { plan: PublicPlan; best: boolean; saving: number }) {
   const price = priceNow(plan, currency);
   const regular = priceIn(plan, currency);
   const onSale = price !== null && regular !== null && price < regular;
@@ -367,23 +394,23 @@ function PlanCard({ plan, currency, best, saving }: { plan: PublicPlan; currency
             {plan.scopeType === 'BUNDLE' ? `${line} per subject` : line}
           </li>
         ))}
-        {plan.learning && plan.learning.scope !== 'NONE' && (
-          <li className="flex items-start gap-2">
+        <li className="flex items-start gap-2">
+          {plan.learning && plan.learning.scope !== 'NONE' ? (
             <Check aria-hidden="true" className="mt-0.5 size-4 flex-none text-success" />
-            {plan.learning.scope === 'ALL'
-              ? 'Every lesson in every course'
-              : `Lessons in ${plan.learning.categoryIds.length} ${plan.learning.categoryIds.length === 1 ? 'category' : 'categories'}`}
-          </li>
-        )}
+          ) : (
+            <Minus aria-hidden="true" className="mt-0.5 size-4 flex-none text-muted" />
+          )}
+          {describeLearning(plan.learning, categoryName)}
+        </li>
       </ul>
       {plan.description && <p className="text-[13.5px] text-muted">{plan.description}</p>}
       {price !== null && (
         <Link
           to={`/checkout/${plan.id}?currency=${currency}`}
-          className={cn(buttonClasses(best ? 'primary' : 'secondary'), 'mt-auto w-full')}
-          aria-label={`Choose ${plan.name}, ${formatPrice(price, currency)}`}
+          className={cn(buttonClasses(best && canPay ? 'primary' : 'secondary'), 'mt-auto w-full')}
+          aria-label={`${canPay ? 'Choose' : 'See details of'} ${plan.name}, ${formatPrice(price, currency)}`}
         >
-          Choose
+          {canPay ? 'Choose' : 'See details'}
         </Link>
       )}
     </Card>
