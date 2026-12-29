@@ -15,10 +15,10 @@ import { useAttemptChannel } from './channel';
 import { countChoices, minuteChoices, modeFromSlug, startHeading } from './modes';
 
 const intro: Record<Mode, string> = {
-  PRACTICE: 'One question at a time. You’ll see if you’re right, the correct answer and an explanation straight away.',
-  MOCK: 'A timed paper, like the real exam. The clock is kept by our server, so it keeps running if you close the page.',
+  PRACTICE: 'Answer one question at a time, and see the right answer and why after each one.',
+  MOCK: 'Timed questions chosen from this exam’s topics, at the length you pick. It is a custom format, not an official paper.',
   USER_FRIENDLY:
-    'One question at a time with instant answers. Each question is chosen after your last answer: harder when you’re doing well, easier when a topic needs work.',
+    'The next question is chosen from how you answered the last one: harder when you’re doing well, easier when a topic needs work. It guides your practice; it doesn’t predict a grade.',
 };
 
 /** /exams/:slug/start/:mode — choose topics and how long, then start. */
@@ -86,7 +86,8 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
   const locked = modeAccess?.access === 'LOCKED';
   const guestUsedUp = guest && !!visit && (!visit.open || visit.attemptsLeft === 0);
 
-  const topics = exam.subjects.flatMap((s) => s.modules.flatMap((m) => m.topics.map((t) => ({ ...t, subject: s.title }))));
+  const groups = topicGroups(exam);
+  const topics = groups.flatMap((g) => g.topics);
   // "Practise these topics" on My progress links here with ?topics=…; otherwise every topic starts chosen.
   const [params] = useSearchParams();
   const [chosen, setChosen] = useState<string[]>(() => {
@@ -163,7 +164,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
                 ? 'Your plan'
                 : modeAccess.access === 'FREE'
                   ? 'Free'
-                  : 'Plan needed'}
+                  : 'Plan required'}
             </Badge>
             <span className="text-ink-2">{describeModeAccess(modeAccess)}</span>
           </p>
@@ -173,7 +174,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
 
       <Card className="flex flex-col gap-7 p-5 sm:p-7">
         <fieldset className="flex flex-col gap-3" aria-describedby={`${topicsId}-help`}>
-          <legend className="mb-1 text-lg font-bold">1. Topics</legend>
+          <legend className="mb-1 text-lg font-bold">Choose topics</legend>
           {settings.allowTopicChoice ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -185,33 +186,11 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
                     Select all
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setChosen([])}>
-                    Clear
+                    Clear selection
                   </Button>
                 </div>
               </div>
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {topics.map((t) => {
-                  const on = chosen.includes(t.id);
-                  return (
-                    <li key={t.id}>
-                      <label
-                        className={cn(
-                          'flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-3.5 py-2.5 transition-colors',
-                          on ? 'border-primary bg-primary-soft' : 'border-border-strong bg-surface hover:border-primary',
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          className="size-5 flex-none accent-[var(--color-primary)]"
-                          checked={on}
-                          onChange={() => setChosen(on ? chosen.filter((id) => id !== t.id) : [...chosen, t.id])}
-                        />
-                        <span className="font-semibold">{t.title}</span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
+              <TopicChoices groups={groups} chosen={chosen} onChange={setChosen} />
               {noTopics && <p className="text-[14px] font-semibold text-warning-ink">Choose at least one topic.</p>}
             </>
           ) : (
@@ -222,12 +201,12 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
         </fieldset>
 
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-lg font-bold">2. How long?</legend>
+          <legend className="mb-1 text-lg font-bold">Set session length</legend>
           <div role="radiogroup" aria-label="Choose by" className="grid grid-cols-2 gap-2 sm:max-w-md">
             {(
               [
                 ['COUNT', 'Number of questions', ListOrdered],
-                ['TIME', 'Time I have', Clock],
+                ['TIME', 'Available time', Clock],
               ] as const
             ).map(([value, label, Icon]) => (
               <button
@@ -243,7 +222,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
                     : 'border-border-strong bg-surface hover:border-primary',
                 )}
               >
-                <Icon aria-hidden="true" className="size-4" /> {label}
+                <Icon aria-hidden="true" className="size-4 flex-none" /> {label}
               </button>
             ))}
           </div>
@@ -277,18 +256,26 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
           )}
         </fieldset>
 
-        {mode === 'MOCK' && (
-          <Alert
-            tone="info"
-            title={settings.feedbackTiming === 'AFTER_SUBMIT' ? 'Answers come after you submit' : 'Answers after each question'}
-          >
-            <p>
-              {settings.feedbackTiming === 'AFTER_SUBMIT'
-                ? 'You can move between questions, flag them and change answers until you submit or the time runs out.'
-                : 'Each answer is checked as you give it, and the clock keeps running.'}
-            </p>
-          </Alert>
-        )}
+        <SessionSummary
+          topics={
+            !settings.allowTopicChoice || chosen.length === topics.length
+              ? `All ${topics.length} topics`
+              : chosen.length === 1
+                ? (topics.find((t) => t.id === chosen[0])?.title ?? '1 topic')
+                : `${chosen.length} of ${topics.length} topics`
+          }
+          length={
+            sizeBy === 'COUNT'
+              ? `${count} questions${mode === 'MOCK' ? ', with a countdown' : ', no time limit'}`
+              : `As many questions as fit in ${minute} minutes${mode === 'MOCK' ? ', with a countdown' : ''}`
+          }
+          feedback={
+            settings.feedbackTiming === 'AFTER_SUBMIT'
+              ? 'After you submit. Until then you can move between questions, flag them and change answers.'
+              : 'After you check each answer.'
+          }
+          clock={mode === 'MOCK'}
+        />
 
         {error && <StartError error={error} examSlug={exam.slug} />}
         {guestUsedUp && !error && <GuestUsedUp examSlug={exam.slug} />}
@@ -308,6 +295,132 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
         </div>
       </Card>
     </div>
+  );
+}
+
+interface TopicGroup {
+  key: string;
+  title: string;
+  topics: { id: string; title: string }[];
+}
+
+/** The exam's own structure: by subject when it has several, and by module inside a subject that has several. */
+function topicGroups(exam: ExamDetail): TopicGroup[] {
+  return exam.subjects.flatMap((s) => {
+    const modules = s.modules.filter((m) => m.topics.length > 0);
+    if (modules.length <= 1) return modules.map((m) => ({ key: s.id, title: s.title, topics: m.topics }));
+    return modules.map((m) => ({
+      key: m.id,
+      title: exam.subjects.length > 1 ? `${s.title}: ${m.title}` : m.title,
+      topics: m.topics,
+    }));
+  });
+}
+
+/** Topic check boxes; with several groups each one opens on its own, says how many are chosen and can be ticked whole. */
+function TopicChoices({
+  groups,
+  chosen,
+  onChange,
+}: {
+  groups: TopicGroup[];
+  chosen: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const boxes = (g: TopicGroup) => (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {g.topics.map((t) => {
+        const on = chosen.includes(t.id);
+        return (
+          <li key={t.id}>
+            <label
+              className={cn(
+                'flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-3.5 py-2.5 transition-colors',
+                on ? 'border-primary bg-primary-soft' : 'border-border-strong bg-surface hover:border-primary',
+              )}
+            >
+              <input
+                type="checkbox"
+                className="size-5 flex-none accent-[var(--color-primary)]"
+                checked={on}
+                onChange={() => onChange(on ? chosen.filter((id) => id !== t.id) : [...chosen, t.id])}
+              />
+              <span className="font-semibold">{t.title}</span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+  // Groups that arrive partly chosen (a "practise this topic" link) start open, and so does a short list.
+  const [openAtFirst] = useState(() =>
+    groups
+      .filter((g) => {
+        const n = g.topics.filter((t) => chosen.includes(t.id)).length;
+        return groups.length <= 3 || (n > 0 && n < g.topics.length);
+      })
+      .map((g) => g.key),
+  );
+  if (groups.length <= 1) return <>{groups.map((g) => <div key={g.key}>{boxes(g)}</div>)}</>;
+  return (
+    <div className="flex flex-col gap-2">
+      {groups.map((g) => {
+        const ids = g.topics.map((t) => t.id);
+        const n = ids.filter((id) => chosen.includes(id)).length;
+        const all = n === ids.length;
+        return (
+          <details key={g.key} open={openAtFirst.includes(g.key)} className="group rounded-md border border-border">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-3.5 py-2 [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 flex-none text-muted group-open:rotate-90 motion-safe:transition-transform"
+              />
+              <span className="min-w-0 flex-1 font-semibold">{g.title}</span>
+              <span className="text-[14px] text-muted tabular-nums">
+                {n} of {ids.length} chosen
+              </span>
+            </summary>
+            <div className="flex flex-col gap-2 px-3.5 pb-3.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                aria-label={`${all ? 'Clear' : 'Select all'}: ${g.title}`}
+                onClick={() => onChange(all ? chosen.filter((id) => !ids.includes(id)) : [...new Set([...chosen, ...ids])])}
+              >
+                {all ? 'Clear' : 'Select all'}
+              </Button>
+              {boxes(g)}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What pressing Start will begin, in one place. */
+function SessionSummary(props: { topics: string; length: string; feedback: string; clock: boolean }) {
+  const rows = [
+    ['Topics', props.topics],
+    ['Length', props.length],
+    ['Answers shown', props.feedback],
+    ...(props.clock ? [['Clock', 'Kept by our server. It keeps running if you close the page.']] : []),
+  ];
+  return (
+    <section aria-labelledby="summary-heading" className="rounded-md bg-surface-2 p-4 sm:p-5">
+      <h2 id="summary-heading" className="font-bold">
+        Your session
+      </h2>
+      <dl className="mt-2 grid gap-x-5 gap-y-1.5 text-[15px] sm:grid-cols-[max-content_1fr]">
+        {rows.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-muted">{name}</dt>
+            <dd className="mb-1 font-medium sm:mb-0">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

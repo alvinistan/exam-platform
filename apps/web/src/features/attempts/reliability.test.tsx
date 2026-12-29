@@ -145,9 +145,9 @@ describe('mock exam reliability', () => {
     await waitFor(() => expect(events).toContain('save sent'));
 
     // The network is slow: the student submits while the answer is still being saved.
-    await userEvent.click(screen.getByRole('button', { name: 'Submit…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Submit your mock exam?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Submit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Review and submit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Review and submit' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Submit answers' }));
 
     await new Promise((r) => setTimeout(r, 50));
     save.release(jsonResponse(question(1, { selected: ['B'], answered: true })));

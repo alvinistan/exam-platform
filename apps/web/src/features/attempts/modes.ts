@@ -11,10 +11,10 @@ export function modeFromSlug(slug: string | undefined): Mode | undefined {
   return (Object.entries(modeSlugs) as [Mode, string][]).find(([, s]) => s === slug)?.[0];
 }
 
-/** "Start a practice", "Start a mock exam", "Start an adaptive exam". */
+/** "Start topic practice", "Start a timed mock exam", "Start adaptive practice". */
 export function startHeading(label: string): string {
   const name = label.toLowerCase();
-  return `Start ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+  return /exam$/.test(name) ? `Start ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}` : `Start ${name}`;
 }
 
 export const startPath = (examSlug: string, mode: Mode) => `/exams/${examSlug}/start/${modeSlugs[mode]}`;

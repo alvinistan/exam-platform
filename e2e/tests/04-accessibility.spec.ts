@@ -29,23 +29,24 @@ test('student pages, including a question and a result', async ({ page }) => {
   await audit(page, 'dashboard');
 
   await page.goto(`/exams/${exam.slug}/start/practice`);
-  await expect(page.getByRole('heading', { name: 'Start a practice', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start topic practice', level: 1 })).toBeVisible();
   await audit(page, 'start');
 
   await page.getByRole('radio', { name: 'Number of questions' }).click();
   await page.getByRole('radiogroup', { name: 'Questions' }).getByRole('radio', { name: '5', exact: true }).click();
-  await page.getByRole('button', { name: 'Start practice' }).click();
+  await page.getByRole('button', { name: 'Start topic practice' }).click();
   await page.waitForURL(/\/attempts\/[0-9a-f-]+$/);
   await expect(page.getByText('Question 1 of 5', { exact: true })).toBeVisible();
   await audit(page, 'question');
 
-  if ((await chooseFirstAnswer(page)) === 'multi') await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.getByText(/^(Correct — your answer|Correct answer)$/).first()).toBeVisible();
+  await chooseFirstAnswer(page);
+      await page.getByRole('button', { name: 'Check answer' }).click();
+  await expect(page.getByText(/^(Your answer · Correct|Correct answer)$/).first()).toBeVisible();
   await audit(page, 'feedback');
 
   await page.getByRole('button', { name: 'Finish' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'See results' }).click();
-  await expect(page.getByRole('heading', { name: 'Your result', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', level: 1 })).toBeVisible();
   await audit(page, 'result');
 
   await page.goto('/progress');

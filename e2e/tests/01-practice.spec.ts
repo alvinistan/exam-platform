@@ -13,12 +13,11 @@ async function answerWithFeedback(page: Page) {
   const progress = page.getByRole('progressbar', { name: 'Questions answered' });
   for (let n = 1; n <= total; n++) {
     await expect(page.getByText(`Question ${n} of ${total}`, { exact: true })).toBeVisible();
-    if ((await chooseFirstAnswer(page)) === 'multi') {
-      await page.getByRole('button', { name: 'Check answer' }).click();
-    }
+    await chooseFirstAnswer(page);
+    await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(progress).toHaveAttribute('aria-valuenow', String(n));
     // The right answer is shown as soon as the question is answered.
-    await expect(page.getByText(/^(Correct — your answer|Correct answer)$/).first()).toBeVisible();
+    await expect(page.getByText(/^(Your answer · Correct|Correct answer)$/).first()).toBeVisible();
     if (n < total) {
       // The question stays on screen, even after a right answer, until the student clicks Next.
       await page.waitForTimeout(3000);
@@ -28,8 +27,8 @@ async function answerWithFeedback(page: Page) {
   }
   await page.getByRole('button', { name: 'See results' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'See results' }).click();
-  await expect(page.getByRole('heading', { name: 'Your result', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'By topic' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Performance by topic' })).toBeVisible();
   return total;
 }
 
@@ -39,14 +38,14 @@ test('student practises with instant feedback and gets a result by topic', async
   await page.goto(`/exams/${exam.slug}`);
   await expect(page.getByRole('heading', { name: SAMPLE_TITLE, level: 1 })).toBeVisible();
   await page.goto(`/exams/${exam.slug}/start/practice`);
-  await expect(page.getByRole('heading', { name: 'Start a practice', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start topic practice', level: 1 })).toBeVisible();
   await chooseFiveQuestions(page);
-  await page.getByRole('button', { name: 'Start practice' }).click();
+  await page.getByRole('button', { name: 'Start topic practice' }).click();
   await page.waitForURL(/\/attempts\/[0-9a-f-]+$/);
 
   const total = await answerWithFeedback(page);
   expect(total).toBe(5);
-  await expect(page.getByText(/Score [\d.]+ out of 5/)).toBeVisible();
+  await expect(page.getByText(/^\d of 5 correct$/)).toBeVisible();
 
   // The attempt is in the student's history and progress.
   await page.goto('/dashboard');
@@ -57,9 +56,9 @@ test('adaptive exam chooses each next question and gives a result', async ({ pag
   const exam = await sampleExam(page);
   await signIn(page, newStudentEmail('adaptive'), 'Adaptive Student');
   await page.goto(`/exams/${exam.slug}/start/adaptive`);
-  await expect(page.getByRole('heading', { name: 'Start an adaptive exam', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start adaptive practice', level: 1 })).toBeVisible();
   await chooseFiveQuestions(page);
-  await page.getByRole('button', { name: 'Start adaptive exam' }).click();
+  await page.getByRole('button', { name: 'Start adaptive practice' }).click();
   await page.waitForURL(/\/attempts\/[0-9a-f-]+$/);
   await answerWithFeedback(page);
 });

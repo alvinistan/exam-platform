@@ -44,8 +44,8 @@ describe('dynamic exam route', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Nursing Licensure Review' })).toBeInTheDocument();
     expect(screen.getByText('Adult health, pharmacology and safe practice.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Practice' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Mock exam' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Topic Practice' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Timed Mock Exam' })).toBeInTheDocument();
     expect(fetchMock.mock.calls.map((c) => c[0])).toContain('/api/exams/by-slug/nursing-licensure');
   });
 
