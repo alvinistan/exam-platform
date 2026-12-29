@@ -28,7 +28,8 @@ public class AppearanceService {
     public Appearance get() {
         return jdbc.sql("""
                 SELECT primary_color, button_shape, page_width, chapter_layout, home_layout, logo_key, show_name,
-                       home_color, home_color_end, home_gradient, home_tint, earlier_students, version
+                       home_color, home_color_end, home_gradient, home_darkness, home_tint,
+                       earlier_students, version
                 FROM catalog.site_appearance
                 """)
                 .query((rs, row) -> new Appearance(rs.getString("primary_color"),
@@ -38,7 +39,7 @@ public class AppearanceService {
                         Appearance.HomeLayout.valueOf(rs.getString("home_layout")),
                         rs.getString("logo_key"), rs.getBoolean("show_name"), rs.getString("home_color"),
                         rs.getString("home_color_end"), Appearance.HomeGradient.valueOf(rs.getString("home_gradient")),
-                        rs.getBoolean("home_tint"),
+                        rs.getInt("home_darkness"), rs.getInt("home_tint"),
                         rs.getInt("earlier_students"), rs.getInt("version")))
                 .single();
     }
@@ -63,7 +64,8 @@ public class AppearanceService {
                 UPDATE catalog.site_appearance
                 SET primary_color = :color, button_shape = :shape, page_width = :width, chapter_layout = :chapters,
                     home_layout = :home, logo_key = :logo, show_name = :showName, home_color = :homeColor,
-                    home_color_end = :homeColorEnd, home_gradient = :homeGradient, home_tint = :homeTint,
+                    home_color_end = :homeColorEnd, home_gradient = :homeGradient, home_darkness = :homeDarkness,
+                    home_tint = :homeTint,
                     earlier_students = :earlier, version = version + 1,
                     updated_at = now(), updated_by = :actor
                 WHERE version = :version
@@ -72,7 +74,7 @@ public class AppearanceService {
                 .param("width", next.pageWidth().name()).param("chapters", next.chapterLayout().name())
                 .param("home", next.homeLayout().name()).param("logo", next.logoKey()).param("showName", next.showName())
                 .param("homeColor", next.homeColor()).param("homeColorEnd", next.homeColorEnd())
-                .param("homeGradient", next.homeGradient().name()).param("homeTint", next.homeTint())
+                .param("homeGradient", next.homeGradient().name()).param("homeDarkness", next.homeDarkness()).param("homeTint", next.homeTint())
                 .param("earlier", next.earlierStudents())
                 .param("actor", actorId).param("version", next.version())
                 .update();
@@ -101,6 +103,7 @@ public class AppearanceService {
         add(summary, "homeColor", before.homeColor(), next.homeColor());
         add(summary, "homeColorEnd", before.homeColorEnd(), next.homeColorEnd());
         add(summary, "homeGradient", before.homeGradient(), next.homeGradient());
+        add(summary, "homeDarkness", before.homeDarkness(), next.homeDarkness());
         add(summary, "homeTint", before.homeTint(), next.homeTint());
         add(summary, "earlierStudents", before.earlierStudents(), next.earlierStudents());
         return summary;

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applyTheme, contrast, DEFAULT_APPEARANCE, GRADIENTS, type Appearance } from '@/features/appearance/theme';
 import { clearSession } from '@/lib/auth/session';
@@ -53,7 +53,8 @@ describe('Admin → Appearance', () => {
       homeColor: null,
       homeColorEnd: null,
       homeGradient: 'DIAGONAL',
-      homeTint: false,
+      homeDarkness: 0,
+      homeTint: 0,
       earlierStudents: 0,
       logoKey: null,
       showName: true,
@@ -102,9 +103,10 @@ describe('Admin → Appearance', () => {
     expect(await screen.findByRole('button', { name: 'Follow the main colour' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Violet dusk' }));
     await user.click(screen.getByRole('radio', { name: 'Top to bottom' }));
-    await user.click(screen.getByRole('checkbox', { name: /Light tint/ }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Darkness of the bands' }), { target: { value: '50' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Tint behind the rest of the page' }), { target: { value: '8' } });
     expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--home-band')).toBe(
-      'linear-gradient(180deg, #5b21b6, #9d174d)',
+      'linear-gradient(180deg, #2e115b, #4f0c27)',
     );
     const students = screen.getByLabelText(/Students you taught before/);
     await user.clear(students);
@@ -116,8 +118,11 @@ describe('Admin → Appearance', () => {
       homeColor: '#5b21b6',
       homeColorEnd: '#9d174d',
       homeGradient: 'DOWN',
-      homeTint: true,
-      earlierStudents: 120, primaryColor: '#0b3efb' });
+      homeDarkness: 50,
+      homeTint: 8,
+      earlierStudents: 120,
+      primaryColor: '#0b6e4f',
+    });
   });
 
   it('refuses a gradient colour that hides white text', async () => {

@@ -42,7 +42,7 @@ export function AppearancePage() {
   );
 }
 
-const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName', 'homeColor', 'homeColorEnd', 'homeGradient', 'homeTint', 'earlierStudents'] as const;
+const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName', 'homeColor', 'homeColorEnd', 'homeGradient', 'homeDarkness', 'homeTint', 'earlierStudents'] as const;
 
 function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; justSaved: boolean; onSaved: (version: number) => void }) {
   const queryClient = useQueryClient();
@@ -84,8 +84,8 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-lg font-bold">Main colour</legend>
             <p className="text-[14.5px] text-muted">
-              Used for buttons, links and highlights. The page background and borders follow it. Green, red and amber stay as they
-              are, because they show right, wrong and warnings.
+              Used for buttons, links and highlights. The page background and borders follow it. The green, red and amber of
+              answers never change, because they show right, wrong and warnings.
             </p>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {PRESETS.map((p) => (

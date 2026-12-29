@@ -39,7 +39,7 @@ class AppearanceTests extends CatalogTestSupport {
     @Test
     void visitorsReadTheDefaultsWithoutSigningIn() throws Exception {
         MockHttpServletResponse r = expect(publicGet("/api/appearance"), 200);
-        assertThat((String) read(r, "$.primaryColor")).isEqualTo("#0b3efb");
+        assertThat((String) read(r, "$.primaryColor")).isEqualTo("#0b6e4f");
         assertThat((String) read(r, "$.buttonShape")).isEqualTo("ROUNDED");
         assertThat((Object) read(r, "$.logoUrl")).isNull();
         assertThat(r.getHeader("ETag")).isEqualTo("\"1\"");
@@ -69,7 +69,7 @@ class AppearanceTests extends CatalogTestSupport {
     void studentsAndVisitorsCannotChangeIt() throws Exception {
         expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), STUDENT, input("#1e3a8a")), 403);
         expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), null, input("#1e3a8a")), 401);
-        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#0b3efb");
+        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#0b6e4f");
     }
 
     @Test
@@ -107,14 +107,16 @@ class AppearanceTests extends CatalogTestSupport {
         body.put("earlierStudents", 120);
         body.put("homeColorEnd", "#9D174D");
         body.put("homeGradient", "GLOW");
-        body.put("homeTint", true);
+        body.put("homeDarkness", 25);
+        body.put("homeTint", 9);
         expect(adminPut(ADMIN_PATH, 1, body), 200);
         MockHttpServletResponse seen = publicGet("/api/appearance");
         assertThat((String) read(seen, "$.homeColor")).isEqualTo("#6432d9");
         assertThat((Integer) read(seen, "$.earlierStudents")).isEqualTo(120);
         assertThat((String) read(seen, "$.homeColorEnd")).isEqualTo("#9d174d");
         assertThat((String) read(seen, "$.homeGradient")).isEqualTo("GLOW");
-        assertThat((Boolean) read(seen, "$.homeTint")).isTrue();
+        assertThat((Integer) read(seen, "$.homeDarkness")).isEqualTo(25);
+        assertThat((Integer) read(seen, "$.homeTint")).isEqualTo(9);
 
         body.put("homeColor", "#ffe9a8");
         assertThat((String) read(expect(adminPut(ADMIN_PATH, 2, body), 400), "$.errors[0].field")).isEqualTo("homeColor");
@@ -122,6 +124,9 @@ class AppearanceTests extends CatalogTestSupport {
         body.put("homeColorEnd", "#ffd1a8");
         assertThat((String) read(expect(adminPut(ADMIN_PATH, 2, body), 400), "$.errors[0].field")).isEqualTo("homeColorEnd");
         body.put("homeColorEnd", null);
+        body.put("homeTint", 50);
+        expect(adminPut(ADMIN_PATH, 2, body), 400);
+        body.put("homeTint", 0);
         body.put("homeGradient", "SPIRAL");
         expect(adminPut(ADMIN_PATH, 2, body), 400);
         body.put("homeGradient", null);

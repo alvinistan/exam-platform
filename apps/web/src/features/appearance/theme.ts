@@ -16,15 +16,17 @@ export interface Appearance {
   /** Where the bands' gradient ends; null for the automatic one. */
   homeColorEnd: string | null;
   homeGradient: 'DIAGONAL' | 'DOWN' | 'ACROSS' | 'GLOW';
-  /** A light tint of the same colours behind the rest of the home page. */
-  homeTint: boolean;
+  /** Per cent of black mixed into the bands, 0 to 60. */
+  homeDarkness: number;
+  /** Per cent of the same colours behind the rest of the home page, 0 to 12: more would make small text hard to read. */
+  homeTint: number;
   /** Real students taught before the site had accounts; the home page adds them to the accounts. */
   earlierStudents: number;
   version: number;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  primaryColor: '#0b3efb',
+  primaryColor: '#0b6e4f',
   buttonShape: 'ROUNDED',
   pageWidth: 'STANDARD',
   chapterLayout: 'LIST',
@@ -35,13 +37,17 @@ export const DEFAULT_APPEARANCE: Appearance = {
   homeColor: null,
   homeColorEnd: null,
   homeGradient: 'DIAGONAL',
-  homeTint: false,
+  homeDarkness: 0,
+  homeTint: 0,
   earlierStudents: 0,
   version: 0,
 };
 
-/** Ready-made colours. All read well under white text and stay clear of the green, red and amber of answers. */
+/** Ready-made colours. All read well under white text, and stay clear of the red and amber of answers. The greens are the
+ * owner's choice (30 Dec 2026); a right answer always has a tick and the word beside its green. */
 export const PRESETS: readonly { name: string; color: string }[] = [
+  { name: 'Emerald', color: '#0b6e4f' },
+  { name: 'Forest green', color: '#166534' },
   { name: 'Classic blue', color: '#0b3efb' },
   { name: 'Logo blue', color: '#0a52d6' },
   { name: 'Navy', color: '#1e3a8a' },
@@ -52,6 +58,8 @@ export const PRESETS: readonly { name: string; color: string }[] = [
 
 /** Ready-made home page gradients; white text reads well on both ends, so also on everything between. */
 export const GRADIENTS: readonly { name: string; from: string; to: string }[] = [
+  { name: 'Emerald', from: '#047857', to: '#064e3b' },
+  { name: 'Fresh green', from: '#15803d', to: '#065f46' },
   { name: 'Deep ocean', from: '#0b3efb', to: '#061a6b' },
   { name: 'Blue to violet', from: '#0a52d6', to: '#6432d9' },
   { name: 'Night sky', from: '#1e3a8a', to: '#4c1d95' },
@@ -68,17 +76,20 @@ export function gradientCss(from: string, to: string, shape: Appearance['homeGra
   return `linear-gradient(${{ DIAGONAL: '135deg', DOWN: '180deg', ACROSS: '90deg' }[shape]}, ${from}, ${to})`;
 }
 
-type HomeColours = Pick<Appearance, 'primaryColor' | 'homeColor' | 'homeColorEnd' | 'homeGradient' | 'homeTint'>;
+type HomeColours = Pick<Appearance, 'primaryColor' | 'homeColor' | 'homeColorEnd' | 'homeGradient' | 'homeDarkness' | 'homeTint'>;
 
 /** The home page's own tokens; the automatic look is in styles/index.css (.home-hero). */
 function homeVars(a: HomeColours): Record<string, string> {
-  const from = a.homeColor && isHex(a.homeColor) ? a.homeColor : a.primaryColor;
-  const to = a.homeColorEnd && isHex(a.homeColorEnd) ? a.homeColorEnd : null;
+  const main = a.homeColor && isHex(a.homeColor) ? a.homeColor : a.primaryColor;
+  if (!isHex(main)) return {};
+  const end = a.homeColorEnd && isHex(a.homeColorEnd) ? a.homeColorEnd : null;
+  const dark = (hex: string) => (a.homeDarkness > 0 ? mix(hex, '#000000', a.homeDarkness / 100) : hex);
+  const pale = (hex: string, share: number) => mix('#ffffff', hex, (a.homeTint / 100) * share);
   return {
-    ...(a.homeColor && isHex(a.homeColor) ? { '--home-color': a.homeColor } : {}),
-    ...(to && isHex(from) ? { '--home-band': gradientCss(from, to, a.homeGradient) } : {}),
-    ...(a.homeTint && isHex(from)
-      ? { '--home-page': `linear-gradient(180deg, ${mix('#ffffff', from, 0.07)}, ${mix('#ffffff', to ?? from, 0.03)} 50%, ${mix('#ffffff', to ?? from, 0.08)})` }
+    ...(a.homeColor || a.homeDarkness > 0 ? { '--home-color': dark(main) } : {}),
+    ...(end ? { '--home-band': gradientCss(dark(main), dark(end), a.homeGradient) } : {}),
+    ...(a.homeTint > 0
+      ? { '--home-page': `linear-gradient(180deg, ${pale(main, 1)}, ${pale(end ?? main, 0.5)} 50%, ${pale(end ?? main, 1)})` }
       : {}),
   };
 }

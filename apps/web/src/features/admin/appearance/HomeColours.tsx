@@ -1,5 +1,6 @@
+import { useId } from 'react';
 import { Check } from 'lucide-react';
-import { CheckboxField, TextField } from '@/components/ui';
+import { TextField } from '@/components/ui';
 import { GRADIENTS, gradientCss, isHex, type Appearance } from '@/features/appearance/theme';
 import { Choice } from './Choice';
 import { readableOrAuto } from './readable';
@@ -27,7 +28,7 @@ export function HomeColours({ draft, set }: Props) {
             type="button"
             aria-pressed={automatic}
             onClick={() => set({ homeColor: null, homeColorEnd: null })}
-            style={{ background: `linear-gradient(135deg, ${isHex(draft.primaryColor) ? draft.primaryColor : '#0b3efb'}, #061138)` }}
+            style={{ background: `linear-gradient(135deg, ${isHex(draft.primaryColor) ? draft.primaryColor : '#0b6e4f'}, #04140e)` }}
             className={card}
           >
             Follow the main colour
@@ -73,11 +74,21 @@ export function HomeColours({ draft, set }: Props) {
           ]}
         />
       )}
-      <CheckboxField
-        label="Light tint behind the rest of the home page"
-        help="A pale version of the same colours instead of the plain background."
-        checked={draft.homeTint}
-        onChange={(e) => set({ homeTint: e.target.checked })}
+      <Level
+        label="Darkness of the bands"
+        help="More makes the colours deeper. They can’t be made paler than the colours chosen above, or the white text would fade."
+        max={60}
+        step={5}
+        value={draft.homeDarkness}
+        onChange={(homeDarkness) => set({ homeDarkness })}
+      />
+      <Level
+        label="Tint behind the rest of the page"
+        help="A pale version of the same colours. 0 is the plain background."
+        max={12}
+        step={1}
+        value={draft.homeTint}
+        onChange={(homeTint) => set({ homeTint })}
       />
     </div>
   );
@@ -103,6 +114,37 @@ function ColourBox({ label, value, onChange }: { label: string; value: string; o
           onChange={(e) => onChange(e.target.value.trim())}
         />
       </div>
+    </div>
+  );
+}
+
+function Level(props: { label: string; help: string; max: number; step: number; value: number; onChange: (value: number) => void }) {
+  const id = useId();
+  return (
+    <div className="flex max-w-md flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-4">
+        <label htmlFor={id} className="text-sm font-semibold">
+          {props.label}
+        </label>
+        <output htmlFor={id} className="text-sm font-semibold tabular-nums">
+          {props.value}%
+        </output>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={props.max}
+        step={props.step}
+        value={props.value}
+        aria-valuetext={`${props.value}%`}
+        aria-describedby={`${id}-help`}
+        onChange={(e) => props.onChange(Number(e.target.value))}
+        className="h-11 w-full cursor-pointer accent-primary"
+      />
+      <p id={`${id}-help`} className="text-[14px] text-muted">
+        {props.help}
+      </p>
     </div>
   );
 }

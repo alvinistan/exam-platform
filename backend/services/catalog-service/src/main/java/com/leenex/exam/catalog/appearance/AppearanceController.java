@@ -38,7 +38,7 @@ public class AppearanceController {
     /** {@code logoUrl}: a signed link that works for a while, or null for the built-in symbol. */
     public record View(String primaryColor, ButtonShape buttonShape, PageWidth pageWidth, ChapterLayout chapterLayout,
                        HomeLayout homeLayout, String logoKey, String logoUrl, boolean showName, String homeColor,
-                       String homeColorEnd, HomeGradient homeGradient, boolean homeTint, int earlierStudents, int version) {
+                       String homeColorEnd, HomeGradient homeGradient, int homeDarkness, int homeTint, int earlierStudents, int version) {
     }
 
     public record Input(
@@ -49,7 +49,7 @@ public class AppearanceController {
             @NotNull Boolean showName,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "use a colour like #176b61") String homeColor,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "use a colour like #176b61") String homeColorEnd,
-            HomeGradient homeGradient, Boolean homeTint,
+            HomeGradient homeGradient, @Min(0) @Max(60) Integer homeDarkness, @Min(0) @Max(12) Integer homeTint,
             @Min(0) @Max(100_000) Integer earlierStudents) {
     }
 
@@ -65,8 +65,12 @@ public class AppearanceController {
         return respond(appearance.update(CurrentUser.id(), new Appearance(in.primaryColor().toLowerCase(Locale.ROOT),
                 in.buttonShape(), in.pageWidth(), in.chapterLayout(), in.homeLayout(), in.logoKey(), in.showName(),
                 lower(in.homeColor()), lower(in.homeColorEnd()),
-                in.homeGradient() == null ? HomeGradient.DIAGONAL : in.homeGradient(), Boolean.TRUE.equals(in.homeTint()),
-                in.earlierStudents() == null ? 0 : in.earlierStudents(), Requests.ifMatchVersion(ifMatch))));
+                in.homeGradient() == null ? HomeGradient.DIAGONAL : in.homeGradient(), orZero(in.homeDarkness()), orZero(in.homeTint()),
+                orZero(in.earlierStudents()), Requests.ifMatchVersion(ifMatch))));
+    }
+
+    private static int orZero(Integer value) {
+        return value == null ? 0 : value;
     }
 
     private static String lower(String color) {
@@ -77,6 +81,6 @@ public class AppearanceController {
         return ResponseEntity.ok().eTag(Integer.toString(a.version())).cacheControl(CacheControl.noCache())
                 .body(new View(a.primaryColor(), a.buttonShape(), a.pageWidth(), a.chapterLayout(), a.homeLayout(),
                         a.logoKey(), media.signedUrl(a.logoKey()), a.showName(), a.homeColor(), a.homeColorEnd(),
-                        a.homeGradient(), a.homeTint(), a.earlierStudents(), a.version()));
+                        a.homeGradient(), a.homeDarkness(), a.homeTint(), a.earlierStudents(), a.version()));
     }
 }

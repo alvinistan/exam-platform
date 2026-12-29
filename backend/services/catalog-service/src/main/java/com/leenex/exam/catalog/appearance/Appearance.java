@@ -5,12 +5,13 @@ package com.leenex.exam.catalog.appearance;
  *
  * @param homeColor       the home page's bands, or null to follow the main colour
  * @param homeColorEnd    where the home page's gradient ends, or null for the automatic one
- * @param homeTint        a light tint of the same colours behind the rest of the home page
+ * @param homeDarkness    per cent of black mixed into the home page's bands
+ * @param homeTint        per cent of the same colours behind the rest of the home page
  * @param earlierStudents people taught before the site had accounts; the home page adds them to the accounts
  */
 public record Appearance(String primaryColor, ButtonShape buttonShape, PageWidth pageWidth, ChapterLayout chapterLayout,
                          HomeLayout homeLayout, String logoKey, boolean showName, String homeColor, String homeColorEnd,
-                         HomeGradient homeGradient, boolean homeTint, int earlierStudents, int version) {
+                         HomeGradient homeGradient, int homeDarkness, int homeTint, int earlierStudents, int version) {
 
     public enum ButtonShape { SQUARE, ROUNDED, PILL }
 
