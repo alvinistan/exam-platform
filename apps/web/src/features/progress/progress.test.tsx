@@ -97,7 +97,7 @@ describe('my progress', () => {
   it('explains what will appear before the first answer', async () => {
     mockApi({ ...signedIn(), 'GET /api/progress/exams': () => jsonResponse([]) });
     renderRoute('/progress');
-    expect(await screen.findByText('Your progress appears here')).toBeInTheDocument();
+    expect(await screen.findByText('No practice history yet')).toBeInTheDocument();
   });
 
   it('preselects the topics a progress link asks for on the start page', async () => {

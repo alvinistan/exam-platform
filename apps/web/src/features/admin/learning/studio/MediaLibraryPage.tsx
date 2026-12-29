@@ -66,7 +66,7 @@ export function MediaLibraryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Media · ${categoryName} · Leenex Labs`}</title>
+      <title>{`Media · ${categoryName} · Edubito`}</title>
       <Breadcrumbs
         items={[
           { label: 'Learning', to: '/admin/learning' },

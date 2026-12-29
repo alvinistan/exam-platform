@@ -26,7 +26,7 @@ export function LearnShell({
   const [open, setOpen] = useState(false);
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-8 lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:py-10">
-      <title>{`${title} · Leenex Labs`}</title>
+      <title>{`${title} · Edubito`}</title>
       <aside aria-label="Course" className="mb-6 lg:mb-0">
         <button
           type="button"
@@ -98,7 +98,7 @@ function Sidebar({
     <div className="flex flex-col gap-4">
       <Link
         to={`/learn/${categorySlug}`}
-        className="flex items-center gap-3 rounded-lg bg-linear-to-br from-primary to-brand-violet px-4 py-3.5 text-white no-underline shadow-raised"
+        className="flex items-center gap-3 rounded-lg bg-primary hover:bg-primary-hover hover:text-white px-4 py-3.5 text-white no-underline"
       >
         <BookOpen aria-hidden="true" className="size-6 flex-none" />
         <span className="flex min-w-0 flex-col">
@@ -125,7 +125,7 @@ function Sidebar({
                     >
                       <span className="w-5 flex-none text-right text-[13px] tabular-nums text-muted">{i + 1}</span>
                       <span className="min-w-0 flex-1">{c.title}</span>
-                      {!c.free && !paidOpen && <Lock aria-label="With a plan" className="size-3.5 flex-none text-muted" />}
+                      {!c.free && !paidOpen && <Lock aria-label="Plan required" className="size-3.5 flex-none text-muted" />}
                     </Link>
                     {current && pages.length > 0 && (
                       <ol className="mt-0.5 mb-1 ml-8 flex flex-col gap-0.5 border-l border-border pl-2">
@@ -154,7 +154,7 @@ function Sidebar({
         ))}
         {signedIn && (
           <Link to="/learn/saved" className={`${item(false)} mt-2`}>
-            <Bookmark aria-hidden="true" className="size-4" /> Saved lessons
+            <Bookmark aria-hidden="true" className="size-4" /> Saved for revision
           </Link>
         )}
       </nav>

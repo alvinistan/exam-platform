@@ -140,7 +140,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-      <title>{`${modeLabels[mode]} · ${exam.title} · Leenex Labs`}</title>
+      <title>{`${modeLabels[mode]} · ${exam.title} · Edubito`}</title>
       <nav aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-1 text-sm text-muted">
           <li>

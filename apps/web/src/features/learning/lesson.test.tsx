@@ -103,7 +103,7 @@ describe('Learn → a subtopic’s page', () => {
     renderRoute(url);
     expect(await screen.findByRole('heading', { level: 1, name: 'Microscopes' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(
-      'Learn / Cambridge / Biology / Cell structure',
+      'Courses / Cambridge / Biology / Cell structure',
     );
     const index = screen.getByRole('navigation', { name: 'Sections' });
     expect(
@@ -116,7 +116,7 @@ describe('Learn → a subtopic’s page', () => {
     expect(within(learn).getAllByText('The lesson for this topic is being written.')).toHaveLength(2);
     expect(within(learn).getByText('How light microscopes work.')).toBeInTheDocument();
     expect(
-      within(screen.getByRole('region', { name: 'Exam Practice' })).getByText('No topics in this section yet.'),
+      within(screen.getByRole('region', { name: 'Exam Practice' })).getByText('This resource is not yet available.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Next\s*Organelles/ })).toHaveAttribute(
       'href',
@@ -198,7 +198,7 @@ describe('Learn → a subtopic’s page', () => {
     expect(
       fetchMock.mock.calls.some(([input]) => String(input instanceof Request ? input.url : input).includes('/sections/')),
     ).toBe(false);
-    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
+    expect(screen.getByRole('link', { name: 'View eligible plans' })).toHaveAttribute('href', '/plans');
     expect(screen.getByRole('heading', { level: 3, name: 'Locked: Core Explanation' })).toBeInTheDocument();
     expect(screen.queryByText(/being written/)).toBeNull();
   });
@@ -301,7 +301,7 @@ describe('Learn → a subtopic’s page', () => {
     mockApi(routes(page({ access: 'LOCKED', reason: 'UNAVAILABLE' })));
     renderRoute(url);
     expect(await screen.findByText('We couldn’t check your plan just now')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View eligible plans' })).toBeNull();
   });
 
   it('asks a visitor to sign in, and says when a lesson isn’t available', async () => {
@@ -341,8 +341,8 @@ describe('Learn → a subtopic’s page', () => {
     mockApi(categoryRoutes(false));
     renderRoute('/learn/cambridge');
     const chapters = await screen.findByRole('list', { name: 'Chapters' });
-    await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).toHaveTextContent('With a plan'));
-    expect(within(chapters).getByRole('link', { name: /Cell structure/ })).not.toHaveTextContent('With a plan');
+    await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).toHaveTextContent('Plan required'));
+    expect(within(chapters).getByRole('link', { name: /Cell structure/ })).not.toHaveTextContent('Plan required');
   });
 
   it('drops the mark once the student’s plan opens the category', async () => {
@@ -354,6 +354,6 @@ describe('Learn → a subtopic’s page', () => {
         fetchMock.mock.calls.some(([input]) => String(input instanceof Request ? input.url : input).includes('/access')),
       ).toBe(true),
     );
-    await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).not.toHaveTextContent('With a plan'));
+    await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).not.toHaveTextContent('Plan required'));
   });
 });

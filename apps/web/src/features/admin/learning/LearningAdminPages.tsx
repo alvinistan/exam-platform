@@ -176,7 +176,7 @@ export function LearningCategoryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Learning · ${name} · Leenex Labs`}</title>
+      <title>{`Learning · ${name} · Edubito`}</title>
       <Breadcrumbs items={[{ label: 'Learning', to: '/admin/learning' }, { label: name }]} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">{name}</h1>

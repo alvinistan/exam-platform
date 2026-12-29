@@ -45,7 +45,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-      <title>{`Result · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`Result · ${attempt.examTitle} · Edubito`}</title>
       <header className="flex flex-col gap-1">
         <p className="text-sm font-semibold text-primary-ink">
           {modeLabels[attempt.mode]} · <Link to={`/exams/${attempt.examSlug}`}>{attempt.examTitle}</Link>

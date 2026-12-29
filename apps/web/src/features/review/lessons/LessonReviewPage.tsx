@@ -90,7 +90,7 @@ function Review({ data }: { data: ReviewView }) {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-8 sm:px-6">
-      <title>{`Review · ${t.title} · Leenex Labs`}</title>
+      <title>{`Review · ${t.title} · Edubito`}</title>
       <Breadcrumbs items={[{ label: 'Review lessons', to: '/review/lessons' }, { label: t.title }]} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

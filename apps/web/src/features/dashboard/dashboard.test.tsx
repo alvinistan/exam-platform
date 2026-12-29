@@ -123,9 +123,11 @@ describe('student dashboard', () => {
     expect(screen.getByText('Free plan')).toBeInTheDocument();
   });
 
-  it('guides a new student to their first exam', async () => {
+  it('guides a new student to what is published', async () => {
     mockApi({
       ...signedIn(),
+      'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]),
+      'GET /api/exams': () => jsonResponse({ items: [], page: { number: 0, size: 10, totalElements: 0, totalPages: 0 } }),
       'GET /api/progress/overview': () =>
         jsonResponse({ ...overview, answered: 0, correct: 0, accuracy: 0, streakDays: 0, focus: [], exams: [] }),
       'GET /api/attempts': () => jsonResponse([]),
@@ -133,8 +135,10 @@ describe('student dashboard', () => {
         jsonResponse({ premium: true, entitlement: { source: 'MANUAL', endsAt: '2026-12-31T00:00:00Z' } }),
     });
     renderRoute('/dashboard');
-    expect(await screen.findByRole('heading', { name: 'Start your first exam' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Browse exams/ })).toHaveAttribute('href', '/exams');
+    expect(await screen.findByRole('heading', { name: 'Start learning' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Browse courses' })).toHaveAttribute('href', '/learn');
+    // no exams are published, so nothing leads to an empty list
+    expect(screen.queryByRole('link', { name: 'Practise questions' })).toBeNull();
     expect(screen.getByText('Premium')).toBeInTheDocument();
   });
 
@@ -146,7 +150,7 @@ describe('student dashboard', () => {
       'GET /api/access/me': () => jsonResponse({ premium: false, entitlement: null }),
     });
     renderRoute('/');
-    expect(await screen.findByRole('heading', { name: 'Start your first exam' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('heading', { name: 'Start learning' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
   });
 });

@@ -69,7 +69,7 @@ export function LessonView({
           {page.chapter.free && <Badge tone="free">Free</Badge>}
           {locked && (
             <Badge tone="premium">
-              <Lock aria-hidden="true" className="size-3.5" /> Locked
+              <Lock aria-hidden="true" className="size-3.5" /> {page.reason === 'UNAVAILABLE' ? 'Locked' : 'Plan required'}
             </Badge>
           )}
         </div>
@@ -82,7 +82,7 @@ export function LessonView({
           {page.reason !== 'UNAVAILABLE' && (
             <p className="mt-2">
               <Link to="/plans" className={buttonClasses('primary', 'sm')}>
-                See plans
+                View eligible plans
               </Link>
             </p>
           )}
@@ -162,7 +162,7 @@ function Topics({
 }) {
   const topics = section.topics;
   const lessons = useSectionLessons(sectionPath(section.id), !locked && topics.length > 0);
-  if (topics.length === 0) return <p className="text-muted">No topics in this section yet.</p>;
+  if (topics.length === 0) return <p className="text-muted">This resource is not yet available.</p>;
   if (locked) return <TopicTitles topics={topics} />;
   if (lessons.isPending) return <Skeleton className="h-32 w-full" />;
   if (lessons.isError) {

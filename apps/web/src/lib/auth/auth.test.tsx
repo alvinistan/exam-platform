@@ -26,7 +26,7 @@ describe('signed out', () => {
   it('sends visitors to sign-in from pages that need an account, remembering where they were', async () => {
     mockApi({});
     renderRoute('/account');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Leenex Labs' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Edubito' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect(session.startSignIn).toHaveBeenCalledWith('/account');
   });
@@ -48,12 +48,13 @@ describe('signed out', () => {
 describe('signed in', () => {
   it('restores the session on load and shows the account menu', async () => {
     mockApi(signedIn());
-    renderRoute('/');
+    // not "/": its redirect to the dashboard closes the menu if it lands after the click
+    renderRoute('/learn');
     const menuButton = await screen.findByRole('button', { name: /Amaya Perera/ });
     await userEvent.click(menuButton);
     expect(menuButton).toHaveAttribute('aria-expanded', 'true');
     const nav = screen.getByRole('navigation', { name: 'Account' });
-    expect(within(nav).getByRole('link', { name: 'Your account' })).toHaveAttribute('href', '/account');
+    expect(within(nav).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
     expect(within(nav).queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
   });
 

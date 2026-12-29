@@ -18,7 +18,7 @@ const errors: Record<string, { title: string; text: string }> = {
     title: 'Email already in use',
     text: 'Another account here already uses this email address. Please contact support.',
   },
-  expired: { title: 'That sign-in link expired', text: 'Sign-in links work once and only for 10 minutes. Please try again.' },
+  expired: { title: 'Your sign-in link has expired', text: 'Sign-in links work once and only for 10 minutes. Please try again.' },
   invalid_state: {
     title: 'Sign-in couldn’t be completed',
     text: 'Please start again from this page, in the same browser.',
@@ -28,7 +28,7 @@ const errors: Record<string, { title: string; text: string }> = {
     text: 'Google sign-in hasn’t been configured on this server.',
   },
 };
-const fallbackError = { title: 'Sign-in failed', text: 'Something went wrong while talking to Google. Please try again.' };
+const fallbackError = { title: 'Sign-in failed', text: 'Google sign-in couldn’t be completed. Please try again.' };
 
 export function SignInPage() {
   const { state, signIn } = useAuth();
@@ -43,8 +43,8 @@ export function SignInPage() {
     <div className="mx-auto flex max-w-md flex-col gap-6 px-4 py-16">
       <Card className="flex flex-col gap-5 p-8">
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-extrabold tracking-tight">Sign in to Leenex Labs</h1>
-          <p className="text-muted">Use your Google account. We only receive your name, email address and photo.</p>
+          <h1 className="text-2xl font-extrabold tracking-tight">Sign in to Edubito</h1>
+          <p className="text-muted">Save lessons for revision and keep your practice progress. We only receive your name, email address and photo from Google.</p>
         </div>
         {error && (
           <Alert tone={errorCode === 'cancelled' ? 'info' : 'error'} title={error.title}>

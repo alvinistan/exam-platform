@@ -103,7 +103,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-      <title>{`${modeLabels.MOCK} · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`${modeLabels.MOCK} · ${attempt.examTitle} · Edubito`}</title>
       <header className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-primary-ink">{modeLabels.MOCK}</p>

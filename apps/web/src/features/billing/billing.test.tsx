@@ -100,7 +100,7 @@ describe('plans page', () => {
       'GET /api/categories': () => jsonResponse([{ id: OL, name: 'GCE Ordinary Level', slug: 'ol' }]),
     });
     renderRoute('/plans');
-    expect(await screen.findByRole('heading', { name: 'Choose a plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Find the right study plan' })).toBeInTheDocument();
 
     const bundles = screen.getByRole('region', { name: 'Subject bundles' });
     expect(await within(bundles).findByRole('heading', { name: 'GCE Ordinary Level' })).toBeInTheDocument();
@@ -155,7 +155,11 @@ describe('plans page', () => {
       'GET /api/categories': () => jsonResponse([]),
     });
     renderRoute('/plans');
-    expect(await screen.findByRole('heading', { name: 'No plans on sale right now' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Paid plans are not yet available' })).toBeInTheDocument();
+    // nothing to price: no currency choice, payment terms or promise of free material that isn't published
+    expect(screen.queryByRole('radiogroup', { name: 'Currency' })).toBeNull();
+    expect(screen.queryByText(/No automatic renewal/)).toBeNull();
+    expect(screen.queryByText('Explore available free resources.')).toBeNull();
   });
 });
 

@@ -26,7 +26,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    css: false,
+    // only the token file is read, by its contrast test
+    css: { include: [/styles\/index\.css/] },
     restoreMocks: true,
   },
 });

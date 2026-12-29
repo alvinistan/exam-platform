@@ -57,7 +57,7 @@ function Account({ user }: { user: Me }) {
       <div className="flex items-center gap-4">
         <Avatar name={user.displayName} photoUrl={user.photoUrl} className="size-14 text-lg" />
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-extrabold tracking-tight">Your account</h1>
+          <h1 className="truncate text-2xl font-extrabold tracking-tight">Account settings</h1>
           <p className="truncate text-muted">{user.email}</p>
         </div>
       </div>
@@ -88,9 +88,9 @@ function Account({ user }: { user: Me }) {
 
       <Card className="flex flex-col gap-3 p-6">
         <h2 className="text-lg font-bold">Sign-in and access</h2>
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-[15px]">
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 text-[15px]">
           <dt className="text-muted">Signed in with</dt>
-          <dd>Google ({user.email})</dd>
+          <dd className="break-words">Google ({user.email})</dd>
           <dt className="text-muted">Access</dt>
           <dd className="flex flex-wrap gap-2">
             {user.roles.map((role) => (

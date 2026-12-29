@@ -46,11 +46,11 @@ test('admin builds a lesson tree; students find it under Learn', async ({ page, 
     await expect(page.getByText(`“${item}” saved.`)).toBeVisible();
   }
 
-  // A student (any visitor, in fact) finds it under Learning in the main navigation.
+  // A student (any visitor, in fact) finds it under Courses in the main navigation.
   const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const studentPage = await student.newPage();
   await signIn(studentPage, newStudentEmail('learner'), 'E2E Learner');
-  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learning' }).click();
+  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Courses' }).click();
   await studentPage.getByRole('link', { name: new RegExp(name) }).click();
   await expect(studentPage.getByRole('heading', { level: 1, name })).toBeVisible();
   const chapters = studentPage.getByRole('list', { name: 'Chapters' });
@@ -221,7 +221,7 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   await studentPage.goto(`/learn/${category.slug}/chapters/${molecules.id}/subtopics/${foodTests.id}`);
   await expect(studentPage.getByRole('heading', { level: 1, name: 'Food tests' })).toBeVisible();
   await expect(studentPage.getByText('This chapter is included with a plan')).toBeVisible();
-  await expect(studentPage.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
+  await expect(studentPage.getByRole('link', { name: 'View eligible plans' })).toHaveAttribute('href', '/plans');
   await expect(studentPage.getByRole('navigation', { name: 'Sections' })).toBeAttached(); // Scroll, the category default
   await student.close();
 });
