@@ -188,10 +188,11 @@ describe('Learn → progress, saving and practice', () => {
         ]),
     });
     renderRoute('/learn/cambridge/chapters/n-c01');
-    expect(await screen.findByText('3 of 3 done')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Microscopes' }).closest('li')).toHaveTextContent('3 of 3 done');
+    expect(await screen.findAllByText('4 of 7 published lessons completed')).not.toHaveLength(0);
+    expect(await screen.findByText('3 of 3 completed')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Microscopes' }).closest('li')).toHaveTextContent('3 of 3 completed');
     expect((screen.getByRole('link', { name: 'Magnification' }).closest('li') as HTMLElement).textContent).toContain(
-      '1 of 4 done',
+      '1 of 4 completed',
     );
   });
 

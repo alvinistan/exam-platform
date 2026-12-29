@@ -143,6 +143,6 @@ describe('account page', () => {
     expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(true));
-    expect(await screen.findByRole('heading', { level: 1, name: /Practise smarter/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Learn the concepts/ })).toBeInTheDocument();
   });
 });

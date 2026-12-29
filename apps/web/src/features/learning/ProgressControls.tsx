@@ -17,6 +17,7 @@ import {
   type SubtopicPage,
   type TopicLesson,
 } from './api';
+import { plainTitle } from './courses';
 
 /** After a change, the page's counts, the section, the chapter and the saved list are read again. */
 function useRefresh() {
@@ -48,7 +49,7 @@ export function PageProgress({ page }: { page: SubtopicPage }) {
           </span>
         </div>
       )}
-      <SaveButton nodeId={page.subtopic.id} topicId={null} label={page.subtopic.title} />
+      <SaveButton nodeId={page.subtopic.id} topicId={null} label={plainTitle(page.subtopic.title)} />
     </div>
   );
 }

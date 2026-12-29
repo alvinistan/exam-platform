@@ -1,29 +1,26 @@
-import { Link, Navigate } from 'react-router';
-import { useAuth } from '@/lib/auth/AuthContext';
-import { BookOpenCheck, Sparkles, Timer } from 'lucide-react';
-import { Card, Skeleton } from '@/components/ui';
-import { StudyLinks } from '@/features/availability/StudyLinks';
+import { useEffect, useRef } from 'react';
+import { Link, Navigate, useLocation } from 'react-router';
+import { BookOpenCheck, ChevronDown, Sparkles, Timer } from 'lucide-react';
+import { Card, Skeleton, buttonClasses } from '@/components/ui';
 import { useExamAccess } from '@/features/access/api';
+import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { ExamCard } from '@/features/exams/ExamCard';
-import { useCategories, useExams } from '@/features/exams/api';
+import { MODES, modeLabels, useCategories, useExams, type Mode } from '@/features/exams/api';
+import { CourseCard } from '@/features/learning/CourseCard';
+import { useCourses, type Course } from '@/features/learning/courses';
+import { useAuth } from '@/lib/auth/AuthContext';
 
-const modes = [
-  {
+const modes: Record<Mode, { icon: typeof Timer; text: string }> = {
+  PRACTICE: {
     icon: BookOpenCheck,
-    title: 'Practice',
     text: 'Choose topics and a number of questions or minutes, and see the answer and explanation after each question.',
   },
-  {
-    icon: Timer,
-    title: 'Mock exam',
-    text: 'Sit a timed paper under exam conditions, then review every answer once you submit.',
-  },
-  {
+  MOCK: { icon: Timer, text: 'Answer a timed set of questions, then review every answer once you submit.' },
+  USER_FRIENDLY: {
     icon: Sparkles,
-    title: 'Adaptive exam',
-    text: 'Pick how many questions or how much time you have; each question adapts to how you answered the last one.',
+    text: 'Pick how many questions or how much time you have; the next question is chosen from how you answered the last one.',
   },
-];
+};
 
 /** Signed-in students start at their dashboard; everyone else sees the public home page. */
 export function HomePage() {
@@ -32,41 +29,192 @@ export function HomePage() {
   return <PublicHome />;
 }
 
+/** The public page describes only what is published: courses, practice questions, or both. */
 function PublicHome() {
+  const { courses, isPending } = useCourses();
+  const exams = useExams({ size: 10 });
+  const pending = isPending || exams.isPending;
+  const hasCourses = courses.length > 0;
+  const offered = MODES.filter((m) => exams.data?.items.some((e) => e.modes.includes(m)));
+  const hasExams = (exams.data?.items.length ?? 0) > 0;
+  const only = courses.length === 1 ? courses[0] : undefined;
   return (
     <>
       <section className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-16 sm:px-8 sm:py-20">
-          <p className="text-sm font-semibold tracking-wide text-primary">Many exams, one platform</p>
-          <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
-            Practise smarter and walk into your exam ready.
-          </h1>
-          <p className="max-w-2xl text-lg text-muted">
-            Practice questions, timed mock exams and a study plan that adapts to your results.
-          </p>
-          <StudyLinks />
+        <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-4 py-10 sm:px-8 sm:py-16 lg:grid-cols-[55fr_45fr] lg:gap-12">
+          <div className="flex flex-col gap-4">
+            <p className="font-semibold text-primary">Understand more. Remember better.</p>
+            <h1 className="text-[36px] leading-[1.1] font-extrabold tracking-tight text-balance sm:text-[52px]">
+              Learn the concepts. Build your exam confidence.
+            </h1>
+            {pending ? (
+              <Skeleton className="h-24 w-full max-w-md" />
+            ) : (
+              <HeroNext courses={courses} hasExams={hasExams} />
+            )}
+          </div>
+          {pending ? <Skeleton className="h-60 w-full rounded-lg" /> : only && <div><CourseCard course={only} /></div>}
         </div>
       </section>
+      {courses.length > 1 && (
+        <section aria-labelledby="courses-heading" className="mx-auto max-w-[1200px] px-4 pt-14 sm:px-8">
+          <h2 id="courses-heading" className="text-[26px] font-bold sm:text-[32px]">
+            Available courses
+          </h2>
+          <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {courses.slice(0, 6).map((c) => (
+              <li key={c.id}>
+                <CourseCard course={c} headingLevel="h3" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <FeaturedExams />
-      <section aria-labelledby="modes-heading" className="mx-auto max-w-[1200px] px-4 py-14 sm:px-8">
-        <h2 id="modes-heading" className="text-2xl font-bold">
-          Three ways to study
-        </h2>
-        <ul className="mt-6 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))]">
-          {modes.map(({ icon: Icon, title, text }) => (
-            <li key={title}>
-              <Card className="flex h-full flex-col gap-3 p-6">
-                <span className="flex size-10 items-center justify-center rounded-md bg-primary-soft text-primary">
-                  <Icon aria-hidden="true" className="size-5" />
-                </span>
-                <h3 className="text-lg font-bold">{title}</h3>
-                <p className="text-muted">{text}</p>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {!pending && (hasCourses || hasExams) && <HowItWorks learn={hasCourses} practise={hasExams} />}
+      {offered.length > 0 && (
+        <section aria-labelledby="modes-heading" className="mx-auto max-w-[1200px] px-4 pt-14 sm:px-8">
+          <h2 id="modes-heading" className="text-[26px] font-bold sm:text-[32px]">
+            Choose how to practise
+          </h2>
+          <ul className="mt-6 grid gap-5 md:grid-cols-3">
+            {offered.map((mode) => {
+              const { icon: Icon, text } = modes[mode];
+              return (
+                <li key={mode}>
+                  <Card className="flex h-full flex-col gap-3 p-6">
+                    <Icon aria-hidden="true" className="size-6 text-primary" />
+                    <h3 className="text-lg font-bold">{modeLabels[mode]}</h3>
+                    <p className="text-muted">{text}</p>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <Questions learn={hasCourses} />
     </>
+  );
+}
+
+function HeroNext({ courses, hasExams }: { courses: Course[]; hasExams: boolean }) {
+  const first = courses[0];
+  if (!first && !hasExams) return <p className="text-lg text-muted">Courses and practice questions are not available yet.</p>;
+  return (
+    <>
+      <p className="max-w-xl text-lg text-muted">
+        {first && hasExams
+          ? 'Study clear explanations, strengthen your recall and practise exam-style questions in one place.'
+          : first
+            ? 'Study your course chapter by chapter, at your own pace.'
+            : 'Practise exam-style questions and see which topics to revisit.'}
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {first && (
+          <Link
+            to={courses.length === 1 ? first.to : '/learn'}
+            className={buttonClasses('primary', 'lg', 'text-center whitespace-normal')}
+          >
+            {/* a long name is already on the card beside the button */}
+            {courses.length > 1 ? 'Explore courses' : first.shortTitle.length > 24 ? 'Explore the course' : `Explore ${first.shortTitle}`}
+          </Link>
+        )}
+        {hasExams && (
+          <Link to="/exams" className={buttonClasses(first ? 'secondary' : 'primary', 'lg')}>
+            Practise questions
+          </Link>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The learning cycle, limited to the steps that lead somewhere now. The header links here (/#how-it-works). */
+function HowItWorks({ learn, practise }: { learn: boolean; practise: boolean }) {
+  const { hash, key } = useLocation();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash !== '#how-it-works') return;
+    section.current?.scrollIntoView();
+    section.current?.focus({ preventScroll: true });
+  }, [hash, key]);
+  const steps = [
+    ...(learn
+      ? [
+          ['Understand', 'Open a chapter, choose a topic and read its lessons.'],
+          ['Remember', 'Save lessons for revision and come back to them whenever you need.'],
+        ]
+      : []),
+    ...(practise
+      ? [
+          ['Practise', 'Answer questions on the topics you choose and read why each answer is right.'],
+          ['Improve', 'See your accuracy by topic and which ones to revisit.'],
+        ]
+      : []),
+  ];
+  return (
+    <section
+      ref={section}
+      id="how-it-works"
+      tabIndex={-1}
+      aria-labelledby="how-heading"
+      className="mx-auto w-full max-w-[1200px] px-4 pt-14 focus:shadow-none sm:px-8"
+    >
+      <h2 id="how-heading" className="text-[26px] font-bold sm:text-[32px]">
+        How it works
+      </h2>
+      <ol className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
+        {steps.map(([title, text], i) => (
+          <li key={title} className="flex gap-3 border-t-2 border-primary pt-4">
+            <span aria-hidden="true" className="text-lg font-extrabold text-primary tabular-nums">
+              {i + 1}
+            </span>
+            <span>
+              <span className="block text-lg font-bold">{title}</span>
+              <span className="text-muted">{text}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Questions({ learn }: { learn: boolean }) {
+  const plansOnSale = usePlansOnSale();
+  const items = [
+    ...(learn
+      ? [
+          ['Do I need an account?', 'You can look through courses and their chapters without one. Reading lessons needs a free account, made with Google.'],
+          ['Which chapters are free?', 'Chapters marked Free are open to every signed-in student. The others need a plan that includes their lessons.'],
+        ]
+      : []),
+    plansOnSale
+      ? ['Does a plan renew by itself?', 'No. You make one payment for the access period you choose, and nothing renews automatically.']
+      : ['Can I buy a plan?', 'Paid plans are not yet available.'],
+    ['Can I delete my account?', 'Yes, at any time, from Account settings.'],
+  ];
+  return (
+    <section aria-labelledby="faq-heading" className="mx-auto max-w-[1200px] px-4 py-14 sm:px-8">
+      <h2 id="faq-heading" className="text-[26px] font-bold sm:text-[32px]">
+        Common questions
+      </h2>
+      <div className="mt-5 max-w-3xl divide-y divide-border border-y border-border">
+        {items.map(([question, answer]) => (
+          <details key={question} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-[17px] font-semibold [&::-webkit-details-marker]:hidden">
+              {question}
+              <ChevronDown
+                aria-hidden="true"
+                className="size-5 flex-none text-muted group-open:rotate-180 motion-safe:transition-transform"
+              />
+            </summary>
+            <p className="pb-4 text-muted">{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }
 
