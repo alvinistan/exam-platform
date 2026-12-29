@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { categoryNursing, examSummary } from '@/test/fixtures';
+import userEvent from '@testing-library/user-event';
+import { categoryIt, categoryNursing, examSummary } from '@/test/fixtures';
 import { applyTheme, DEFAULT_APPEARANCE } from '@/features/appearance/theme';
 import { jsonResponse, mockApi, renderRoute } from '@/test/render';
 import { clearSession } from '@/lib/auth/session';
@@ -40,7 +41,14 @@ describe('public home page', () => {
     expect(screen.getByRole('link', { name: 'View course: Nursing Biology' })).toBeInTheDocument();
     expect(screen.queryByText(/exam-style questions/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Practise questions' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Choose how to practise' })).toBeNull();
+    // the three types are explained before there is an exam, and say that they aren't open
+    const types = screen.getByRole('region', { name: 'Three types of exam' });
+    expect(within(types).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Topic Practice',
+      'Timed Mock Exam',
+      'Adaptive Practice',
+    ]);
+    expect(within(types).getAllByText('Not open yet')).toHaveLength(3);
     const steps = within(screen.getByRole('region', { name: 'How it works' })).getAllByRole('listitem');
     expect(steps).toHaveLength(2);
   });
@@ -49,14 +57,43 @@ describe('public home page', () => {
     mockApi({ ...courses('Biology', 'Chemistry'), ...exams() });
     renderRoute('/');
     expect(await screen.findByRole('link', { name: 'Explore courses' })).toHaveAttribute('href', '/learn');
-    expect(within(screen.getByRole('region', { name: 'Available courses' })).getAllByRole('link')).toHaveLength(2);
+    const topics = screen.getByRole('region', { name: 'Learning topics' });
+    expect(within(topics).getByRole('heading', { level: 3, name: 'Nursing Biology' })).toBeInTheDocument();
+    await userEvent.click(within(topics).getByRole('button', { name: 'Chemistry' }));
+    expect(within(topics).getByRole('heading', { level: 3, name: 'Nursing Chemistry' })).toBeInTheDocument();
+    expect(within(topics).getByRole('link', { name: 'First chapter' })).toHaveAttribute('href', '/learn/nursing/chapters/Chemistry-1');
   });
 
-  it('shows only the modes published exams offer', async () => {
+  it('adds a category to choose from as soon as a second one has chapters', async () => {
+    mockApi({
+      ...courses('Biology'),
+      ...exams(),
+      'GET /api/categories': () => jsonResponse([categoryNursing, categoryIt]),
+      'GET /api/lessons/categories': () =>
+        jsonResponse([
+          { categoryId: categoryNursing.id, sections: [] },
+          { categoryId: categoryIt.id, sections: [] },
+        ]),
+      [`GET /api/lessons/categories/${categoryIt.id}`]: () =>
+        jsonResponse({ categoryId: categoryIt.id, levels, nodes: [node('Net', null, 0, 'Networks'), node('n1', 'Net', 1, 'Routing')] }),
+    });
+    renderRoute('/');
+    const topics = await screen.findByRole('region', { name: 'Learning topics' });
+    const picker = within(topics).getByRole('group', { name: 'Category' });
+    expect(within(picker).getAllByRole('button')).toHaveLength(2);
+    await userEvent.click(within(picker).getByRole('button', { name: categoryIt.name }));
+    expect(within(topics).getByRole('link', { name: 'Routing' })).toBeInTheDocument();
+    expect(within(topics).queryByRole('link', { name: 'First chapter' })).toBeNull();
+  });
+
+  it('marks the types that no published exam offers', async () => {
     mockApi({ ...courses('Biology'), ...exams(examSummary({ modes: ['PRACTICE'] })) });
     renderRoute('/');
-    const modes = await screen.findByRole('region', { name: 'Choose how to practise' });
-    expect(within(modes).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Topic Practice']);
+    const modes = await screen.findByRole('region', { name: 'Three types of exam' });
+    const open = within(modes)
+      .getAllByRole('listitem')
+      .filter((li) => !within(li).queryByText('Not open yet'));
+    expect(open.map((li) => within(li).getByRole('heading', { level: 3 }).textContent)).toEqual(['Topic Practice']);
     expect(await screen.findByRole('link', { name: 'Practise questions' })).toHaveAttribute('href', '/exams');
   });
 

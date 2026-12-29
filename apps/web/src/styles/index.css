@@ -1,7 +1,7 @@
 /*
- * Edubito design tokens: the "Academic Clarity" system (design review of 28 Dec 2026) in the owner's blue (29 Dec 2026).
+ * Edubito design tokens: the "Academic Clarity" system (design review of 28 Dec 2026) in the owner's green (30 Dec 2026).
  * Every colour, radius and shadow used by components comes from this file. Contrast on the fills they are used with:
- * ink on surface 13.6:1, muted on surface 6.1:1, primary on white 7.0:1, info on white 7.1:1, warning ink 4.7:1 on its
+ * ink on surface 13.6:1, muted on surface 6.1:1, primary on white 6.2:1, info on white 7.1:1, warning ink 4.7:1 on its
  * soft fill, success and danger inks about 6:1 on theirs. tokens.test.ts keeps the text pairs at 4.5:1 or more.
  */
 @import 'tailwindcss';
@@ -15,16 +15,16 @@
   --color-muted: #526479;
   --color-subtle: #5b6c80;
 
-  --color-bg: #f3f5f9;
+  --color-bg: #f3f5f7;
   --color-surface: #ffffff;
-  --color-surface-2: #eaedf5;
-  --color-border: #d9deea;
-  --color-border-strong: #bcc4d6;
+  --color-surface-2: #eaeef2;
+  --color-border: #d9dfe4;
+  --color-border-strong: #bcc6cf;
 
-  --color-primary: #0b3efb;
-  --color-primary-hover: #0932c9;
-  --color-primary-soft: #e7ecff;
-  --color-primary-ink: #0932c9;
+  --color-primary: #0b6e4f;
+  --color-primary-hover: #09583f;
+  --color-primary-soft: #e7f1ed;
+  --color-primary-ink: #09583f;
 
   /* Supporting blue: the focus ring, information messages, and what a plan opens. */
   --color-info: #2456a6;
@@ -229,9 +229,12 @@
 /* The home page: parts slide in as they are scrolled to (features/home/motion.tsx), and lines draw themselves. */
 @layer components {
   .home-hero {
-    background:
-      radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--home-color, var(--color-primary)) 55%, transparent), transparent 70%),
-      linear-gradient(150deg, color-mix(in srgb, var(--home-color, var(--color-primary)) 78%, #061138), color-mix(in srgb, var(--home-color, var(--color-primary)) 30%, #061138) 75%);
+    --home-auto: radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--home-color, var(--color-primary)) 70%, transparent), transparent 70%),
+      linear-gradient(150deg, color-mix(in srgb, var(--home-color, var(--color-primary)) 88%, black), color-mix(in srgb, var(--home-color, var(--color-primary)) 45%, black) 85%);
+    background: var(--home-band, var(--home-auto));
+  }
+  .home-page {
+    background: var(--home-page, none);
   }
   @media screen and (prefers-reduced-motion: no-preference) {
     [data-reveal] {

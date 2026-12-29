@@ -1,5 +1,5 @@
 import css from '@/styles/index.css?raw';
-import { applyTheme, cachedAppearance, contrast, DEFAULT_APPEARANCE, MIN_CONTRAST, palette, PRESETS, rememberAppearance, themeVars } from './theme';
+import { applyTheme, cachedAppearance, contrast, DEFAULT_APPEARANCE, GRADIENTS, MIN_CONTRAST, palette, PRESETS, rememberAppearance, themeVars } from './theme';
 
 afterEach(() => {
   applyTheme(DEFAULT_APPEARANCE);
@@ -31,6 +31,12 @@ describe('theme colours', () => {
   });
   it('derives the stylesheet’s own colours from the default colour, so the two can’t drift apart', () => {
     for (const [name, value] of Object.entries(palette(DEFAULT_APPEARANCE.primaryColor))) expect(css, name).toContain(`${name}: ${value};`);
+  });
+  it('keeps small text readable on the strongest tint, whatever the colour', () => {
+    for (const color of [...PRESETS.map((p) => p.color), ...GRADIENTS.flatMap((g) => [g.from, g.to]), '#000000']) {
+      const page = themeVars({ ...DEFAULT_APPEARANCE, homeColor: color, homeTint: 12 })['--home-page'] ?? '';
+      for (const fill of page.match(/#[0-9a-f]{6}/g) ?? []) expect(contrast('#526479', fill), `${color} → ${fill}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
   it('changes nothing for the defaults, and never the colours of right and wrong', () => {
     expect(themeVars(DEFAULT_APPEARANCE)).toEqual({});
