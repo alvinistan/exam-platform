@@ -226,6 +226,6 @@ describe('Learn → progress, saving and practice', () => {
     );
     expect(screen.getByText('Cell structure › Microscopes')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Core Explanation' }));
-    expect(await screen.findByText('Nothing saved yet')).toBeInTheDocument();
+    expect(await screen.findByText('No saved lessons yet')).toBeInTheDocument();
   });
 });

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { BookOpen, Bookmark, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Badge, Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { Badge, Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton, buttonClasses } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories, type Category } from '@/features/exams/api';
@@ -41,7 +41,7 @@ function Loading({ label }: { label: string }) {
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-6 px-4 py-10 sm:px-8">
-      <title>{`${title} · Leenex Labs`}</title>
+      <title>{`${title} · Edubito`}</title>
       {children}
     </div>
   );
@@ -60,14 +60,14 @@ export function LearnPage() {
     .filter((c): c is Category => c !== undefined);
 
   return (
-    <Page title="Learn">
+    <Page title="Courses">
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-extrabold tracking-tight">Learn</h1>
-        <p className="text-muted">Study chapter by chapter, then practise with exam questions.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight">Explore courses</h1>
+        <p className="text-muted">Choose your course and study at your own pace.</p>
         {signedIn && (
           <p className="text-sm">
             <Link to="/learn/saved" className="inline-flex items-center gap-1">
-              <Bookmark aria-hidden="true" className="size-4" /> Saved lessons
+              <Bookmark aria-hidden="true" className="size-4" /> Saved for revision
             </Link>
           </p>
         )}
@@ -83,8 +83,8 @@ export function LearnPage() {
           }}
         />
       ) : list.length === 0 ? (
-        <EmptyState icon={BookOpen} title="No lessons yet">
-          <p>Lessons appear here as soon as they are published.</p>
+        <EmptyState icon={BookOpen} title="Courses are not available yet">
+          <p>Courses appear here as soon as they are published.</p>
         </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -128,14 +128,14 @@ export function LearnCategoryPage() {
 
   if (categories.isPending || (category && tree.isPending) || (sectionKey !== undefined && learning.isPending)) {
     return (
-      <Page title="Learn">
+      <Page title="Courses">
         <Loading label="Loading chapters…" />
       </Page>
     );
   }
   if (categories.isError || (tree.isError && !notFound(tree.error))) {
     return (
-      <Page title="Learn">
+      <Page title="Courses">
         <ErrorState
           title="We couldn’t load this category"
           onRetry={() => void (category ? tree.refetch() : categories.refetch())}
@@ -148,7 +148,7 @@ export function LearnCategoryPage() {
       <Page title="Not found">
         <EmptyState icon={BookOpen} title="These lessons aren’t available" headingLevel="h1">
           <p>
-            <Link to="/learn">See all lessons</Link>
+            <Link to="/learn">See all courses</Link>
           </p>
         </EmptyState>
       </Page>
@@ -164,8 +164,8 @@ export function LearnCategoryPage() {
       <Breadcrumbs
         items={
           section
-            ? [{ label: 'Learn', to: '/learn' }, { label: category.name, to: `/learn/${category.slug}` }, { label: section.name }]
-            : [{ label: 'Learn', to: '/learn' }, { label: category.name }]
+            ? [{ label: 'Courses', to: '/learn' }, { label: category.name, to: `/learn/${category.slug}` }, { label: section.name }]
+            : [{ label: 'Courses', to: '/learn' }, { label: category.name }]
         }
       />
       {section ? (
@@ -183,8 +183,8 @@ export function LearnCategoryPage() {
         </div>
       )}
       {nodes.length === 0 ? (
-        <EmptyState icon={BookOpen} title="Nothing published yet">
-          <p>Check back soon.</p>
+        <EmptyState icon={BookOpen} title="Chapters are not available yet">
+          <p>Nothing has been published in this course so far.</p>
         </EmptyState>
       ) : (
         <TreeList
@@ -238,7 +238,7 @@ function TreeList({
                 {n.free && <Badge tone="free">Free</Badge>}
                 {!n.free && !paidOpen && (
                   <Badge tone="premium">
-                    <Lock aria-hidden="true" className="size-3.5" /> With a plan
+                    <Lock aria-hidden="true" className="size-3.5" /> Plan required
                   </Badge>
                 )}
               </span>
@@ -296,7 +296,7 @@ export function LearnChapterPage() {
 
   if (chapter.isPending) {
     return (
-      <Page title="Learn">
+      <Page title="Courses">
         <Loading label="Loading the chapter…" />
       </Page>
     );
@@ -330,7 +330,7 @@ export function LearnChapterPage() {
     <LearnShell title={ch.title} categorySlug={categorySlug} chapterId={ch.id}>
       <Breadcrumbs
         items={[
-          { label: 'Learn', to: '/learn' },
+          { label: 'Courses', to: '/learn' },
           { label: category?.name ?? 'Lessons', to: `/learn/${categorySlug}` },
           ...path.map((p) => ({ label: p.title, key: p.id })),
         ]}
@@ -343,7 +343,7 @@ export function LearnChapterPage() {
             {ch.free && <Badge tone="free">Free</Badge>}
             {locked && (
               <Badge tone="premium">
-                <Lock aria-hidden="true" className="size-3.5" /> With a plan
+                <Lock aria-hidden="true" className="size-3.5" /> Plan required
               </Badge>
             )}
           </div>
@@ -435,7 +435,7 @@ function NestedList({
         <li key={n.id}>
           {n.depth === pageDepth ? (
             <>
-              <Link to={linkFor(n)} className="font-semibold">
+              <Link to={linkFor(n)} className="inline-block py-1 font-semibold">
                 {n.title}
               </Link>
               <PageDone p={progress?.find((x) => x.nodeId === n.id)} />
@@ -475,7 +475,7 @@ export function LearnSavedPage() {
   });
   if (state.status === 'signedOut') {
     return (
-      <Page title="Saved lessons">
+      <Page title="Saved for revision">
         <EmptyState icon={Bookmark} title="Sign in to see what you saved" headingLevel="h1">
           <p className="mt-3">
             <Button onClick={() => signIn('/learn/saved')}>Sign in</Button>
@@ -486,16 +486,24 @@ export function LearnSavedPage() {
   }
   const slug = (categoryId: string) => categories.data?.find((c) => c.id === categoryId)?.slug;
   return (
-    <Page title="Saved lessons">
-      <Breadcrumbs items={[{ label: 'Learn', to: '/learn' }, { label: 'Saved' }]} />
-      <h1 className="text-3xl font-extrabold tracking-tight">Saved lessons</h1>
+    <Page title="Saved for revision">
+      <Breadcrumbs items={[{ label: 'Courses', to: '/learn' }, { label: 'Saved' }]} />
+      <h1 className="text-3xl font-extrabold tracking-tight">Saved for revision</h1>
       {!signedIn || bookmarks.isPending || categories.isPending ? (
         <Loading label="Loading what you saved…" />
       ) : bookmarks.isError ? (
         <ErrorState title="We couldn’t load what you saved" onRetry={() => void bookmarks.refetch()} />
       ) : bookmarks.data.length === 0 ? (
-        <EmptyState icon={Bookmark} title="Nothing saved yet">
-          <p>Use Save on a lesson page or a topic to come back to it here.</p>
+        <EmptyState
+          icon={Bookmark}
+          title="No saved lessons yet"
+          action={
+            <Link to="/learn" className={buttonClasses('primary')}>
+              Browse courses
+            </Link>
+          }
+        >
+          <p>Save a lesson to revisit it here whenever you need.</p>
         </EmptyState>
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
@@ -564,7 +572,7 @@ export function LearnSubtopicPage() {
   }
   if (!signedIn || page.isPending) {
     return (
-      <Page title="Learn">
+      <Page title="Courses">
         <Loading label="Loading the lesson…" />
       </Page>
     );
@@ -596,7 +604,7 @@ export function LearnSubtopicPage() {
         breadcrumb={
           <Breadcrumbs
             items={[
-              { label: 'Learn', to: '/learn' },
+              { label: 'Courses', to: '/learn' },
               { label: category?.name ?? 'Lessons', to: `/learn/${categorySlug}` },
               ...data.path.map((p) => ({
                 label: p.title,

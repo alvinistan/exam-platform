@@ -4,6 +4,8 @@ import { Check, CreditCard, Gift, Layers, BookOpen, Sparkles } from 'lucide-reac
 import type { LucideIcon } from 'lucide-react';
 import { Alert, Badge, Card, EmptyState, ErrorState, Skeleton, buttonClasses } from '@/components/ui';
 import { useCategories } from '@/features/exams/api';
+import { StudyLinks } from '@/features/availability/StudyLinks';
+import { useAvailability } from '@/features/availability/useAvailability';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import {
@@ -37,6 +39,9 @@ export function PlansPage() {
   const categories = useCategories();
   const { state } = useAuth();
   const mine = useMySubscription();
+  const available = useAvailability();
+  // Prices, currency and payment terms only make sense while something is on sale.
+  const nothingOnSale = plans.data?.plans.length === 0;
 
   const setCurrency = (c: Currency) => {
     const next = new URLSearchParams(params);
@@ -47,15 +52,14 @@ export function PlansPage() {
 
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-8 px-4 py-8 sm:px-8 sm:py-12">
-      <title>Plans · Leenex Labs</title>
+      <title>Pricing · Edubito</title>
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          {examTitle ? `Plans for ${examTitle}` : 'Choose a plan'}
+          {examTitle ? `Plans for ${examTitle}` : nothingOnSale ? 'Pricing' : 'Find the right study plan'}
         </h1>
-        <p className="max-w-2xl text-lg text-ink-2">
-          Every exam gives you a few free attempts. A plan adds attempts, or unlimited practice, for one subject, a whole group of
-          subjects, or everything.
-        </p>
+        {plans.data && !nothingOnSale && (
+          <p className="max-w-2xl text-lg text-ink-2">Compare available access, learning resources and practice allowances.</p>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {examId ? (
             <Link to={{ pathname: '/plans', search: currency === 'USD' ? '?currency=USD' : '' }} className="font-semibold">
@@ -64,7 +68,7 @@ export function PlansPage() {
           ) : (
             <span />
           )}
-          <CurrencySwitch value={currency} onChange={setCurrency} />
+          {!nothingOnSale && <CurrencySwitch value={currency} onChange={setCurrency} />}
         </div>
       </header>
 
@@ -81,6 +85,11 @@ export function PlansPage() {
       <OffersBanner />
 
       {plans.data?.testPayments && <TestModeNotice />}
+      {plans.data?.provider === 'NONE' && !nothingOnSale && (
+        <Alert tone="info" title="Paid plans are not yet available">
+          You can compare them here. Payments aren’t open yet.
+        </Alert>
+      )}
 
       {plans.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -91,8 +100,12 @@ export function PlansPage() {
       ) : plans.isError ? (
         <ErrorState title="We couldn’t load the plans" onRetry={() => void plans.refetch()} />
       ) : plans.data.plans.length === 0 ? (
-        <EmptyState icon={CreditCard} title={examId ? 'No plans for this exam yet' : 'No plans on sale right now'}>
-          <p>Please check back soon. Your free attempts are still available on every exam.</p>
+        <EmptyState
+          icon={CreditCard}
+          title={examId ? 'No plans for this exam yet' : 'Paid plans are not yet available'}
+          action={(available.courses || available.exams) && <StudyLinks />}
+        >
+          {(available.courses || available.exams) && <p>Explore available free resources.</p>}
         </EmptyState>
       ) : (
         <PlanSections
@@ -102,10 +115,12 @@ export function PlansPage() {
         />
       )}
 
-      <p className="text-[13.5px] text-muted">
-        Payments are processed by PayHere. You pay once for the period you choose; nothing renews automatically. Unused attempts
-        don’t carry over when a plan ends.
-      </p>
+      {plans.data && !nothingOnSale && (
+        <p className="text-[13.5px] text-muted">
+          Payments are processed by PayHere. One payment for the selected access period. No automatic renewal. Unused attempts
+          expire when the plan ends.
+        </p>
+      )}
     </div>
   );
 }
@@ -356,7 +371,7 @@ function PlanCard({ plan, currency, best, saving }: { plan: PublicPlan; currency
           <li className="flex items-start gap-2">
             <Check aria-hidden="true" className="mt-0.5 size-4 flex-none text-success" />
             {plan.learning.scope === 'ALL'
-              ? 'Every lesson in Learn'
+              ? 'Every lesson in every course'
               : `Lessons in ${plan.learning.categoryIds.length} ${plan.learning.categoryIds.length === 1 ? 'category' : 'categories'}`}
           </li>
         )}

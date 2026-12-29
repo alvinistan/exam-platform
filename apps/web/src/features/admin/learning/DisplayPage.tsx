@@ -44,7 +44,7 @@ export function DisplayPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Display settings · ${title} · Leenex Labs`}</title>
+      <title>{`Display settings · ${title} · Edubito`}</title>
       <Breadcrumbs
         items={[
           { label: 'Learning', to: '/admin/learning' },

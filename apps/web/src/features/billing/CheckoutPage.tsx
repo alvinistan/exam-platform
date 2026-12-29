@@ -375,7 +375,7 @@ function CodeBox({
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-      <title>Checkout · Leenex Labs</title>
+      <title>Checkout · Edubito</title>
       <Link to="/plans" className="inline-flex items-center gap-1.5 self-start font-semibold">
         <ArrowLeft aria-hidden="true" className="size-4" />
         All plans

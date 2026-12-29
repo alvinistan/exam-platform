@@ -1,7 +1,8 @@
 import { Link, Navigate } from 'react-router';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { ArrowRight, BookOpenCheck, Sparkles, Timer } from 'lucide-react';
-import { Card, Skeleton, buttonClasses } from '@/components/ui';
+import { BookOpenCheck, Sparkles, Timer } from 'lucide-react';
+import { Card, Skeleton } from '@/components/ui';
+import { StudyLinks } from '@/features/availability/StudyLinks';
 import { useExamAccess } from '@/features/access/api';
 import { ExamCard } from '@/features/exams/ExamCard';
 import { useCategories, useExams } from '@/features/exams/api';
@@ -43,11 +44,7 @@ function PublicHome() {
           <p className="max-w-2xl text-lg text-muted">
             Practice questions, timed mock exams and a study plan that adapts to your results.
           </p>
-          <div>
-            <Link to="/exams" className={buttonClasses('primary', 'lg')}>
-              Browse exams <ArrowRight aria-hidden="true" className="size-5" />
-            </Link>
-          </div>
+          <StudyLinks />
         </div>
       </section>
       <FeaturedExams />

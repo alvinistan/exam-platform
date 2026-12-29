@@ -1,5 +1,17 @@
 # Changelog
 
+## Edubito look, navigation and honest empty pages (29 Dec 2026)
+
+Design review batch 1 (web only: no API, database, scoring, access or payment change).
+
+- **Name and look.** Students see Edubito with a temporary mark, page titles and favicon to match, and the "Academic
+  Clarity" colours. The footer copyright and payment receipts keep Leenex Labs (owner decision).
+- **Navigation.** Signed in: Dashboard, Courses, Practice, Progress, as a bottom bar on phones except during a question
+  set. Visitors see Courses, plus Practice once an exam is published and Pricing once a plan can be bought. Saved lessons
+  and Pricing are in the account menu. Every address works as before.
+- **Nothing leads to an empty page.** Home, the dashboard, progress, pricing and the exam list link only to what is
+  published, and say plainly what isn't available yet.
+
 
 ## Paid checkout off instead of a stopped service (27 Dec 2026)
 

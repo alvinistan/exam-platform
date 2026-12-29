@@ -5,6 +5,7 @@ import { Badge, Card, EmptyState, ErrorState, SelectField, Skeleton, buttonClass
 import type { BadgeTone } from '@/components/ui';
 import { modeLabels, useExamBySlug } from '@/features/exams/api';
 import { startPath } from '@/features/attempts/modes';
+import { StudyLinks } from '@/features/availability/StudyLinks';
 import { cn } from '@/lib/cn';
 import {
   statusLabels,
@@ -55,14 +56,10 @@ export function ProgressPage() {
       <Shell>
         <EmptyState
           icon={ChartNoAxesColumn}
-          title="Your progress appears here"
-          action={
-            <Link to="/exams" className={buttonClasses('primary')}>
-              Browse exams
-            </Link>
-          }
+          title="No practice history yet"
+          action={<StudyLinks />}
         >
-          <p>Answer some questions in any exam and you’ll see how you’re doing on each topic.</p>
+          <p>Once you answer some questions, you’ll see your accuracy on each topic here.</p>
         </EmptyState>
       </Shell>
     );
@@ -93,7 +90,7 @@ export function ProgressPage() {
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-      <title>My progress · Leenex Labs</title>
+      <title>My progress · Edubito</title>
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-extrabold tracking-tight">My progress</h1>
         <p className="text-muted">

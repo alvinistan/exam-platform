@@ -11,12 +11,13 @@ afterEach(() => {
 
 describe('routing', () => {
   it('renders the home page with the brand and study modes', async () => {
-    mockApi({});
+    mockApi({ 'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]) });
     renderRoute('/');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Practise smarter');
-    expect(screen.getByRole('link', { name: 'Leenex Labs' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Edubito' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('heading', { name: 'Mock exam' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Browse exams' })).toHaveAttribute('href', '/exams');
+    expect(await screen.findByRole('link', { name: 'Browse courses' })).toHaveAttribute('href', '/learn');
+    expect(screen.queryByRole('link', { name: 'Practise questions' })).toBeNull();
     await screen.findByRole('button', { name: 'Sign in' });
   });
 

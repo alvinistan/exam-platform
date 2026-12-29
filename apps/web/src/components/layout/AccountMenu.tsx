@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { BookOpenCheck, ChartNoAxesColumn, ChevronDown, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { Bookmark, BookOpenCheck, ChevronDown, ClipboardCheck, CreditCard, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { Avatar, Button, Skeleton } from '@/components/ui';
+import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { useAuth } from '@/lib/auth/AuthContext';
 
 /** Header control: "Sign in" when signed out; otherwise the user's name with account links and sign-out. */
 export function AccountMenu() {
   const { state, signIn, signOut, hasRole } = useAuth();
+  const plansOnSale = usePlansOnSale();
   const location = useLocation();
   // Open state is tied to the page it was opened on, so navigating anywhere closes the menu.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -81,11 +83,16 @@ export function AccountMenu() {
             <p className="truncate text-[13px] text-muted">{user.email}</p>
           </div>
           <nav aria-label="Account" className="flex flex-col gap-0.5 pt-1.5">
-            <Link to="/progress" className={itemClass}>
-              <ChartNoAxesColumn aria-hidden="true" className="size-4 text-muted" /> My progress
+            <Link to="/learn/saved" className={itemClass}>
+              <Bookmark aria-hidden="true" className="size-4 text-muted" /> Saved for revision
             </Link>
+            {plansOnSale && (
+              <Link to="/plans" className={itemClass}>
+                <CreditCard aria-hidden="true" className="size-4 text-muted" /> Pricing
+              </Link>
+            )}
             <Link to="/account" className={itemClass}>
-              <UserRound aria-hidden="true" className="size-4 text-muted" /> Your account
+              <UserRound aria-hidden="true" className="size-4 text-muted" /> Account settings
             </Link>
             {(hasRole('REVIEWER') || hasRole('ADMIN')) && (
               <Link to="/review" className={itemClass}>

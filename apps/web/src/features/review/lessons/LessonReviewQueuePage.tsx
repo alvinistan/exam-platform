@@ -22,7 +22,7 @@ export function LessonReviewQueuePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6">
-      <title>Review lessons · Leenex Labs</title>
+      <title>Review lessons · Edubito</title>
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Review lessons</h1>
         <p className="max-w-3xl text-muted">

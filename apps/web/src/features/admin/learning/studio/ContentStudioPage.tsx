@@ -77,7 +77,7 @@ export function ContentStudioPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <title>{`Content Studio · ${categoryName} · Leenex Labs`}</title>
+      <title>{`Content Studio · ${categoryName} · Edubito`}</title>
       <Breadcrumbs
         items={[
           { label: 'Learning', to: '/admin/learning' },

@@ -7,6 +7,7 @@ import { useAttemptHistory, type AttemptSummary } from '@/features/attempts/api'
 import { levelLabels, startPath } from '@/features/attempts/modes';
 import { modeLabels, useExamBySlug, type Mode } from '@/features/exams/api';
 import { useOverview, type FocusTopic, type Overview } from '@/features/progress/api';
+import { StudyLinks } from '@/features/availability/StudyLinks';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 
@@ -44,7 +45,7 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-8 sm:px-8 sm:py-10">
-      <title>Dashboard · Leenex Labs</title>
+      <title>Dashboard · Edubito</title>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">
@@ -426,15 +427,15 @@ function Activity({ days }: { days: Overview['activity'] }) {
 
 function FirstSteps() {
   const steps = [
-    ['Choose an exam', 'Browse the catalogue and open an exam you’re preparing for.'],
-    ['Pick an exam type', 'Practice, Mock exam or Adaptive exam: choose topics and how long you have.'],
-    ['Watch your progress', 'Your level on each topic moves as you answer, and this page shows what to practise next.'],
+    ['Choose a course', 'Open a course and pick a chapter or topic you’re studying.'],
+    ['Learn or practise', 'Read the lessons, or answer questions where they’re available.'],
+    ['Track your progress', 'This page shows your practice results and which topics to revisit.'],
   ] as const;
   return (
     <Card className="flex flex-col gap-6 p-6 sm:p-8">
       <div>
-        <h2 className="text-2xl font-bold">Start your first exam</h2>
-        <p className="text-muted">Once you answer a few questions, your progress and suggestions appear here.</p>
+        <h2 className="text-2xl font-bold">Start learning</h2>
+        <p className="text-muted">Once you answer a few questions, your practice progress and suggestions appear here.</p>
       </div>
       <ol className="grid gap-4 sm:grid-cols-3">
         {steps.map(([title, text], i) => (
@@ -447,11 +448,7 @@ function FirstSteps() {
           </li>
         ))}
       </ol>
-      <div>
-        <Link to="/exams" className={buttonClasses('primary', 'lg')}>
-          Browse exams <ArrowRight aria-hidden="true" className="size-5" />
-        </Link>
-      </div>
+      <StudyLinks />
     </Card>
   );
 }

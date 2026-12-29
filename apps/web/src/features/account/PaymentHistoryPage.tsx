@@ -11,7 +11,7 @@ export function PaymentHistoryPage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
       <Link to="/account" className="inline-flex items-center gap-1.5 text-[14px] font-semibold">
-        <ArrowLeft aria-hidden="true" className="size-4" /> Your account
+        <ArrowLeft aria-hidden="true" className="size-4" /> Account settings
       </Link>
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Payments and receipts</h1>

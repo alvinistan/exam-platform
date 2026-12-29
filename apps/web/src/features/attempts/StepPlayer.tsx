@@ -88,7 +88,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-      <title>{`${modeLabels[attempt.mode]} · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`${modeLabels[attempt.mode]} · ${attempt.examTitle} · Edubito`}</title>
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">

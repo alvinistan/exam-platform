@@ -21,7 +21,7 @@ export function ExamCard({ exam, categoryName, headingLevel = 'h3', access }: Ex
   const Heading = headingLevel;
   return (
     <Card className="group relative flex h-full flex-col overflow-hidden transition-shadow hover:shadow-raised">
-      <div className="flex h-24 items-end justify-between bg-[linear-gradient(120deg,var(--color-primary-soft),#f3f6ff_60%,var(--color-premium-soft))] px-5 pb-3">
+      <div className="flex h-24 items-end justify-between bg-primary-soft px-5 pb-3">
         <span className="flex size-10 items-center justify-center rounded-md bg-surface text-primary shadow-card">
           <GraduationCap aria-hidden="true" className="size-5" />
         </span>
