@@ -62,6 +62,11 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      # ADR-024: Google, Apple and email settings saved in Admin are encrypted with this, or with a key made once in the volume.
+      SETTINGS_SECRET_KEY: ${SETTINGS_SECRET_KEY:-}
+      IDENTITY_KEY_DIR: /data/keys
+      # true = ignore them: the way back in when saved keys lock administrators out
+      IDENTITY_IGNORE_SAVED_SETTINGS: ${IDENTITY_IGNORE_SAVED_SETTINGS:-false}
       IDENTITY_JWT_SIGNING_KEYS: ${IDENTITY_JWT_SIGNING_KEYS:-}
       SUBSCRIPTION_SERVICE_CLIENT_SECRET: ${SUBSCRIPTION_SERVICE_CLIENT_SECRET:?set SUBSCRIPTION_SERVICE_CLIENT_SECRET in .env}
       ASSESSMENT_SERVICE_CLIENT_SECRET: ${ASSESSMENT_SERVICE_CLIENT_SECRET:?set ASSESSMENT_SERVICE_CLIENT_SECRET in .env}
@@ -75,6 +80,8 @@ services:
       # Optional: lets knowledge-service send reviewed-ready AI drafts to the question bank (AI extension Phase 9).
       KNOWLEDGE_SERVICE_CLIENT_SECRET: ${KNOWLEDGE_SERVICE_CLIENT_SECRET:-}
       CONTENT_SERVICE_CLIENT_SECRET: ${CONTENT_SERVICE_CLIENT_SECRET:-}
+    volumes:
+      - identitykeys:/data/keys
 
   catalog-service:
     <<: *service
@@ -138,6 +145,12 @@ services:
       PAYHERE_APP_SECRET: ${PAYHERE_APP_SECRET:-}
       PAYHERE_SANDBOX: ${PAYHERE_SANDBOX:-true}
       PAYMENTS_ALLOW_SANDBOX_IN_PROD: ${PAYMENTS_ALLOW_SANDBOX_IN_PROD:-false}
+      # ADR-024: PayHere details saved in Admin come before the ones above.
+      SETTINGS_SECRET_KEY: ${SETTINGS_SECRET_KEY:-}
+      SUBSCRIPTION_KEY_DIR: /data/keys
+      PAYMENTS_IGNORE_SAVED_SETTINGS: ${PAYMENTS_IGNORE_SAVED_SETTINGS:-false}
+    volumes:
+      - billingkeys:/data/keys
 
   # AI content layer (ADR-018). Nothing depends on it: when it is down or busy, exams carry on as normal.
   knowledge-service:
@@ -245,5 +258,7 @@ services:
 volumes:
   pgdata:
   catalogmedia:
+  identitykeys:
+  billingkeys:
   knowledgematerials:
   contentmedia:

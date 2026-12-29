@@ -4,6 +4,7 @@ import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
   AiSettingsPage,
   AppearancePage,
+  KeysPage,
   LearnCategoryPage,
   LearnChapterPage,
   LearnPage,
@@ -63,6 +64,9 @@ import {
   TestPaymentPage,
   UsersPage,
 } from './lazyPages';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { RegisterPage } from '@/features/auth/RegisterPage';
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { CataloguePage } from '@/features/exams/CataloguePage';
 import { ExamPage } from '@/features/exams/ExamPage';
@@ -170,6 +174,10 @@ export const routes: RouteObject[] = [
       },
       { path: 'checkout/cancel', element: <CheckoutCancelPage /> },
       { path: 'signin', element: <SignInPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      // links in emails; the code is after "#", so it never reaches a server log
+      { path: 'set-password', element: <SetPasswordPage /> },
       {
         path: 'account',
         element: (
@@ -274,6 +282,7 @@ export const routes: RouteObject[] = [
           { path: 'ai/writing', element: <WritingPage /> },
           { path: 'ai/writing/:requestId', element: <WritingRequestPage /> },
           { path: 'appearance', element: <AppearancePage /> },
+          { path: 'keys', element: <KeysPage /> },
           { path: 'users', element: <UsersPage /> },
         ],
       },

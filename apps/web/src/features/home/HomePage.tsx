@@ -207,7 +207,7 @@ function Questions({ learn }: { learn: boolean }) {
   const items = [
     ...(learn
       ? [
-          ['Do I need an account?', 'You can look through courses and their chapters without one. Reading lessons needs a free account, made with Google.'],
+          ['Do I need an account?', 'You can look through courses and their chapters without one. Reading lessons needs a free account.'],
           ['Which chapters are free?', 'Chapters marked Free are open to every signed-in student. The others need a plan that includes their lessons.'],
         ]
       : []),

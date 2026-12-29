@@ -11,6 +11,9 @@ public interface RefundGateway {
     record Result(boolean ok, String refundNumber, String message) {
     }
 
+    /** Asks the provider whether it accepts these keys; null when it does, else why not, for the administrator. */
+    String check(com.leenex.exam.subscription.config.SubscriptionProperties.PayHere keys);
+
     /** Whether refunds can be sent automatically (an API key is configured). */
     boolean available();
 

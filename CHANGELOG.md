@@ -1,5 +1,17 @@
 # Changelog
 
+## Apple and email sign-in, keys in the admin area (29 Dec 2026)
+
+ADR-024. New database migrations: identity `V4`, billing `V9` (they only add). Nothing changes for students until an
+administrator saves and switches on the new details.
+
+- **Sign in with Apple** and **registration by email** beside Google, with "Forgot your password?". One person keeps one
+  account whichever way they sign in. Administrators and reviewers use Google or Apple only.
+- **Administration → Sign-in & payment keys.** Google, Apple, the mail account and PayHere, with the addresses to copy into
+  each provider's own pages. Secrets are encrypted and never shown again.
+- **Account page.** Shows how the account signs in, and lets a student add or change a password.
+- **Server settings (optional).** `SETTINGS_SECRET_KEY`, `IDENTITY_IGNORE_SAVED_SETTINGS`, `PAYMENTS_IGNORE_SAVED_SETTINGS`.
+
 ## Weak connections, enlarged text and end-to-end checks (29 Dec 2026)
 
 Design review batch 6 (web and tests only). Full record: `docs/testing/design-review-acceptance.md`.

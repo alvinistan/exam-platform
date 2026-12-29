@@ -28,13 +28,22 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
-# Phase 5: Google sign-in and platform tokens (ADR-004). Secrets only from the environment.
+# Phase 5: Google sign-in and platform tokens (ADR-004). Secrets from the environment, or saved encrypted in Admin.
 identity:
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8088}
   admin-bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
     client-secret: ${GOOGLE_CLIENT_SECRET:}
+  # ADR-024: Google, Apple and email settings saved in Admin → Sign-in & payment keys come before the ones above.
+  saved-settings:
+    secret-key: ${SETTINGS_SECRET_KEY:}
+    key-dir: ${IDENTITY_KEY_DIR:./data/keys}
+    # true = ignore them (the way back in when saved keys lock administrators out)
+    ignore: ${IDENTITY_IGNORE_SAVED_SETTINGS:false}
+  mail:
+    # tests and local development only: a mail server on this machine, without encryption
+    allow-private-hosts: ${IDENTITY_MAIL_ALLOW_PRIVATE_HOSTS:false}
   jwt:
     signing-keys: ${IDENTITY_JWT_SIGNING_KEYS:}
     require-configured-key: ${IDENTITY_REQUIRE_SIGNING_KEY:false}
@@ -61,6 +70,9 @@ identity:
       scopes: billing.learning-access,catalog.internal
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

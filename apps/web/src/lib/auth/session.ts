@@ -87,7 +87,12 @@ export async function signOutOnServer(): Promise<void> {
   }
 }
 
-/** Full-page navigation to Google; returns to the given path afterwards. */
-export function startSignIn(returnTo: string): void {
-  window.location.assign(`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`);
+/** Full-page navigation to Google or Apple; returns to the given path afterwards. */
+export function startSignIn(returnTo: string, provider: 'google' | 'apple' = 'google'): void {
+  window.location.assign(`/api/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}`);
+}
+
+/** A full page load, as after Google: it picks up the new session and drops everything fetched while signed out. */
+export function openPage(path: string): void {
+  window.location.assign(path);
 }

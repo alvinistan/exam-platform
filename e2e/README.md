@@ -1,10 +1,11 @@
 # End-to-end, accessibility and load tests
 
 Phase 14 (and AI extension Phase 14). These run against the **whole stack in Docker**: the production web server
-(Caddy, with its security headers), the gateway, all six services and PostgreSQL. Two small fakes stand in for outside
+(Caddy, with its security headers), the gateway, all six services and PostgreSQL. Three small fakes stand in for outside
 services, and only `infra/compose/docker-compose.e2e.yml` starts them. Never deploy that file.
 
-- `fake-google/server.mjs` replaces Google sign-in: anyone who can reach it can sign in as any email address.
+- `fake-google/server.mjs` replaces Google and Apple sign-in: anyone who can reach it can sign in as any email address.
+- `fake-mail/server.mjs` takes the messages the site sends and shows them to the tests; it delivers nothing.
 - `fake-ai/server.mjs` speaks the OpenAI API for knowledge-service. It writes fill-in-the-word questions from the
   evidence it is sent and answers checks from that evidence, so the platform's own rules (grounding, blind checking,
   sending, review) run exactly as with a real provider. It is free and calls nothing outside.
@@ -41,6 +42,7 @@ in a new student, so they don't affect each other. Start from an empty database 
 | `04-accessibility` | axe-core WCAG 2.2 A/AA checks on public, student and admin screens; serious and critical problems fail |
 | `05-ai-content` | The AI content layer: free models chosen; a textbook uploaded, read, its chapters approved, indexed with embeddings; material search; AI writes 4 questions; a second provider checks them blind; sent to the Free Public bank; a labelled diagram makes 8 picture questions with no AI; all 12 reviewed and published; the exam opened to guests; a visitor practises with exactly those questions; the AI overview counts the calls at $0. Accessibility checks on the pages with ids (writing request, label editor, material, review, guest pages). Then access: signed-out 401 and student 403 on AI and review endpoints, a reviewer can't publish, one guest visit can't read another's attempt, and no answer is sent before answering |
 | `07-redesign` | The design review's journeys: course → lesson → saved → practice → results → dashboard; a dropped connection; a page that can't be downloaded; keyboard only; narrow pages and 200% text; the site's colour; deleting an account |
+| `08-sign-in-options` | An administrator enters Apple and mail details (wrong keys refused, test message sent); someone registers by email, chooses a password, changes it and signs in; Apple opens an account and Google joins the same one; stopping at Apple |
 
 ## Load test
 

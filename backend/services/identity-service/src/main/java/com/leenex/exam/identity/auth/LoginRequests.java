@@ -10,7 +10,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** Pending Google sign-ins: state, PKCE verifier and nonce, kept server-side and usable once. */
+/** Pending Google and Apple sign-ins: state, PKCE verifier and nonce, kept server-side and usable once. */
 @Component
 public class LoginRequests {
 
@@ -30,26 +30,26 @@ public class LoginRequests {
         }
     }
 
-    public Pending create(String returnTo, Duration timeout) {
+    public Pending create(ExternalIdentity.Provider provider, String returnTo, Duration timeout) {
         Pending pending = new Pending(random(32), random(48), random(24), safeReturnTo(returnTo));
         jdbc.sql("""
-                INSERT INTO oauth_login_request (state_hash, code_verifier, nonce, return_to, expires_at)
-                VALUES (:hash, :verifier, :nonce, :returnTo, now() + make_interval(secs => :secs))
+                INSERT INTO oauth_login_request (state_hash, provider, code_verifier, nonce, return_to, expires_at)
+                VALUES (:hash, :provider, :verifier, :nonce, :returnTo, now() + make_interval(secs => :secs))
                 """)
-                .param("hash", sha256(pending.state())).param("verifier", pending.codeVerifier())
+                .param("hash", sha256(pending.state())).param("provider", provider.name()).param("verifier", pending.codeVerifier())
                 .param("nonce", pending.nonce()).param("returnTo", pending.returnTo())
                 .param("secs", (double) timeout.toSeconds())
                 .update();
         return pending;
     }
 
-    /** Removes and returns the request for this state, if it exists and hasn't expired. */
-    public Optional<Pending> consume(String state) {
+    /** Removes and returns the request for this state, if this provider started it and it hasn't expired. */
+    public Optional<Pending> consume(ExternalIdentity.Provider provider, String state) {
         return jdbc.sql("""
-                DELETE FROM oauth_login_request WHERE state_hash = :hash
+                DELETE FROM oauth_login_request WHERE state_hash = :hash AND provider = :provider
                 RETURNING code_verifier, nonce, return_to, expires_at > now() AS fresh
                 """)
-                .param("hash", sha256(state))
+                .param("hash", sha256(state)).param("provider", provider.name())
                 .query((rs, n) -> rs.getBoolean("fresh")
                         ? new Pending(state, rs.getString("code_verifier"), rs.getString("nonce"), rs.getString("return_to"))
                         : null)
@@ -64,7 +64,7 @@ public class LoginRequests {
      * Only same-site paths are allowed after sign-in, so the flow can't be used to send people to another site
      * (open redirect). Anything else returns to the home page.
      */
-    static String safeReturnTo(String returnTo) {
+    public static String safeReturnTo(String returnTo) {
         if (returnTo == null || returnTo.isBlank() || returnTo.length() > 200
                 || !returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.contains("\\")
                 || returnTo.chars().anyMatch(c -> c <= 0x20 || c == 0x7f)) {
@@ -81,7 +81,7 @@ public class LoginRequests {
         return returnTo;
     }
 
-    private static String random(int bytes) {
+    static String random(int bytes) {
         byte[] raw = new byte[bytes];
         RANDOM.nextBytes(raw);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);

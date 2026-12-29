@@ -3,3 +3,5 @@
 identity:
   jwt:
     require-configured-key: ${IDENTITY_REQUIRE_SIGNING_KEY:true}
+  mail:
+    allow-private-hosts: false

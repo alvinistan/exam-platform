@@ -152,6 +152,11 @@ deny billing "refund needs a reason"      "INSERT INTO refund (id,transaction_id
 deny billing "refund method must be known" "INSERT INTO refund (id,transaction_id,amount_minor,currency,reason,method,status,stop_access,created_by) VALUES (gen_random_uuid(),'$T1',1,'LKR','Bank','CASH','FAILED',false,'$U1')"
 deny billing "audit is append-only"       "INSERT INTO audit_event (id,action,target_type) VALUES (gen_random_uuid(),'X','Y'); UPDATE audit_event SET action='Z'"
 
+PSET="INSERT INTO payment_setting (enabled,sandbox,merchant_id,merchant_secret_ciphertext,merchant_secret_nonce,app_id,created_by)"
+ok   billing "PayHere details saved"         "$PSET VALUES (true,true,'1211149','x',decode('000102030405060708090a0b','hex'),'','$U1')"
+deny billing "PayHere details without a secret" "$PSET VALUES (true,true,'1211149',NULL,NULL,'','$U1')"
+deny billing "a refund key without its secret" "$PSET VALUES (true,true,'1211149','x',decode('000102030405060708090a0b','hex'),'4OVx1','$U1')"
+
 echo "== identity"
 ok   identity "create user"               "INSERT INTO app_user (id,google_subject,email,display_name) VALUES ('$U1','g-1','Amaya@Example.com','Amaya')"
 deny identity "email unique, case-insensitive" "INSERT INTO app_user (id,google_subject,email,display_name) VALUES (gen_random_uuid(),'g-2','amaya@example.com','Other')"
@@ -159,6 +164,16 @@ deny identity "unknown role rejected"     "INSERT INTO user_role (user_id,role) 
 ok   identity "grant student role"        "INSERT INTO user_role (user_id,role) VALUES ('$U1','STUDENT')"
 ok   identity "grant reviewer role"       "INSERT INTO user_role (user_id,role) VALUES ('$U1','REVIEWER')"
 deny identity "admin bootstrap runs once" "INSERT INTO admin_bootstrap (email) VALUES ('a@x.com'); INSERT INTO admin_bootstrap (email) VALUES ('b@x.com')"
+
+deny identity "an account nobody can reach" "INSERT INTO app_user (id,email,display_name) VALUES (gen_random_uuid(),'none@x.com','None')"
+ok   identity "an account with Apple only"   "INSERT INTO app_user (id,apple_subject,email,display_name) VALUES (gen_random_uuid(),'a-1','apple@x.com','Apple')"
+deny identity "a password without its date"  "INSERT INTO app_user (id,password_hash,email,display_name) VALUES (gen_random_uuid(),'x','pw@x.com','Pw')"
+ok   identity "a link to register"           "INSERT INTO email_link (token_hash,kind,email,display_name,return_to,expires_at) VALUES (sha256('r'),'REGISTER','new@x.com','New','/',now()+interval '1 day')"
+deny identity "a password link for nobody"   "INSERT INTO email_link (token_hash,kind,email,return_to,expires_at) VALUES (sha256('p'),'PASSWORD','new@x.com','/',now()+interval '1 hour')"
+deny identity "a link back to another site"  "INSERT INTO email_link (token_hash,kind,email,display_name,return_to,expires_at) VALUES (sha256('o'),'REGISTER','new@x.com','New','//evil.example',now()+interval '1 day')"
+ok   identity "keys saved, switched off"     "INSERT INTO sign_in_setting (provider,enabled,details,updated_by) VALUES ('GOOGLE',false,'{}','$U1')"
+deny identity "keys switched on without a secret" "UPDATE sign_in_setting SET enabled=true WHERE provider='GOOGLE'"
+deny identity "an unknown provider"          "INSERT INTO sign_in_setting (provider,enabled,details,updated_by) VALUES ('FACEBOOK',false,'{}','$U1')"
 
 echo "== knowledge"
 J1=70000000-0000-0000-0000-000000000001

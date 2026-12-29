@@ -39,6 +39,9 @@ abstract class IdentityTestSupport {
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
     static final FakeGoogle GOOGLE = new FakeGoogle();
+    static final FakeApple APPLE = new FakeApple();
+    static final FakeMail MAIL = new FakeMail();
+    static final String KEY_DIR = tempDir();
 
     static {
         POSTGRES.start();
@@ -53,6 +56,11 @@ abstract class IdentityTestSupport {
         registry.add("identity.google.authorization-uri", () -> "https://accounts.example.test/auth");
         registry.add("identity.google.token-uri", () -> GOOGLE.baseUrl() + "/token");
         registry.add("identity.google.jwk-set-uri", () -> GOOGLE.baseUrl() + "/certs");
+        registry.add("identity.apple.token-uri", () -> APPLE.baseUrl() + "/token");
+        registry.add("identity.apple.jwk-set-uri", () -> APPLE.baseUrl() + "/keys");
+        registry.add("identity.saved-settings.key-dir", () -> KEY_DIR);
+        registry.add("identity.mail.allow-private-hosts", () -> "true");
+        registry.add("identity.passwords.bcrypt-strength", () -> "4");
         registry.add("identity.refresh.reuse-grace", () -> "2s");
         registry.add("identity.service-clients.test-service.secret", () -> SERVICE_SECRET);
         registry.add("identity.service-clients.test-service.scopes", () -> "catalog.internal,billing.access");
@@ -153,7 +161,15 @@ abstract class IdentityTestSupport {
                 Integer.class, action, target.toString());
     }
 
-    private static String decode(String value) {
+    private static String tempDir() {
+        try {
+            return java.nio.file.Files.createTempDirectory("identity-keys").toString();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    static String decode(String value) {
         return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

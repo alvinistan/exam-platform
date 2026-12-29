@@ -152,7 +152,7 @@ public class UserService {
 
     UserView view(UserRecord u) {
         Map<String, Object> prefs = u.preferencesJson() == null ? Map.of() : json.readValue(u.preferencesJson(), MAP);
-        return new UserView(u.id(), u.email(), u.displayName(), u.photoUrl(), u.roles(), u.status(), prefs,
+        return new UserView(u.id(), u.email(), u.displayName(), u.photoUrl(), u.roles(), u.signInMethods(), u.status(), prefs,
                 u.createdAt(), u.lastLoginAt(), u.version());
     }
 

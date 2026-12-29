@@ -13,7 +13,8 @@ class PaymentSettingsCheckTest {
 
     static SubscriptionProperties settings(String provider, boolean sandbox, String baseUrl, boolean allowSandbox) {
         return new SubscriptionProperties(null, null, new SubscriptionProperties.Payments(provider, URI.create(baseUrl),
-                new SubscriptionProperties.PayHere("1234567", "merchant-secret", sandbox, null, null), allowSandbox));
+                new SubscriptionProperties.PayHere("1234567", "merchant-secret", sandbox, null, null), allowSandbox,
+                new SubscriptionProperties.Saved("", "./target/keys", false)));
     }
 
     static MockEnvironment env(String... profiles) {

@@ -23,6 +23,10 @@ One folder per backup, named by its UTC time (`~/backups/20261221-203000Z/`):
 
 **Keep `.env` safe either way.** It holds every password and key. Without it a restore must set them all again, and
 AI provider keys saved in Admin → AI settings cannot be read, because they are encrypted with `KNOWLEDGE_AI_SECRET_KEY`.
+The Google, Apple, email and PayHere secrets saved in Admin → Sign-in & payment keys are encrypted with
+`SETTINGS_SECRET_KEY`. If that is empty, each service uses a key in its own volume (`identitykeys`, `billingkeys`), which the
+backup leaves out on purpose: next to the databases it would open them. So set `SETTINGS_SECRET_KEY`, or enter the secrets
+again after a restore (start with `IDENTITY_IGNORE_SAVED_SETTINGS=true` if nobody can sign in).
 Either let the backup keep it encrypted (below), or keep a copy in a password manager after every change.
 
 ## Nightly backup
@@ -85,6 +89,8 @@ on the spare server:
 - set `SITE_ADDRESS_OVERRIDE` when running the restore (below) so the copy does not ask for the real domain's
   certificate;
 - set `PAYMENT_PROVIDER=NONE`, blank `PAYHERE_MERCHANT_SECRET` and `PAYHERE_APP_SECRET`, and disable sandbox;
+- set `PAYMENTS_IGNORE_SAVED_SETTINGS=true` and `IDENTITY_IGNORE_SAVED_SETTINGS=true`, so the copy takes no payments and sends
+  no email with details saved in Admin;
 - blank `OPENAI_API_KEY`, `GEMINI_API_KEY` and `AI_COMPATIBLE_API_KEY`, and do not start AI jobs (keys saved in AI
   settings are restored too, so leave AI settings alone);
 - leave `PUBLIC_BASE_URL` pointing at the spare server's address.

@@ -27,6 +27,7 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final GoogleOidc google;
+    private final AppleOidc apple;
     private final LoginRequests loginRequests;
     private final UserRepository users;
     private final RefreshTokens refreshTokens;
@@ -34,9 +35,10 @@ public class AuthService {
     private final AuditLog audit;
     private final IdentityProperties properties;
 
-    public AuthService(GoogleOidc google, LoginRequests loginRequests, UserRepository users, RefreshTokens refreshTokens,
+    public AuthService(GoogleOidc google, AppleOidc apple, LoginRequests loginRequests, UserRepository users, RefreshTokens refreshTokens,
                        AccessTokens accessTokens, AuditLog audit, IdentityProperties properties) {
         this.google = google;
+        this.apple = apple;
         this.loginRequests = loginRequests;
         this.users = users;
         this.refreshTokens = refreshTokens;
@@ -45,65 +47,103 @@ public class AuthService {
         this.properties = properties;
     }
 
-    public record SignInStart(URI googleUrl, String state) {
+    public record SignInStart(URI providerUrl, String state) {
     }
 
     @Transactional
-    public SignInStart start(String returnTo) {
-        if (!google.configured()) {
-            throw new SignInException("not_configured", "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
+    public SignInStart start(ExternalIdentity.Provider provider, String returnTo) {
+        boolean viaGoogle = provider == ExternalIdentity.Provider.GOOGLE;
+        if (!(viaGoogle ? google.configured() : apple.configured())) {
+            throw new SignInException("not_configured", provider + " sign-in has no keys");
         }
-        LoginRequests.Pending pending = loginRequests.create(returnTo, properties.google().loginTimeout());
-        return new SignInStart(google.authorizationUrl(pending), pending.state());
+        LoginRequests.Pending pending = loginRequests.create(provider, returnTo, properties.google().loginTimeout());
+        return new SignInStart(viaGoogle ? google.authorizationUrl(pending) : apple.authorizationUrl(pending),
+                pending.state());
     }
 
     public record SignedIn(UUID userId, NewToken refreshToken, String returnTo) {
     }
 
     /**
-     * Completes the Google redirect. {@code cookieState} is the state stored in this browser at start; it must
-     * match the state Google sent back, which proves this browser started the sign-in.
+     * Completes the redirect from Google or Apple. {@code cookieState} is the state stored in this browser at start; it must
+     * match the state that came back, which proves this browser started the sign-in.
+     *
+     * @param user Apple only: the name its form carries at the first sign-in
      */
     @Transactional(noRollbackFor = SignInException.class)
-    public SignedIn complete(String code, String state, String cookieState, String userAgent) {
+    public SignedIn complete(ExternalIdentity.Provider provider, String code, String state, String cookieState,
+                             String user, String userAgent) {
         if (state == null || code == null || cookieState == null || !constantTimeEquals(state, cookieState)) {
             throw new SignInException("invalid_state", "Missing or mismatched state");
         }
-        LoginRequests.Pending pending = loginRequests.consume(state)
+        LoginRequests.Pending pending = loginRequests.consume(provider, state)
                 .orElseThrow(() -> new SignInException("expired", "Sign-in request unknown, used or expired"));
 
-        GoogleOidc.GoogleIdentity identity = google.exchange(code, pending);
-        UserRecord user = findOrCreate(identity);
-        if (!user.active()) {
-            audit.record(user.id(), "SIGN_IN_REFUSED", "USER", user.id(), Map.of("status", user.status()));
-            throw new SignInException("suspended", "Account is " + user.status());
+        ExternalIdentity identity = provider == ExternalIdentity.Provider.GOOGLE ? google.exchange(code, pending)
+                : apple.exchange(code, pending, user);
+        UserRecord account = findOrCreate(identity);
+        if (!account.active()) {
+            audit.record(account.id(), "SIGN_IN_REFUSED", "USER", account.id(), Map.of("status", account.status()));
+            throw new SignInException("suspended", "Account is " + account.status());
         }
-        bootstrapAdminIfConfigured(user, identity.email());
-        audit.record(user.id(), "SIGNED_IN", "USER", user.id(), Map.of("client", "WEB"));
-        return new SignedIn(user.id(), refreshTokens.issue(user.id(), ClientType.WEB, userAgent), pending.returnTo());
+        bootstrapAdminIfConfigured(account, identity.email());
+        audit.record(account.id(), "SIGNED_IN", "USER", account.id(), Map.of("client", "WEB", "method", provider.name()));
+        return new SignedIn(account.id(), refreshTokens.issue(account.id(), ClientType.WEB, userAgent), pending.returnTo());
     }
 
-    private UserRecord findOrCreate(GoogleOidc.GoogleIdentity identity) {
-        return users.findByGoogleSubject(identity.subject())
-                .map(existing -> {
-                    // Checked first, not caught: a failed statement would abort the whole PostgreSQL transaction.
-                    String email = users.emailTaken(identity.email(), existing.id()) ? existing.email() : identity.email();
-                    if (!email.equals(identity.email())) {
-                        log.warn("Email change for user {} conflicts with another account; not updated", existing.id());
-                    }
-                    users.recordLogin(existing.id(), email, identity.picture());
-                    return existing;
-                })
-                .orElseGet(() -> {
-                    if (users.emailTaken(identity.email(), null)) {
-                        throw new SignInException("account_conflict", "Another account already uses this email address");
-                    }
-                    UUID id = UuidV7.generate();
-                    users.insert(id, identity.subject(), identity.email(), identity.name(), identity.picture());
-                    users.addRole(id, "STUDENT", null);
-                    audit.record(id, "USER_REGISTERED", "USER", id, Map.of());
-                    return users.findById(id).orElseThrow();
-                });
+    private UserRecord findOrCreate(ExternalIdentity identity) {
+        boolean viaGoogle = identity.provider() == ExternalIdentity.Provider.GOOGLE;
+        UserRecord existing = (viaGoogle ? users.findByGoogleSubject(identity.subject())
+                : users.findByAppleSubject(identity.subject())).orElse(null);
+        if (existing == null) {
+            existing = users.findByEmail(identity.email()).map(owner -> link(owner, identity)).orElse(null);
+        }
+        if (existing != null) {
+            if (viaGoogle) {
+                // Checked first, not caught: a failed statement would abort the whole PostgreSQL transaction.
+                String email = users.emailTaken(identity.email(), existing.id()) ? existing.email() : identity.email();
+                if (!email.equals(identity.email())) {
+                    log.warn("Email change for user {} conflicts with another account; not updated", existing.id());
+                }
+                users.recordLogin(existing.id(), email, identity.picture());
+            } else {
+                // Apple may give a hidden forwarding address, so the account's own email is left as it is.
+                users.touchLogin(existing.id());
+            }
+            return existing;
+        }
+        UUID id = UuidV7.generate();
+        if (viaGoogle) {
+            users.insert(id, identity.subject(), identity.email(), identity.name(), identity.picture());
+        } else {
+            users.insertApple(id, identity.subject(), identity.email(), identity.name());
+        }
+        users.addRole(id, "STUDENT", null);
+        audit.record(id, "USER_REGISTERED", "USER", id, Map.of("method", identity.provider().name()));
+        return users.findById(id).orElseThrow();
+    }
+
+    /**
+     * Someone who registered another way with the same address. Every account's email was proven when it was opened, and
+     * the provider has verified this one, so it is the same person. Staff accounts are never joined by email alone: they
+     * can change what every student sees, so they keep the way in they were given.
+     */
+    private UserRecord link(UserRecord owner, ExternalIdentity identity) {
+        if (!owner.active()) {
+            return owner; // refused by the caller, with the reason
+        }
+        boolean viaGoogle = identity.provider() == ExternalIdentity.Provider.GOOGLE;
+        boolean alreadyAnother = (viaGoogle ? owner.googleSubject() : owner.appleSubject()) != null;
+        if (owner.isStaff() || alreadyAnother) {
+            throw new SignInException("account_conflict", "Another account already uses this email address");
+        }
+        if (viaGoogle) {
+            users.linkGoogle(owner.id(), identity.subject());
+        } else {
+            users.linkApple(owner.id(), identity.subject());
+        }
+        audit.record(owner.id(), "SIGN_IN_METHOD_ADDED", "USER", owner.id(), Map.of("method", identity.provider().name()));
+        return owner;
     }
 
     /** The first sign-in with the configured bootstrap email becomes administrator; never again (FR-ID-04). */
