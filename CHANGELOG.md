@@ -1,5 +1,10 @@
 # Changelog
 
+## Longer exams and a Biology sample exam (29 Dec 2026)
+
+- Students can choose 40, 50 or 60 questions when an exam type allows that many. The list used to stop at 30.
+- `content/biology-9700-sample-exam`: 40 original AS Biology questions, ready to import.
+
 ## Enlarged text on phones (29 Dec 2026)
 
 - The exam start page, dashboard and results no longer scroll sideways on a narrow phone with text at 200%. The browser
