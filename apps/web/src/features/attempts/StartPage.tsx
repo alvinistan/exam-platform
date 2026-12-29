@@ -173,7 +173,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
       </header>
 
       <Card className="flex flex-col gap-7 p-5 sm:p-7">
-        <fieldset className="flex flex-col gap-3" aria-describedby={`${topicsId}-help`}>
+        <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${topicsId}-help`}>
           <legend className="mb-1 text-lg font-bold">Choose topics</legend>
           {settings.allowTopicChoice ? (
             <>
@@ -181,7 +181,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
                 <p id={`${topicsId}-help`} className="text-[14.5px] text-muted">
                   {chosen.length === topics.length ? 'All topics' : `${chosen.length} of ${topics.length} topics`} chosen.
                 </p>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                   <Button variant="ghost" size="sm" onClick={() => setChosen(topics.map((t) => t.id))}>
                     Select all
                   </Button>
@@ -200,7 +200,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
           )}
         </fieldset>
 
-        <fieldset className="flex flex-col gap-3">
+        <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="mb-1 text-lg font-bold">Set session length</legend>
           <div role="radiogroup" aria-label="Choose by" className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr))] sm:max-w-md">
             {(
@@ -328,7 +328,7 @@ function TopicChoices({
   onChange: (ids: string[]) => void;
 }) {
   const boxes = (g: TopicGroup) => (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {g.topics.map((t) => {
         const on = chosen.includes(t.id);
         return (
@@ -345,7 +345,7 @@ function TopicChoices({
                 checked={on}
                 onChange={() => onChange(on ? chosen.filter((id) => id !== t.id) : [...chosen, t.id])}
               />
-              <span className="font-semibold">{t.title}</span>
+              <span className="min-w-0 font-semibold break-words hyphens-auto">{t.title}</span>
             </label>
           </li>
         );

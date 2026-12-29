@@ -179,7 +179,7 @@ function Courses() {
               <span className="flex size-11 flex-none items-center justify-center rounded-md bg-primary-soft text-primary">
                 <BookOpen aria-hidden="true" className="size-5" />
               </span>
-              <span className="min-w-40 flex-1">
+              <span className="min-w-[min(10rem,100%)] flex-1 break-words">
                 <span className="block text-lg font-bold">{c.title}</span>
                 <span className="text-[14px] text-muted">
                   {c.chapters.length} {c.chapters.length === 1 ? 'chapter' : 'chapters'}
@@ -255,7 +255,7 @@ function Practice({ overview }: { overview: Overview }) {
         />
       </dl>
 
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
         <PractiseNext focus={overview.focus} />
         <Activity days={overview.activity} />
       </div>
@@ -373,7 +373,7 @@ function PractiseNext({ focus }: { focus: FocusTopic[] }) {
       <Card className="flex h-full flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-center gap-2">
           <Target aria-hidden="true" className="size-5 text-warning-ink" />
-          <h2 id="next-heading" className="text-xl font-bold">
+          <h2 id="next-heading" className="min-w-0 text-xl font-bold break-words hyphens-auto">
             Recommended practice
           </h2>
         </div>
@@ -443,7 +443,7 @@ function Activity({ days }: { days: Overview['activity'] }) {
     <section aria-labelledby="activity-heading">
       <Card className="flex h-full flex-col gap-4 p-5 sm:p-6">
         <div>
-          <h2 id="activity-heading" className="text-xl font-bold">
+          <h2 id="activity-heading" className="text-xl font-bold break-words hyphens-auto">
             Questions answered, last 14 days
           </h2>
           <p className="text-[13.5px] text-muted">{days.reduce((n, d) => n + d.answered, 0)} in total</p>
@@ -455,7 +455,7 @@ function Activity({ days }: { days: Overview['activity'] }) {
                 key={d.day}
                 onMouseEnter={() => setActive(i)}
                 onMouseLeave={() => setActive(null)}
-                className="group flex h-full flex-1 items-end justify-center px-px"
+                className="group flex h-full min-w-0 flex-1 items-end justify-center px-px"
               >
                 <span
                   className={cn(
@@ -481,7 +481,7 @@ function Activity({ days }: { days: Overview['activity'] }) {
           )}
           <div className="mt-1.5 flex gap-1 text-[11px] text-muted" aria-hidden="true">
             {days.map((d, i) => (
-              <span key={d.day} className="flex-1 text-center">
+              <span key={d.day} className="min-w-0 flex-1 text-center">
                 {i % 2 === 1 || i === days.length - 1 ? dayName.format(new Date(`${d.day}T12:00:00`)).slice(0, 2) : ''}
               </span>
             ))}
@@ -490,7 +490,7 @@ function Activity({ days }: { days: Overview['activity'] }) {
         {/* the same numbers for touch, keyboard and screen readers: 14 bars are too narrow to tap on a phone */}
         <details>
           <summary className="w-fit cursor-pointer py-1 text-[14px] font-semibold text-primary-ink">Show the numbers</summary>
-          <table className="mt-2 w-full text-left text-[14px]">
+          <table className="mt-2 w-full text-left text-[14px] [overflow-wrap:anywhere]">
             <caption className="sr-only">Questions answered per day</caption>
             <thead>
               <tr className="border-b border-border text-muted">

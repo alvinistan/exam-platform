@@ -70,7 +70,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
         </Alert>
       )}
 
-      <Card className="grid gap-6 p-6 sm:grid-cols-[auto_1fr] sm:items-center sm:p-8">
+      <Card className="grid grid-cols-1 gap-6 p-6 sm:grid-cols-[auto_1fr] sm:items-center sm:p-8">
         <div className="flex flex-col items-center gap-1 text-center sm:pr-6">
           <ScoreRing percent={result.percent} />
           {result.passed !== null && (
@@ -83,7 +83,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
           <p className="text-xl font-bold">
             {result.correct} of {total} correct
           </p>
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <dl className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(6.5rem,100%),1fr))] sm:grid-cols-4">
             <Stat
               icon={<CircleCheck aria-hidden="true" className="size-5 text-success" />}
               label="Correct"
