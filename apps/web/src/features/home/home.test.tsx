@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { categoryNursing, examSummary } from '@/test/fixtures';
+import { applyTheme, DEFAULT_APPEARANCE } from '@/features/appearance/theme';
 import { jsonResponse, mockApi, renderRoute } from '@/test/render';
 import { clearSession } from '@/lib/auth/session';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   clearSession();
+  localStorage.clear();
+  applyTheme(DEFAULT_APPEARANCE);
 });
 
 const levels = [
@@ -71,7 +74,8 @@ describe('public home page', () => {
     mockApi({
       ...courses('Biology'),
       ...exams(),
-      'GET /api/users/total': () => jsonResponse({ students: 81 }),
+      'GET /api/users/total': () => jsonResponse({ students: 14 }),
+      'GET /api/appearance': () => jsonResponse({ ...DEFAULT_APPEARANCE, version: 2, homeColor: '#6432d9', earlierStudents: 67 }),
       'GET /api/reviews': () => jsonResponse([{ id: 'r1', name: 'Test name', about: 'Test', body: 'Test review text.', rating: 4 }]),
     });
     renderRoute('/');
@@ -80,13 +84,14 @@ describe('public home page', () => {
     expect(within(reviews).getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
     const numbers = await screen.findByRole('region', { name: 'Edubito in numbers' });
     await waitFor(() => expect(numbers).toHaveTextContent(/81\+.*students/));
+    expect(document.documentElement.style.getPropertyValue('--home-color')).toBe('#6432d9');
   });
 
   it('leaves reviews and the number of students out while there are none', async () => {
     mockApi({
       ...courses('Biology'),
       ...exams(),
-      'GET /api/users/total': () => jsonResponse({ students: null }),
+      'GET /api/users/total': () => jsonResponse({ students: 66 }),
       'GET /api/reviews': () => jsonResponse([]),
     });
     renderRoute('/');

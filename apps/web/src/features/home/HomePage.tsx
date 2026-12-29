@@ -227,7 +227,7 @@ function QuestionDemo() {
 
 /** What is really here, counted. Anything there is none of is left out. */
 function Numbers({ courses, exams }: { courses: Course[]; exams: number }) {
-  const students = useStudentTotal().data?.students ?? null;
+  const students = useStudentTotal();
   const chapters = courses.flatMap((c) => c.chapters);
   const items = [
     { label: students === 1 ? 'student' : 'students', value: students ?? 0, from: STUDENTS_FROM, suffix: '+' },

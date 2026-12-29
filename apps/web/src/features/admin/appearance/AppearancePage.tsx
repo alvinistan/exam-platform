@@ -39,7 +39,7 @@ export function AppearancePage() {
   );
 }
 
-const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName'] as const;
+const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName', 'homeColor', 'earlierStudents'] as const;
 
 function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; justSaved: boolean; onSaved: (version: number) => void }) {
   const queryClient = useQueryClient();
@@ -49,11 +49,12 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
   const validColor = isHex(draft.primaryColor);
   const ratio = validColor ? contrast(draft.primaryColor, '#ffffff') : 0;
   const readable = ratio >= MIN_CONTRAST;
+  const homeReadable = draft.homeColor === null || (isHex(draft.homeColor) && contrast(draft.homeColor, '#ffffff') >= MIN_CONTRAST);
 
   const save = useMutation({
     mutationFn: () => {
-      const { primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName } = draft;
-      return saveAppearance({ primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName }, saved.version);
+      const { primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName, homeColor, earlierStudents } = draft;
+      return saveAppearance({ primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName, homeColor, earlierStudents }, saved.version);
     },
     onSuccess: (next) => {
       onSaved(next.version);
@@ -125,6 +126,61 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
               {readable ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleX aria-hidden="true" className="size-4 flex-none" />}
               {!validColor ? 'Enter a colour like #0a52d6.' : readable ? 'White button text is easy to read.' : 'Too light for white button text. Choose a darker colour.'}
             </p>
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-4 p-5">
+          <h2 className="text-lg font-bold">Home page</h2>
+          <CheckboxField
+            label="Use the main colour on the home page"
+            help="Turn this off to give the large bands on the home page their own colour."
+            checked={draft.homeColor === null}
+            onChange={(e) => set({ homeColor: e.target.checked ? null : draft.primaryColor })}
+          />
+          {draft.homeColor !== null && (
+            <div className="flex flex-wrap items-end gap-3">
+              <div role="group" aria-label="Ready-made home page colours" className="flex w-full flex-wrap gap-2.5">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p.color}
+                    type="button"
+                    aria-pressed={draft.homeColor?.toLowerCase() === p.color}
+                    onClick={() => set({ homeColor: p.color })}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-3 text-[14.5px] font-semibold aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink"
+                  >
+                    <span aria-hidden="true" className="size-6 rounded-full" style={{ backgroundColor: p.color }} />
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="color"
+                aria-label="Pick your own home page colour"
+                value={isHex(draft.homeColor) ? draft.homeColor.toLowerCase() : draft.primaryColor}
+                onChange={(e) => set({ homeColor: e.target.value })}
+                className="h-11 w-14 cursor-pointer rounded-md border border-border-strong bg-surface p-1"
+              />
+              <div className="w-44">
+                <TextField
+                  label="Home page colour"
+                  value={draft.homeColor}
+                  maxLength={7}
+                  spellCheck={false}
+                  error={homeReadable ? undefined : 'Too light for the white heading.'}
+                  onChange={(e) => set({ homeColor: e.target.value.trim() })}
+                />
+              </div>
+            </div>
+          )}
+          <div className="max-w-md">
+            <TextField
+              label="Students you taught before this website"
+              help="Real students only, for example from your classes. The home page adds everyone who registers and shows the total from 67."
+              inputMode="numeric"
+              maxLength={6}
+              value={String(draft.earlierStudents)}
+              onChange={(e) => set({ earlierStudents: Math.min(100_000, Number(e.target.value.replace(/\D/g, ''))) })}
+            />
           </div>
         </Card>
 
@@ -202,7 +258,7 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
           </p>
         )}
         <div className="flex flex-wrap gap-2.5">
-          <Button loading={save.isPending} disabled={!dirty || !readable} onClick={() => save.mutate()}>
+          <Button loading={save.isPending} disabled={!dirty || !readable || !homeReadable} onClick={() => save.mutate()}>
             Save appearance
           </Button>
           <Button variant="secondary" disabled={!dirty || save.isPending} onClick={() => setDraft(saved)}>
@@ -272,15 +328,15 @@ function Preview({ draft }: { draft: Appearance }) {
         <BrandLockup logoUrl={draft.logoUrl} showName={draft.showName} />
         <span className="text-[14px] font-semibold text-primary">Courses</span>
       </div>
-      <div className={cn('flex flex-col gap-3 p-4', draft.homeLayout === 'CENTERED' && 'items-center text-center')}>
+      <div className={cn('home-hero flex flex-col gap-3 p-4 text-white', draft.homeLayout === 'CENTERED' && 'items-center text-center')}>
         <PreviewText>Understand more. Remember better.</PreviewText>
         <p className="text-xl leading-tight font-extrabold">Learn the concepts. Build your exam confidence.</p>
         {/* pictures of buttons, not controls */}
         <div aria-hidden="true" className="flex flex-wrap gap-2">
-          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-button bg-primary px-4 text-[14.5px] font-semibold text-white">
+          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-button bg-white px-4 text-[14.5px] font-semibold text-primary-ink">
             Main button <ArrowRight className="size-4" />
           </span>
-          <span className="inline-flex min-h-10 items-center rounded-button border border-border-strong bg-surface px-4 text-[14.5px] font-semibold">
+          <span className="inline-flex min-h-10 items-center rounded-button border border-white/70 px-4 text-[14.5px] font-semibold">
             Second
           </span>
         </div>
@@ -299,4 +355,4 @@ function Preview({ draft }: { draft: Appearance }) {
   );
 }
 
-const PreviewText = ({ children }: { children: ReactNode }) => <p className="text-[13.5px] font-semibold text-primary">{children}</p>;
+const PreviewText = ({ children }: { children: ReactNode }) => <p className="text-[13.5px] font-semibold">{children}</p>;

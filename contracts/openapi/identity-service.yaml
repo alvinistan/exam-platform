@@ -487,7 +487,7 @@ paths:
       tags: [Users]
       operationId: getStudentTotal
       summary: How many students have an account
-      description: Always the real number; null while there are fewer than 67.
+      description: Active students, staff left out. Always the real number.
       security: []
       responses:
         '200':
@@ -498,7 +498,7 @@ paths:
                 type: object
                 required: [students]
                 properties:
-                  students: { type: [integer, 'null'] }
+                  students: { type: integer, minimum: 0 }
         '429':
           $ref: './common.yaml#/components/responses/TooManyRequests'
   /api/users/me:

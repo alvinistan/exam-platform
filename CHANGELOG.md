@@ -2,14 +2,16 @@
 
 ## New home page, student reviews and student count (29 Dec 2026)
 
-New database migration: catalog `V10` (it only adds a table).
+New database migrations: catalog `V10`, `V11` (they only add).
 
 - **Home page.** What a topic can include, the chapters of the first course, the five exams published last, the plans on
   sale, reviews and common questions, with parts sliding in as they are scrolled to. Only published things are shown, and
   nothing moves for people who asked their device for less motion.
 - **Administration → Student reviews.** An administrator adds what a real person wrote after confirming their permission.
   The section is hidden while there are none.
-- **Student count.** The real number of active students, shown from 67 upwards (`identity.public-student-count-from`).
+- **Student count.** Active students with an account plus the students taught before the site, a number administrators
+  enter in Appearance. Shown from 67 upwards.
+- **Administration → Appearance.** The home page can have its own colour.
 - **API.** `GET /api/reviews`, `GET /api/users/total`, `GET /api/exams?newest=true`, `/api/admin/catalog/reviews`.
 
 ## Enlarged text on phones (29 Dec 2026)

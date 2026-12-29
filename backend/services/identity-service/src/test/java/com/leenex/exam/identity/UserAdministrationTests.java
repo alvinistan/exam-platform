@@ -209,18 +209,13 @@ class UserAdministrationTests extends IdentityTestSupport {
     }
 
     @Test
-    void theHomePageCountsRealStudentsAndOnlyFromTheStartingValue() throws Exception {
-        signInAdmin(); // staff don't count
-        List<String> others = jdbc.queryForList("UPDATE app_user u SET status = 'SUSPENDED' WHERE status = 'ACTIVE' AND NOT EXISTS "
-                + "(SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role IN ('ADMIN', 'REVIEWER')) RETURNING id::text", String.class);
-        jdbc.update("INSERT INTO app_user (id, google_subject, email, display_name) SELECT gen_random_uuid(), 'count-' || n, "
-                + "'count-' || n || '@example.com', 'C' FROM generate_series(1, 66) n");
-        assertThat(total()).isEqualTo("{\"students\":null}");
-        jdbc.update("INSERT INTO app_user (id, google_subject, email, display_name) "
-                + "VALUES (gen_random_uuid(), 'count-67', 'count-67@example.com', 'C')");
-        assertThat(total()).isEqualTo("{\"students\":67}");
-        jdbc.update("DELETE FROM app_user WHERE google_subject LIKE 'count-%'");
-        others.forEach(id -> jdbc.update("UPDATE app_user SET status = 'ACTIVE' WHERE id = CAST(? AS uuid)", id));
+    void theHomePageCountsRealStudentsWithoutStaff() throws Exception {
+        signInAdmin();
+        int before = jdbc.queryForObject("SELECT count(*) FROM app_user u WHERE status = 'ACTIVE' AND NOT EXISTS "
+                + "(SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role IN ('ADMIN', 'REVIEWER'))", Integer.class);
+        assertThat(total()).isEqualTo("{\"students\":" + before + "}");
+        signIn("g-counted", "counted@example.com");
+        assertThat(total()).isEqualTo("{\"students\":" + (before + 1) + "}");
     }
 
     private String total() throws Exception {

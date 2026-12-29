@@ -96,4 +96,24 @@ class AppearanceTests extends CatalogTestSupport {
         expect(adminPut(ADMIN_PATH, 1, input("#176b61")), 409);
         assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#1e3a8a");
     }
+
+    @Test
+    void theHomePageHasItsOwnColourAndTheEarlierStudents() throws Exception {
+        MockHttpServletResponse start = publicGet("/api/appearance");
+        assertThat((Object) read(start, "$.homeColor")).isNull();
+        assertThat((Integer) read(start, "$.earlierStudents")).isZero();
+        Map<String, Object> body = input("#1e3a8a");
+        body.put("homeColor", "#6432D9");
+        body.put("earlierStudents", 120);
+        expect(adminPut(ADMIN_PATH, 1, body), 200);
+        MockHttpServletResponse seen = publicGet("/api/appearance");
+        assertThat((String) read(seen, "$.homeColor")).isEqualTo("#6432d9");
+        assertThat((Integer) read(seen, "$.earlierStudents")).isEqualTo(120);
+
+        body.put("homeColor", "#ffe9a8");
+        assertThat((String) read(expect(adminPut(ADMIN_PATH, 2, body), 400), "$.errors[0].field")).isEqualTo("homeColor");
+        body.put("homeColor", null);
+        body.put("earlierStudents", -1);
+        expect(adminPut(ADMIN_PATH, 2, body), 400);
+    }
 }

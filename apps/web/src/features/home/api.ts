@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useAppearance } from '@/features/appearance/api';
 import { apiFetch } from '@/lib/api/client';
 
 /** contracts/openapi/catalog-service.yaml → SiteReview: real words, confirmed by an administrator. */
@@ -16,15 +17,19 @@ export function useSiteReviews() {
   return useQuery({ queryKey: siteReviewsKey, queryFn: () => apiFetch<SiteReview[]>('/reviews'), staleTime: 5 * 60_000, retry: 1 });
 }
 
-/** Where the number of students starts being shown; the server says nothing below it. */
+/** The number of students is shown from here upwards. */
 export const STUDENTS_FROM = 67;
 
-/** Students with an account: the real number, or null while there are fewer than the starting value. */
-export function useStudentTotal() {
-  return useQuery({
+/** Everyone taught: students with an account, and those from before the site (Admin → Appearance). Null: too few to show. */
+export function useStudentTotal(): number | null {
+  const { earlierStudents } = useAppearance();
+  const accounts = useQuery({
     queryKey: ['student-total'],
-    queryFn: () => apiFetch<{ students: number | null }>('/users/total'),
+    queryFn: () => apiFetch<{ students: number }>('/users/total'),
     staleTime: 60_000,
     retry: 1,
-  });
+  }).data?.students;
+  if (accounts === undefined) return null;
+  const total = accounts + earlierStudents;
+  return total >= STUDENTS_FROM ? total : null;
 }
