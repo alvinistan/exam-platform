@@ -1,5 +1,17 @@
 # Changelog
 
+## Course-led home, catalogue and chapter pages (29 Dec 2026)
+
+Design review batch 2 (web only: no API, database, scoring, access or payment change).
+
+- **Home.** "Learn the concepts. Build your exam confidence.", then the published course or courses. Exams, exam types and
+  the steps about practice appear only once an exam is published. New: How it works, and common questions.
+- **Courses.** /learn lists courses, not exam boards. A course is the item that holds chapters (a subject) inside its
+  category; nothing is stored for it. To show a full name, name the subject in full in Admin → Learning: "Cambridge
+  International AS & A Level Biology (9700)". Several subjects in a category each get `?course=`; old addresses work.
+- **Chapters.** A compact chapter list, and topics first on the chapter page. The resource cards that always opened the
+  first topic are gone; resources are on each topic. Codes such as "C01 -" are hidden from students, not removed.
+
 ## Edubito look, navigation and honest empty pages (29 Dec 2026)
 
 Design review batch 1 (web only: no API, database, scoring, access or payment change).

@@ -10,13 +10,14 @@ afterEach(() => {
 });
 
 describe('routing', () => {
-  it('renders the home page with the brand and study modes', async () => {
-    mockApi({ 'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]) });
+  it('renders the home page with the brand and promises nothing while nothing is published', async () => {
+    mockApi({ 'GET /api/lessons/categories': () => jsonResponse([]), 'GET /api/categories': () => jsonResponse([]) });
     renderRoute('/');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Practise smarter');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Learn the concepts. Build your exam confidence.');
     expect(screen.getByRole('link', { name: 'Edubito' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('heading', { name: 'Mock exam' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Browse courses' })).toHaveAttribute('href', '/learn');
+    expect(await screen.findByText('Courses and practice questions are not available yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Choose how to practise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'How it works' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Practise questions' })).toBeNull();
     await screen.findByRole('button', { name: 'Sign in' });
   });

@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { BookOpen, ChartNoAxesColumn, LayoutDashboard, ListChecks } from 'lucide-react';
 import { useAvailability, usePlansOnSale } from '@/features/availability/useAvailability';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -25,7 +25,7 @@ const studentLinks = [
 export function PublicLayout() {
   const { state } = useAuth();
   const { pathname } = useLocation();
-  const { exams } = useAvailability();
+  const { courses, exams } = useAvailability();
   const plansOnSale = usePlansOnSale();
   const signedIn = state.status === 'signedIn';
   // A question in progress gets the whole screen: no bar over the answers or the submit button.
@@ -61,6 +61,11 @@ export function PublicLayout() {
                 {label}
               </NavLink>
             ))}
+            {state.status === 'signedOut' && (courses || exams) && (
+              <Link to="/#how-it-works" className={navClass({ isActive: false })}>
+                How it works
+              </Link>
+            )}
           </nav>
           <div className="ml-auto">
             <AccountMenu />

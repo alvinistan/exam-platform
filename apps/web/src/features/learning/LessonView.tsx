@@ -5,6 +5,7 @@ import { Alert, Badge, buttonClasses, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { LessonContent } from './LessonContent';
 import { PageProgress, PracticePanel, TopicActions } from './ProgressControls';
+import { plainTitle } from './courses';
 import { SectionIcon } from './SectionIcon';
 import {
   updatedSinceRead,
@@ -65,7 +66,7 @@ export function LessonView({
       <header className="flex flex-col gap-2">
         {level && <p className="text-xs font-bold tracking-wider text-muted uppercase">{level.name}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-extrabold tracking-tight">{page.subtopic.title}</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">{plainTitle(page.subtopic.title)}</h1>
           {page.chapter.free && <Badge tone="free">Free</Badge>}
           {locked && (
             <Badge tone="premium">
@@ -126,7 +127,7 @@ export function LessonView({
               <ArrowLeft aria-hidden="true" className="size-4" />
               <span>
                 <span className="block text-xs font-normal text-muted">Previous</span>
-                {page.previous.title}
+                {plainTitle(page.previous.title)}
               </span>
             </Link>
           ) : (
@@ -136,7 +137,7 @@ export function LessonView({
             <Link to={linkFor(page.next)} className="flex items-center gap-2 text-right font-semibold no-underline">
               <span>
                 <span className="block text-xs font-normal text-muted">Next</span>
-                {page.next.title}
+                {plainTitle(page.next.title)}
               </span>
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 
 /** contracts/openapi/content-service.yaml → PublicLevel. Level names are data (Subject, Chapter, Grade, Unit…). */
@@ -291,12 +291,14 @@ export function useLearningCategories() {
   });
 }
 
-export function useLearningTree(categoryId: string | undefined) {
-  return useQuery({
-    queryKey: learningKeys.tree(categoryId ?? ''),
-    queryFn: ({ signal }) => apiFetch<LearningTree>(`/lessons/categories/${categoryId ?? ''}`, { signal }),
-    enabled: categoryId !== undefined,
+export const learningTreeQuery = (categoryId: string) =>
+  queryOptions({
+    queryKey: learningKeys.tree(categoryId),
+    queryFn: ({ signal }) => apiFetch<LearningTree>(`/lessons/categories/${categoryId}`, { signal }),
   });
+
+export function useLearningTree(categoryId: string | undefined) {
+  return useQuery({ ...learningTreeQuery(categoryId ?? ''), enabled: categoryId !== undefined });
 }
 
 export function useLearningChapter(nodeId: string, enabled = true) {
