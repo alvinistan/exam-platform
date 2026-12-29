@@ -202,7 +202,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
 
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-lg font-bold">Set session length</legend>
-          <div role="radiogroup" aria-label="Choose by" className="grid grid-cols-2 gap-2 sm:max-w-md">
+          <div role="radiogroup" aria-label="Choose by" className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr))] sm:max-w-md">
             {(
               [
                 ['COUNT', 'Number of questions', ListOrdered],
@@ -281,7 +281,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
         {guestUsedUp && !error && <GuestUsedUp examSlug={exam.slug} />}
         {locked && (
           <Alert tone="premium" title={`You’ve used your free ${modeLabels[mode].toLowerCase()} attempts`}>
-            <p>Your past results are kept. Premium gives you unlimited attempts; an administrator can add it to your account.</p>
+            <p>Your past results are kept. A plan can give you more attempts.</p>
           </Alert>
         )}
 
@@ -289,7 +289,7 @@ function StartForm({ exam, settings }: { exam: ExamDetail; settings: PublicModeS
           <Link to={`/exams/${exam.slug}`} className="inline-flex min-h-11 items-center font-semibold">
             Cancel
           </Link>
-          <Button size="lg" loading={start.isPending} disabled={locked || noTopics || guestUsedUp} onClick={() => start.mutate()}>
+          <Button size="lg" className="max-w-full whitespace-normal" loading={start.isPending} disabled={locked || noTopics || guestUsedUp} onClick={() => start.mutate()}>
             Start {modeLabels[mode].toLowerCase()}
           </Button>
         </div>

@@ -1,11 +1,9 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { CheckCircle2, ChevronDown, CircleHelp, FileDown, ImageOff, Info, Lightbulb, TriangleAlert, XCircle, ZoomIn } from 'lucide-react';
 import { Dialog, buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { renderFormula } from '@/lib/mathCheck';
 import type { LessonFile, LessonNode } from './api';
 // KaTeX's stylesheet hides the MathML copy that screen readers use; without it the formula shows twice.
-import 'katex/dist/katex.min.css';
 
 type Tone = 'info' | 'tip' | 'warning' | 'misconception';
 
@@ -266,24 +264,36 @@ function Figure({ mediaKey, alt, caption, ctx }: { mediaKey: string; alt: string
   );
 }
 
+/** The formula engine is large, so it downloads only with a lesson's first formula. If it can't, the source shows. */
+async function typeset(latex: string): Promise<string> {
+  try {
+    const [{ renderFormula }] = await Promise.all([import('@/lib/mathCheck'), import('katex/dist/katex.min.css')]);
+    return renderFormula(latex, true);
+  } catch {
+    return '';
+  }
+}
+
 function Equation({ latex }: { latex: string }) {
-  const html = typesetOrEmpty(latex);
-  return html ? (
+  const [done, setDone] = useState<{ latex: string; html: string } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void typeset(latex).then((html) => {
+      if (current) setDone({ latex, html });
+    });
+    return () => {
+      current = false;
+    };
+  }, [latex]);
+  if (done?.latex !== latex) return <div role="math" aria-label={latex} className="my-3 min-h-14" />;
+  return done.html ? (
     // KaTeX output (trust off): KaTeX escapes the LaTeX itself
-    <div role="math" aria-label={latex} className="my-3 overflow-x-auto" dangerouslySetInnerHTML={{ __html: html }} />
+    <div role="math" aria-label={latex} className="my-3 overflow-x-auto" dangerouslySetInnerHTML={{ __html: done.html }} />
   ) : (
     <p>
       <code>{latex}</code>
     </p>
   );
-}
-
-function typesetOrEmpty(latex: string): string {
-  try {
-    return renderFormula(latex, true);
-  } catch {
-    return '';
-  }
 }
 
 function Download({ mediaKey, label, ctx }: { mediaKey: string; label: string; ctx: Context }) {

@@ -1,4 +1,5 @@
 import { Navigate, type RouteObject } from 'react-router';
+import { PageError } from '@/components/layout/PageError';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
   AiSettingsPage,
@@ -71,6 +72,9 @@ import { NotFoundPage } from '@/features/NotFoundPage';
 import { RequireAuth, RequireRole } from '@/lib/auth/guards';
 import { GuestArea } from '@/features/guest/GuestArea';
 
+/** A page that breaks or can't be downloaded says so inside the site's frame, so the menu still works. */
+const insideFrame = (pages: RouteObject[]): RouteObject[] => pages.map((page) => ({ errorElement: <PageError />, ...page }));
+
 /**
  * Route table. Exams use one dynamic route; there is never a page per exam.
  * Guards only shape the experience; the API enforces sign-in and roles on every request.
@@ -78,7 +82,8 @@ import { GuestArea } from '@/features/guest/GuestArea';
 export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,
-    children: [
+    errorElement: <PageError />,
+    children: insideFrame([
       { index: true, element: <HomePage /> },
       { path: 'exams', element: <CataloguePage /> },
       { path: 'learn', element: <LearnPage /> },
@@ -273,6 +278,6 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: '*', element: <NotFoundPage /> },
-    ],
+    ]),
   },
 ];

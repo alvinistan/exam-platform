@@ -100,6 +100,11 @@
   }
 }
 
+/* While a page loads, the footer waits below the screen instead of jumping down when the content arrives. */
+#main:has([aria-busy='true'], .animate-shimmer) {
+  min-height: 100dvh;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

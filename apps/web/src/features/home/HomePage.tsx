@@ -8,6 +8,7 @@ import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { ExamCard } from '@/features/exams/ExamCard';
 import { MODES, modeLabels, useCategories, useExams, type Mode } from '@/features/exams/api';
 import { CourseCard } from '@/features/learning/CourseCard';
+import { useLearningCategories } from '@/features/learning/api';
 import { exploreLabel, useCourses, type Course } from '@/features/learning/courses';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
@@ -36,6 +37,9 @@ function PublicHome() {
   const { courses, isPending } = useCourses();
   const exams = useExams({ size: 10 });
   const pending = isPending || exams.isPending;
+  // when Learning isn't answering, the exams don't wait for its retries
+  const learningFailing = useLearningCategories().failureCount > 0;
+  const ready = !pending || (learningFailing && !exams.isPending);
   const hasCourses = courses.length > 0;
   const offered = MODES.filter((m) => exams.data?.items.some((e) => e.modes.includes(m)));
   const hasExams = (exams.data?.items.length ?? 0) > 0;
@@ -69,7 +73,8 @@ function PublicHome() {
           )}
         </div>
       </section>
-      {courses.length > 1 && (
+      {/* everything under the first screen arrives together, so nothing jumps while the parts load */}
+      {ready && courses.length > 1 && (
         <section aria-labelledby="courses-heading" className="mx-auto max-w-page px-4 pt-14 sm:px-8">
           <h2 id="courses-heading" className="text-[26px] font-bold sm:text-[32px]">
             Available courses
@@ -83,9 +88,12 @@ function PublicHome() {
           </ul>
         </section>
       )}
-      <FeaturedExams />
+      {/* mounted at once, so its request doesn't wait for the others */}
+      <div hidden={!ready}>
+        <FeaturedExams />
+      </div>
       {!pending && (hasCourses || hasExams) && <HowItWorks learn={hasCourses} practise={hasExams} />}
-      {offered.length > 0 && (
+      {ready && offered.length > 0 && (
         <section aria-labelledby="modes-heading" className="mx-auto max-w-page px-4 pt-14 sm:px-8">
           <h2 id="modes-heading" className="text-[26px] font-bold sm:text-[32px]">
             Choose how to practise
@@ -106,7 +114,7 @@ function PublicHome() {
           </ul>
         </section>
       )}
-      <Questions learn={hasCourses} />
+      {ready && <Questions learn={hasCourses} />}
     </>
   );
 }

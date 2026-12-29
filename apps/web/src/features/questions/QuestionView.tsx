@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { Check, CircleCheck, CircleX, X } from 'lucide-react';
 import { RichContent } from '@/components/ui/RichContent';
 import { cn } from '@/lib/cn';
+import { QuestionImage } from './QuestionImage';
 
 export interface ViewOption {
   label: string;
@@ -57,7 +58,12 @@ export function QuestionView({ question, mode, selected, onSelect, number, verdi
         {number !== undefined && <p className="text-sm font-semibold text-muted">Question {number}</p>}
         <RichContent id={groupId} html={question.stemHtml} className="rich-text text-[17px] leading-relaxed text-ink" />
         {question.stemMediaUrl && (
-          <img src={question.stemMediaUrl} alt={question.stemMediaAlt ?? ''} className="max-h-80 max-w-full self-start rounded-md border border-border" />
+          <QuestionImage
+            src={question.stemMediaUrl}
+            alt={question.stemMediaAlt ?? ''}
+            className="max-h-80 max-w-full self-start rounded-md border border-border"
+            retry
+          />
         )}
         <p className="text-sm text-muted">{multi ? 'Choose all answers that apply.' : 'Choose one answer.'}</p>
       </div>
@@ -99,7 +105,7 @@ export function QuestionView({ question, mode, selected, onSelect, number, verdi
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-2">
                 <RichContent as="span" html={o.bodyHtml} className="rich-text text-[16px] text-ink" />
-                {o.mediaUrl && <img src={o.mediaUrl} alt={o.mediaAlt ?? ''} className="max-h-48 max-w-full self-start rounded-sm" />}
+                {o.mediaUrl && <QuestionImage src={o.mediaUrl} alt={o.mediaAlt ?? ''} className="max-h-48 max-w-full self-start rounded-sm" />}
                 {review && (right || wrongPick || isSelected) && (
                   <span className={cn('flex items-center gap-1.5 text-[13px] font-semibold', right ? 'text-success-ink' : 'text-danger-ink')}>
                     {right ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleX aria-hidden="true" className="size-4" />}
