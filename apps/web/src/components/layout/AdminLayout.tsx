@@ -14,6 +14,7 @@ import {
   GraduationCap,
   KeyRound,
   Library,
+  MessageSquareQuote,
   Network,
   Palette,
   PenLine,
@@ -97,6 +98,9 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/appearance" className={linkClass}>
             <Palette aria-hidden="true" className="size-4" /> Appearance
+          </NavLink>
+          <NavLink to="/admin/reviews" className={linkClass}>
+            <MessageSquareQuote aria-hidden="true" className="size-4" /> Student reviews
           </NavLink>
           <NavLink to="/admin/keys" className={linkClass}>
             <Settings2 aria-hidden="true" className="size-4" /> Sign-in &amp; payment keys

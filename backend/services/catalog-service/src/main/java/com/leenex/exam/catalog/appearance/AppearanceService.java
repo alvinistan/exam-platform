@@ -27,7 +27,8 @@ public class AppearanceService {
     @Transactional(readOnly = true)
     public Appearance get() {
         return jdbc.sql("""
-                SELECT primary_color, button_shape, page_width, chapter_layout, home_layout, logo_key, show_name, version
+                SELECT primary_color, button_shape, page_width, chapter_layout, home_layout, logo_key, show_name,
+                       home_color, earlier_students, version
                 FROM catalog.site_appearance
                 """)
                 .query((rs, row) -> new Appearance(rs.getString("primary_color"),
@@ -35,7 +36,8 @@ public class AppearanceService {
                         Appearance.PageWidth.valueOf(rs.getString("page_width")),
                         Appearance.ChapterLayout.valueOf(rs.getString("chapter_layout")),
                         Appearance.HomeLayout.valueOf(rs.getString("home_layout")),
-                        rs.getString("logo_key"), rs.getBoolean("show_name"), rs.getInt("version")))
+                        rs.getString("logo_key"), rs.getBoolean("show_name"), rs.getString("home_color"),
+                        rs.getInt("earlier_students"), rs.getInt("version")))
                 .single();
     }
 
@@ -44,6 +46,9 @@ public class AppearanceService {
     public Appearance update(UUID actorId, Appearance next) {
         if (Appearance.contrastWithWhite(next.primaryColor()) < Appearance.MIN_CONTRAST_WITH_WHITE) {
             throw Requests.invalid("primaryColor", "This colour is too light: white button text would be hard to read. Choose a darker one.");
+        }
+        if (next.homeColor() != null && Appearance.contrastWithWhite(next.homeColor()) < Appearance.MIN_CONTRAST_WITH_WHITE) {
+            throw Requests.invalid("homeColor", "This colour is too light: the white heading would be hard to read. Choose a darker one.");
         }
         if (next.logoKey() == null && !next.showName()) {
             throw Requests.invalid("showName", "Upload a logo before hiding the name.");
@@ -55,13 +60,15 @@ public class AppearanceService {
         int changed = jdbc.sql("""
                 UPDATE catalog.site_appearance
                 SET primary_color = :color, button_shape = :shape, page_width = :width, chapter_layout = :chapters,
-                    home_layout = :home, logo_key = :logo, show_name = :showName, version = version + 1,
+                    home_layout = :home, logo_key = :logo, show_name = :showName, home_color = :homeColor,
+                    earlier_students = :earlier, version = version + 1,
                     updated_at = now(), updated_by = :actor
                 WHERE version = :version
                 """)
                 .param("color", next.primaryColor()).param("shape", next.buttonShape().name())
                 .param("width", next.pageWidth().name()).param("chapters", next.chapterLayout().name())
                 .param("home", next.homeLayout().name()).param("logo", next.logoKey()).param("showName", next.showName())
+                .param("homeColor", next.homeColor()).param("earlier", next.earlierStudents())
                 .param("actor", actorId).param("version", next.version())
                 .update();
         if (changed == 0) {
@@ -80,6 +87,8 @@ public class AppearanceService {
         add(summary, "homeLayout", before.homeLayout(), next.homeLayout());
         add(summary, "logoKey", before.logoKey(), next.logoKey());
         add(summary, "showName", before.showName(), next.showName());
+        add(summary, "homeColor", before.homeColor(), next.homeColor());
+        add(summary, "earlierStudents", before.earlierStudents(), next.earlierStudents());
         return summary;
     }
 

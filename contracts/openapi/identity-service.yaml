@@ -482,6 +482,25 @@ paths:
           description: Signed out (also when there was no session).
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+  /api/users/total:
+    get:
+      tags: [Users]
+      operationId: getStudentTotal
+      summary: How many students have an account
+      description: Active students, staff left out. Always the real number.
+      security: []
+      responses:
+        '200':
+          description: The number.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [students]
+                properties:
+                  students: { type: integer, minimum: 0 }
+        '429':
+          $ref: './common.yaml#/components/responses/TooManyRequests'
   /api/users/me:
     get:
       tags: [Users]

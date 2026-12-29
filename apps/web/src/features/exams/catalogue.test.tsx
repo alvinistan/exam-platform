@@ -92,25 +92,25 @@ describe('catalogue', () => {
 });
 
 describe('home page', () => {
-  it('shows featured exams and categories from the catalogue API', async () => {
+  it('shows the latest exams and categories from the catalogue API', async () => {
     const fetchMock = mockApi({
       'GET /api/categories': () => jsonResponse([categoryNursing, categoryIt]),
       'GET /api/exams': () => jsonResponse(page([examSummary()])),
     });
     renderRoute('/');
-    expect(await screen.findByRole('heading', { name: 'Featured exams' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Latest exams' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Nursing Licensure Review' })).toBeInTheDocument();
     // Only categories that have published exams are offered.
     expect(await screen.findByRole('link', { name: /Nursing\s*1/ })).toHaveAttribute('href', '/exams?category=nursing');
     expect(screen.queryByRole('link', { name: /IT certifications/ })).not.toBeInTheDocument();
-    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('featured=true'))).toBe(true);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('newest=true'))).toBe(true);
   });
 
   it('leaves the section out when nothing is published', async () => {
     mockApi({ 'GET /api/categories': () => jsonResponse([]), 'GET /api/exams': () => jsonResponse(page([])) });
     renderRoute('/');
     await screen.findByRole('button', { name: 'Sign in' });
-    await waitFor(() => expect(screen.queryByText('Loading featured exams…')).not.toBeInTheDocument());
-    expect(screen.queryByRole('heading', { name: 'Featured exams' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Common questions' });
+    expect(screen.queryByRole('heading', { name: 'Latest exams' })).not.toBeInTheDocument();
   });
 });

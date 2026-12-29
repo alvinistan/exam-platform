@@ -47,6 +47,8 @@ deny catalog "only one appearance"            "INSERT INTO catalog.site_appearan
 deny catalog "a colour that isn't a colour"   "UPDATE catalog.site_appearance SET primary_color='red; }'"
 deny catalog "no name and no logo"            "UPDATE catalog.site_appearance SET show_name=false"
 deny catalog "a logo that isn't stored"       "UPDATE catalog.site_appearance SET logo_key='0123456789abcdef0123456789abcdef.png'"
+ok   catalog "a confirmed review"              "INSERT INTO catalog.site_review (id,name,body,confirmed_by) VALUES (gen_random_uuid(),'Test','Words from a test.','$U1')"
+deny catalog "a review nobody confirmed"       "INSERT INTO catalog.site_review (id,name,body) VALUES (gen_random_uuid(),'Test','Words from a test.')"
 AP="INSERT INTO catalog.ai_provenance (generated_question_id,bank,question_id,request_id,topic_name,curriculum,evidence,writer_model,writer_prompt,check_status,answer_source,sent_by"
 AEV='[{"title":"Coursebook","pageFrom":1,"pageTo":2}]'
 ok   catalog "an AI draft the check agreed with" "$AP) VALUES (gen_random_uuid(),'MAIN','$Q1',gen_random_uuid(),'Cells','Biology','$AEV','GPT','generate-mcq-v2','PASS','WRITER','$U1')"

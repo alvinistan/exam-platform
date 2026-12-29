@@ -209,6 +209,21 @@ class UserAdministrationTests extends IdentityTestSupport {
     }
 
     @Test
+    void theHomePageCountsRealStudentsWithoutStaff() throws Exception {
+        signInAdmin();
+        int before = jdbc.queryForObject("SELECT count(*) FROM app_user u WHERE status = 'ACTIVE' AND NOT EXISTS "
+                + "(SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role IN ('ADMIN', 'REVIEWER'))", Integer.class);
+        assertThat(total()).isEqualTo("{\"students\":" + before + "}");
+        signIn("g-counted", "counted@example.com");
+        assertThat(total()).isEqualTo("{\"students\":" + (before + 1) + "}");
+    }
+
+    private String total() throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/users/total"))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
     void theOnlyAdministratorCannotDeleteTheirAccount() throws Exception {
         Session admin = signInAdmin();
         int admins = jdbc.queryForObject("""

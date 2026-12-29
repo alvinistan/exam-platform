@@ -21,7 +21,7 @@ export const startPath = (examSlug: string, mode: Mode) => `/exams/${examSlug}/s
 
 /** Question-count choices offered to students, never above the exam type's maximum. */
 export function countChoices(maxCount: number): number[] {
-  const choices = [5, 10, 20, 30].filter((n) => n <= maxCount);
+  const choices = [5, 10, 20, 30, 40, 50, 60].filter((n) => n <= maxCount);
   if (!choices.includes(maxCount) && maxCount < 30) choices.push(maxCount);
   return choices.sort((a, b) => a - b);
 }

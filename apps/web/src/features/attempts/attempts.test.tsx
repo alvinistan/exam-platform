@@ -237,6 +237,7 @@ describe('starting an exam', () => {
     expect(countChoices(30)).toEqual([5, 10, 20, 30]);
     expect(countChoices(12)).toEqual([5, 10, 12]);
     expect(countChoices(3)).toEqual([3]);
+    expect(countChoices(40)).toEqual([5, 10, 20, 30, 40]);
     expect(minuteChoices(null)).toEqual([10, 20, 30]);
     expect(minuteChoices(25 * 60)).toEqual([10, 20]);
     expect(minuteChoices(5 * 60)).toEqual([5]);

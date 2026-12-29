@@ -31,9 +31,10 @@ public class PublicExamController {
                                   @RequestParam(defaultValue = "25") int size,
                                   @RequestParam(required = false) String q,
                                   @RequestParam(required = false) String category,
-                                  @RequestParam(required = false) Boolean featured) {
+                                  @RequestParam(required = false) Boolean featured,
+                                  @RequestParam(defaultValue = "false") boolean newest) {
         Requests.checkPaging(page, size, q);
-        return exams.publicSearch(q, category, featured, page, size);
+        return exams.publicSearch(q, category, featured, newest, page, size);
     }
 
     /** 200 with the exam, 301 to the current address after a rename, 404 NOT_FOUND or EXAM_UNAVAILABLE. */
