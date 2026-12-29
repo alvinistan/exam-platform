@@ -11,6 +11,10 @@ export interface Appearance {
   logoUrl: string | null;
   /** The word "Edubito" beside the logo. */
   showName: boolean;
+  /** The home page's bands; null follows the main colour. */
+  homeColor: string | null;
+  /** Real students taught before the site had accounts; the home page adds them to the accounts. */
+  earlierStudents: number;
   version: number;
 }
 
@@ -23,6 +27,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   logoKey: null,
   logoUrl: null,
   showName: true,
+  homeColor: null,
+  earlierStudents: 0,
   version: 0,
 };
 
@@ -83,16 +89,17 @@ const RADIUS = { SQUARE: '4px', ROUNDED: '10px', PILL: '999px' } as const;
 const WIDTH = { STANDARD: '1200px', WIDE: '1440px' } as const;
 
 /** The design tokens this appearance changes; whatever is left out keeps its value from styles/index.css. */
-export function themeVars(a: Pick<Appearance, 'primaryColor' | 'buttonShape' | 'pageWidth'>): Record<string, string> {
+export function themeVars(a: Pick<Appearance, 'primaryColor' | 'buttonShape' | 'pageWidth' | 'homeColor'>): Record<string, string> {
   const color = a.primaryColor.toLowerCase();
   return {
     ...(color !== DEFAULT_APPEARANCE.primaryColor && isHex(color) ? palette(color) : {}),
     ...(a.buttonShape !== DEFAULT_APPEARANCE.buttonShape ? { '--radius-button': RADIUS[a.buttonShape] } : {}),
     ...(a.pageWidth !== DEFAULT_APPEARANCE.pageWidth ? { '--container-page': WIDTH[a.pageWidth] } : {}),
+    ...(a.homeColor && isHex(a.homeColor) ? { '--home-color': a.homeColor } : {}),
   };
 }
 
-const MANAGED = [...Object.keys(palette('#000000')), '--radius-button', '--container-page'];
+const MANAGED = [...Object.keys(palette('#000000')), '--radius-button', '--container-page', '--home-color'];
 
 /** Puts the appearance on the whole page. */
 export function applyTheme(a: Appearance): void {

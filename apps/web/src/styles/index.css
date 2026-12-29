@@ -225,3 +225,46 @@
     margin: 1.2em 0;
   }
 }
+
+/* The home page: parts slide in as they are scrolled to (features/home/motion.tsx), and lines draw themselves. */
+@layer components {
+  .home-hero {
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--home-color, var(--color-primary)) 55%, transparent), transparent 70%),
+      linear-gradient(150deg, color-mix(in srgb, var(--home-color, var(--color-primary)) 78%, #061138), color-mix(in srgb, var(--home-color, var(--color-primary)) 30%, #061138) 75%);
+  }
+  @media screen and (prefers-reduced-motion: no-preference) {
+    [data-reveal] {
+      transition:
+        opacity 0.6s ease-out,
+        transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    [data-reveal='wait']:not(:focus-within) {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+    @supports (animation-timeline: view()) {
+      .home-line {
+        transform-origin: left;
+        animation: home-line linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 35%;
+      }
+    }
+    .home-demo > * {
+      animation: home-demo 0.5s ease-out both;
+      animation-delay: calc(var(--i, 0) * 140ms + 200ms);
+    }
+  }
+}
+@keyframes home-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes home-demo {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}

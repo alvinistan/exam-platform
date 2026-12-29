@@ -25,6 +25,7 @@ class EndpointSecurityTests extends IdentityTestSupport {
             "GET /api/auth/google/callback",
             "POST /api/auth/token",
             "POST /api/auth/logout",
+            "GET /api/users/total",
             "GET /.well-known/jwks.json",
             "POST /oauth2/token");
 

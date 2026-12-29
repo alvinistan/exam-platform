@@ -170,6 +170,14 @@ public class UserRepository {
     }
 
     /** Administrators who can still sign in. */
+    /** People who study here: administrators and reviewers don't count, nor do suspended or deleted accounts. */
+    public int countStudents() {
+        return jdbc.sql("""
+                SELECT count(*) FROM app_user u WHERE u.status = 'ACTIVE'
+                  AND NOT EXISTS (SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role IN ('ADMIN', 'REVIEWER'))
+                """).query(Integer.class).single();
+    }
+
     public int countActiveAdmins() {
         return jdbc.sql("""
                 SELECT count(*) FROM user_role r JOIN app_user u ON u.id = r.user_id

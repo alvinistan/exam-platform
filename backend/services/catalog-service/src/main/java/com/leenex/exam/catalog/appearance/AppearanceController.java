@@ -8,6 +8,8 @@ import com.leenex.exam.catalog.media.MediaService;
 import com.leenex.exam.catalog.support.Requests;
 import com.leenex.exam.platform.security.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.Locale;
@@ -34,7 +36,8 @@ public class AppearanceController {
 
     /** {@code logoUrl}: a signed link that works for a while, or null for the built-in symbol. */
     public record View(String primaryColor, ButtonShape buttonShape, PageWidth pageWidth, ChapterLayout chapterLayout,
-                       HomeLayout homeLayout, String logoKey, String logoUrl, boolean showName, int version) {
+                       HomeLayout homeLayout, String logoKey, String logoUrl, boolean showName, String homeColor,
+                       int earlierStudents, int version) {
     }
 
     public record Input(
@@ -42,7 +45,9 @@ public class AppearanceController {
             @NotNull ButtonShape buttonShape, @NotNull PageWidth pageWidth, @NotNull ChapterLayout chapterLayout,
             @NotNull HomeLayout homeLayout,
             @Pattern(regexp = "^[a-f0-9]{32}\\.(png|jpg)$", message = "isn't an uploaded image") String logoKey,
-            @NotNull Boolean showName) {
+            @NotNull Boolean showName,
+            @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "use a colour like #176b61") String homeColor,
+            @Min(0) @Max(100_000) Integer earlierStudents) {
     }
 
     @GetMapping("/api/appearance")
@@ -56,12 +61,13 @@ public class AppearanceController {
                                        @Valid @RequestBody Input in) {
         return respond(appearance.update(CurrentUser.id(), new Appearance(in.primaryColor().toLowerCase(Locale.ROOT),
                 in.buttonShape(), in.pageWidth(), in.chapterLayout(), in.homeLayout(), in.logoKey(), in.showName(),
-                Requests.ifMatchVersion(ifMatch))));
+                in.homeColor() == null ? null : in.homeColor().toLowerCase(Locale.ROOT),
+                in.earlierStudents() == null ? 0 : in.earlierStudents(), Requests.ifMatchVersion(ifMatch))));
     }
 
     private ResponseEntity<View> respond(Appearance a) {
         return ResponseEntity.ok().eTag(Integer.toString(a.version())).cacheControl(CacheControl.noCache())
                 .body(new View(a.primaryColor(), a.buttonShape(), a.pageWidth(), a.chapterLayout(), a.homeLayout(),
-                        a.logoKey(), media.signedUrl(a.logoKey()), a.showName(), a.version()));
+                        a.logoKey(), media.signedUrl(a.logoKey()), a.showName(), a.homeColor(), a.earlierStudents(), a.version()));
     }
 }

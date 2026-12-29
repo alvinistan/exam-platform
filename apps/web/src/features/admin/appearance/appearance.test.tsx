@@ -50,6 +50,8 @@ describe('Admin → Appearance', () => {
       pageWidth: 'STANDARD',
       chapterLayout: 'LIST',
       homeLayout: 'SPLIT',
+      homeColor: null,
+      earlierStudents: 0,
       logoKey: null,
       showName: true,
     });
@@ -88,5 +90,21 @@ describe('Admin → Appearance', () => {
     mockApi({ ...signedIn(), 'GET /api/appearance': () => jsonResponse(stored()) });
     renderRoute('/admin/appearance');
     expect(await screen.findByRole('heading', { name: "You don't have access to this page" })).toBeInTheDocument();
+  });
+
+  it('gives the home page its own colour and saves the students taught before', async () => {
+    const fetchMock = server();
+    renderRoute('/admin/appearance');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox', { name: /Use the main colour on the home page/ }));
+    await user.click(screen.getByRole('button', { name: 'Violet' }));
+    expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--home-color')).toBe('#6432d9');
+    const students = screen.getByLabelText(/Students you taught before/);
+    await user.clear(students);
+    await user.type(students, '120');
+    await user.click(screen.getByRole('button', { name: 'Save appearance' }));
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    const put = fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ homeColor: '#6432d9', earlierStudents: 120, primaryColor: '#0b3efb' });
   });
 });

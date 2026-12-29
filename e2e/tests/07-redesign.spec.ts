@@ -284,3 +284,39 @@ test('deleting an account asks first, and signing in again starts afresh [R20 R2
   await expect(page).toHaveURL(/\/progress$/);
   expect((await apiJson<{ id: string }>(page, 'GET', '/users/me')).id).not.toBe(id);
 });
+
+test('the home page shows an administrator’s confirmed review, keeps its width and reveals every part', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/reviews');
+  const words = `Test text ${Date.now().toString(36)}, not a real review.`;
+  await page.getByRole('button', { name: 'Add a review' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a review' });
+  await dialog.getByLabel(/^Name/).fill('Test name');
+  await dialog.getByLabel(/^What they said/).fill(words);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: /A real person wrote this/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(words)).toBeVisible();
+
+  const visitor = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  try {
+    for (const [width, zoom] of [[1280, 1], [320, 1], [360, 2]] as const) {
+      await visitor.setViewportSize({ width, height: 700 });
+      await visitor.goto('/');
+      await expect(visitor.getByRole('region', { name: 'Common questions' })).toBeAttached();
+      if (zoom > 1) await visitor.evaluate((z) => (document.documentElement.style.fontSize = `${z * 100}%`), zoom);
+      expect(await sideways(visitor), `home at ${width}px, text ×${zoom}`).toBeLessThanOrEqual(0);
+    }
+    await visitor.setViewportSize({ width: 1280, height: 700 });
+    await visitor.goto('/');
+    const review = visitor.getByText(words);
+    await review.scrollIntoViewIfNeeded();
+    // sliding in has ended: the whole card is there
+    await expect.poll(() => review.evaluate((el) => getComputedStyle(el.closest('[data-reveal]') ?? el).opacity)).toBe('1');
+  } finally {
+    await visitor.close();
+    await page.getByRole('listitem').filter({ hasText: words }).getByRole('button', { name: /^Edit/ }).click();
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: words })).toHaveCount(0);
+  }
+});

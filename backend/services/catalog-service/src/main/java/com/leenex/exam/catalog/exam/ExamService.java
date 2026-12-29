@@ -247,8 +247,8 @@ public class ExamService {
     // --- public catalogue -------------------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
-    public Page<ExamSummary> publicSearch(String q, String category, Boolean featured, int page, int size) {
-        SearchResult result = exams.publicSearch(q, category, featured, page, size);
+    public Page<ExamSummary> publicSearch(String q, String category, Boolean featured, boolean newest, int page, int size) {
+        SearchResult result = exams.publicSearch(q, category, featured, newest, page, size);
         return new Page<>(result.items().stream().map(this::summary).toList(), PageMeta.of(page, size, result.total()));
     }
 

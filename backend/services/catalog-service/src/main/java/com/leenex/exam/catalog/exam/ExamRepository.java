@@ -193,8 +193,8 @@ public class ExamRepository {
         return page(where, params, " ORDER BY e.updated_at DESC, e.id", page, size);
     }
 
-    /** Published exams only, in catalogue order (FR-CAT-04, FR-CAT-11). */
-    public SearchResult publicSearch(String q, String categorySlug, Boolean featured, int page, int size) {
+    /** Published exams only, in catalogue order (FR-CAT-04, FR-CAT-11) or the last published first. */
+    public SearchResult publicSearch(String q, String categorySlug, Boolean featured, boolean newest, int page, int size) {
         StringBuilder where = new StringBuilder(" WHERE e.status = 'PUBLISHED'");
         Map<String, Object> params = new LinkedHashMap<>();
         if (q != null && !q.isBlank()) {
@@ -209,7 +209,8 @@ public class ExamRepository {
             where.append(" AND e.featured = :featured");
             params.put("featured", featured);
         }
-        return page(where, params, " ORDER BY e.display_order NULLS LAST, e.title, e.id", page, size);
+        return page(where, params, newest ? " ORDER BY e.published_at DESC, e.id"
+                : " ORDER BY e.display_order NULLS LAST, e.title, e.id", page, size);
     }
 
     private SearchResult page(StringBuilder where, Map<String, Object> params, String order, int page, int size) {

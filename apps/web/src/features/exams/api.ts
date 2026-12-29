@@ -87,6 +87,8 @@ export interface ExamFilters {
   q?: string;
   category?: string;
   featured?: boolean;
+  /** The last published first, instead of catalogue order. */
+  newest?: boolean;
   page?: number;
   size?: 10 | 25 | 50 | 100;
 }
@@ -115,6 +117,7 @@ export function useExams(filters: ExamFilters) {
           q: filters.q || undefined,
           category: filters.category || undefined,
           featured: filters.featured,
+          newest: filters.newest,
           page: filters.page ?? 0,
           size: filters.size ?? 25,
         },

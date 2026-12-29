@@ -32,7 +32,7 @@ spring:
             - id: catalog
               uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/api/appearance,/api/categories/**,/api/exams/**,/api/admin/catalog/**,/api/review/**,/api/media/**
+                - Path=/api/appearance,/api/reviews,/api/categories/**,/api/exams/**,/api/admin/catalog/**,/api/review/**,/api/media/**
             - id: assessment
               uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8083}
               predicates:
