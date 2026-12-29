@@ -23,6 +23,7 @@ public class IdentitySecurityConfig {
         return rules -> rules
                 .requestMatchers(HttpMethod.GET, "/api/auth/options", "/api/auth/google/start", "/api/auth/google/callback",
                         "/api/auth/apple/start",
+                        "/api/users/total", // a number, nobody's details
                         "/.well-known/jwks.json").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/token", "/api/auth/logout",
                         // Apple posts its answer here; the state cookie and the signed token are checked (ADR-024)

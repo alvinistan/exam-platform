@@ -22,7 +22,7 @@ const courses = (...subjects: string[]) => ({
     jsonResponse({
       categoryId: categoryNursing.id,
       levels,
-      nodes: subjects.flatMap((s) => [node(s, null, 0, s), node(`${s}-1`, s, 1, 'First chapter')]),
+      nodes: subjects.flatMap((s) => [node(s, null, 0, s), node(`${s}-1`, s, 1, '1. First chapter')]),
     }),
 });
 const exams = (...items: unknown[]) => ({
@@ -65,5 +65,58 @@ describe('public home page', () => {
     await waitFor(() => expect(scroll).toHaveBeenCalled());
     expect(screen.getByRole('region', { name: 'How it works' })).toHaveFocus();
     expect(screen.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/#how-it-works');
+  });
+
+  it('shows real reviews and the number of students once the server gives one', async () => {
+    mockApi({
+      ...courses('Biology'),
+      ...exams(),
+      'GET /api/users/total': () => jsonResponse({ students: 81 }),
+      'GET /api/reviews': () => jsonResponse([{ id: 'r1', name: 'Test name', about: 'Test', body: 'Test review text.', rating: 4 }]),
+    });
+    renderRoute('/');
+    const reviews = await screen.findByRole('region', { name: 'What students say' });
+    expect(within(reviews).getByText('Test review text.')).toBeInTheDocument();
+    expect(within(reviews).getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
+    const numbers = await screen.findByRole('region', { name: 'Edubito in numbers' });
+    await waitFor(() => expect(numbers).toHaveTextContent(/81\+.*students/));
+  });
+
+  it('leaves reviews and the number of students out while there are none', async () => {
+    mockApi({
+      ...courses('Biology'),
+      ...exams(),
+      'GET /api/users/total': () => jsonResponse({ students: null }),
+      'GET /api/reviews': () => jsonResponse([]),
+    });
+    renderRoute('/');
+    const numbers = await screen.findByRole('region', { name: 'Edubito in numbers' });
+    expect(numbers).toHaveTextContent('chapter');
+    expect(numbers).not.toHaveTextContent('student');
+    expect(screen.queryByRole('region', { name: 'What students say' })).toBeNull();
+  });
+
+  it('asks for the newest exams and shows five of them', async () => {
+    const items = Array.from({ length: 7 }, (_, i) => examSummary({ id: `e${i}`, slug: `exam-${i}`, title: `Exam ${i}` }));
+    let asked = '';
+    mockApi({
+      ...courses('Biology'),
+      'GET /api/exams': ({ url }) => {
+        asked += url.search;
+        return jsonResponse({ items, page: { number: 0, size: 10, totalElements: 7, totalPages: 1 } });
+      },
+    });
+    renderRoute('/');
+    const latest = await screen.findByRole('region', { name: 'Latest exams' });
+    expect(within(latest).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([0, 1, 2, 3, 4].map((n) => `Exam ${n}`));
+    expect(within(latest).getByRole('link', { name: 'See all 7 exams' })).toBeInTheDocument();
+    expect(asked).toContain('newest=true');
+  });
+
+  it('lists the chapters without repeating a number that is in the title', async () => {
+    mockApi({ ...courses('Biology'), ...exams() });
+    renderRoute('/');
+    const topics = await screen.findByRole('region', { name: 'Learning topics' });
+    expect(within(topics).getByRole('link', { name: 'First chapter' })).toHaveAttribute('href', '/learn/nursing/chapters/Biology-1');
   });
 });

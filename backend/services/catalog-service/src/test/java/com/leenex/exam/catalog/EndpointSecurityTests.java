@@ -13,6 +13,7 @@ class EndpointSecurityTests extends CatalogTestSupport {
 
     static final Set<String> PUBLIC = Set.of(
             "GET /api/appearance",
+            "GET /api/reviews",
             "GET /api/categories",
             "GET /api/exams",
             "GET /api/exams/by-slug/{slug}",
