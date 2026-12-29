@@ -1,14 +1,17 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useBlocker } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, CircleCheck, CircleX, Upload } from 'lucide-react';
 import { BrandLockup } from '@/components/layout/Brand';
 import { Alert, Badge, Button, Card, CheckboxField, Dialog, ErrorState, Skeleton, TextField } from '@/components/ui';
 import { uploadImage } from '@/features/admin/questions/api';
-import { appearanceKey, saveAppearance, useAppearanceQuery } from '@/features/appearance/api';
+import { appearanceKey, saveAppearance, useAppearanceQuery, type AppearanceInput } from '@/features/appearance/api';
 import { contrast, DEFAULT_APPEARANCE, isHex, MIN_CONTRAST, PRESETS, themeVars, type Appearance } from '@/features/appearance/theme';
 import { ApiError } from '@/lib/api/problem';
 import { cn } from '@/lib/cn';
+import { Choice } from './Choice';
+import { HomeColours } from './HomeColours';
+import { readableOrAuto } from './readable';
 
 const message = (error: unknown) => (error instanceof ApiError ? error.message : 'Please try again.');
 
@@ -39,7 +42,7 @@ export function AppearancePage() {
   );
 }
 
-const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName', 'homeColor', 'earlierStudents'] as const;
+const fields = ['primaryColor', 'buttonShape', 'pageWidth', 'chapterLayout', 'homeLayout', 'logoKey', 'showName', 'homeColor', 'homeColorEnd', 'homeGradient', 'homeDarkness', 'homeTint', 'earlierStudents'] as const;
 
 function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; justSaved: boolean; onSaved: (version: number) => void }) {
   const queryClient = useQueryClient();
@@ -49,12 +52,12 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
   const validColor = isHex(draft.primaryColor);
   const ratio = validColor ? contrast(draft.primaryColor, '#ffffff') : 0;
   const readable = ratio >= MIN_CONTRAST;
-  const homeReadable = draft.homeColor === null || (isHex(draft.homeColor) && contrast(draft.homeColor, '#ffffff') >= MIN_CONTRAST);
+  const homeReadable = readableOrAuto(draft.homeColor) && readableOrAuto(draft.homeColorEnd);
 
   const save = useMutation({
     mutationFn: () => {
-      const { primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName, homeColor, earlierStudents } = draft;
-      return saveAppearance({ primaryColor, buttonShape, pageWidth, chapterLayout, homeLayout, logoKey, showName, homeColor, earlierStudents }, saved.version);
+      const input = Object.fromEntries(fields.map((f) => [f, draft[f]])) as unknown as AppearanceInput;
+      return saveAppearance(input, saved.version);
     },
     onSuccess: (next) => {
       onSaved(next.version);
@@ -81,8 +84,8 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-lg font-bold">Main colour</legend>
             <p className="text-[14.5px] text-muted">
-              Used for buttons, links and highlights. The page background and borders follow it. Green, red and amber stay as they
-              are, because they show right, wrong and warnings.
+              Used for buttons, links and highlights. The page background and borders follow it. The green, red and amber of
+              answers never change, because they show right, wrong and warnings.
             </p>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {PRESETS.map((p) => (
@@ -131,47 +134,7 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
 
         <Card className="flex flex-col gap-4 p-5">
           <h2 className="text-lg font-bold">Home page</h2>
-          <CheckboxField
-            label="Use the main colour on the home page"
-            help="Turn this off to give the large bands on the home page their own colour."
-            checked={draft.homeColor === null}
-            onChange={(e) => set({ homeColor: e.target.checked ? null : draft.primaryColor })}
-          />
-          {draft.homeColor !== null && (
-            <div className="flex flex-wrap items-end gap-3">
-              <div role="group" aria-label="Ready-made home page colours" className="flex w-full flex-wrap gap-2.5">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.color}
-                    type="button"
-                    aria-pressed={draft.homeColor?.toLowerCase() === p.color}
-                    onClick={() => set({ homeColor: p.color })}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-3 text-[14.5px] font-semibold aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink"
-                  >
-                    <span aria-hidden="true" className="size-6 rounded-full" style={{ backgroundColor: p.color }} />
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="color"
-                aria-label="Pick your own home page colour"
-                value={isHex(draft.homeColor) ? draft.homeColor.toLowerCase() : draft.primaryColor}
-                onChange={(e) => set({ homeColor: e.target.value })}
-                className="h-11 w-14 cursor-pointer rounded-md border border-border-strong bg-surface p-1"
-              />
-              <div className="w-44">
-                <TextField
-                  label="Home page colour"
-                  value={draft.homeColor}
-                  maxLength={7}
-                  spellCheck={false}
-                  error={homeReadable ? undefined : 'Too light for the white heading.'}
-                  onChange={(e) => set({ homeColor: e.target.value.trim() })}
-                />
-              </div>
-            </div>
-          )}
+          <HomeColours draft={draft} set={set} />
           <div className="max-w-md">
             <TextField
               label="Students you taught before this website"
@@ -289,41 +252,10 @@ function AppearanceForm({ saved, justSaved, onSaved }: { saved: Appearance; just
   );
 }
 
-function Choice<T extends string>(props: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-}) {
-  const name = useId();
-  return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-semibold">{props.label}</legend>
-      <div className="flex flex-wrap gap-2.5">
-        {props.options.map(([value, text]) => (
-          <label
-            key={value}
-            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-3.5 py-2 text-[14.5px] font-medium has-checked:border-primary has-checked:bg-primary-soft has-checked:font-semibold has-checked:text-primary-ink"
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={props.value === value}
-              onChange={() => props.onChange(value)}
-              className="size-4 accent-primary"
-            />
-            {text}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 /** A small piece of the site drawn with the unsaved choices: the tokens are set on this box only. */
 function Preview({ draft }: { draft: Appearance }) {
   return (
-    <section aria-label="Preview" style={themeVars({ ...draft, pageWidth: 'STANDARD' })} className="overflow-hidden rounded-lg border border-border bg-bg">
+    <section aria-label="Preview" style={themeVars({ ...draft, pageWidth: 'STANDARD' })} className="home-page overflow-hidden rounded-lg border border-border bg-bg">
       <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3">
         <BrandLockup logoUrl={draft.logoUrl} showName={draft.showName} />
         <span className="text-[14px] font-semibold text-primary">Courses</span>

@@ -12,7 +12,10 @@ export interface Course {
   title: string;
   /** The holding item's own name, for short buttons. */
   shortTitle: string;
+  categoryId: string;
   categoryName: string;
+  /** Its name inside the category: "Biology", or "AS Level Biology" when a level sits above the subject. */
+  nameInCategory: string;
   description: string | null;
   chapters: PublicNode[];
   /** Its page. */
@@ -47,14 +50,15 @@ export function coursesOf(category: Category, tree: LearningTree): Course[] {
     const description = holder?.description ?? category.description ?? null;
     for (; holder; holder = holder.parentId === null ? undefined : byId.get(holder.parentId)) names.unshift(plainTitle(holder.title));
     // "Cambridge" + "Biology"; a name that already says "Cambridge" isn't said twice
-    const title = [category.name, ...names].reduceRight((rest, name) =>
-      rest.toLowerCase().includes(name.toLowerCase()) ? rest : `${name} ${rest}`,
-    );
+    const join = (parts: string[]) =>
+      parts.reduceRight((rest, name) => (rest.toLowerCase().includes(name.toLowerCase()) ? rest : `${name} ${rest}`));
     return {
       id: parentId ?? category.id,
-      title,
+      title: join([category.name, ...names]),
       shortTitle,
+      categoryId: category.id,
       categoryName: category.name,
+      nameInCategory: names.length > 0 ? join(names) : category.name,
       description,
       chapters: list,
       // the category's address shows its only course; with several, ?course= picks one
