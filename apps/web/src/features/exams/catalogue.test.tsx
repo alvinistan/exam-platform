@@ -28,7 +28,7 @@ describe('exam page', () => {
     expect(within(screen.getByRole('complementary', { name: 'Exam summary' })).getByText('2')).toBeInTheDocument();
     // Visitors are asked to sign in before starting.
     expect(screen.getAllByRole('button', { name: 'Sign in to start' })).toHaveLength(2);
-    await waitFor(() => expect(document.title).toBe('Nursing Licensure Review · Leenex Labs'));
+    await waitFor(() => expect(document.title).toBe('Nursing Licensure Review · Edubito'));
   });
 
   it('tells students when an exam exists but is not available', async () => {
@@ -69,7 +69,7 @@ describe('catalogue', () => {
     expect(nursing).toHaveAttribute('href', '/exams/nursing-licensure');
     expect(screen.getByText('2 exams')).toBeInTheDocument();
     expect(screen.getAllByText('IT certifications').length).toBeGreaterThan(0);
-    expect(screen.getByText('Adaptive exam')).toBeInTheDocument();
+    expect(screen.getByText('Adaptive Practice')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'it-certifications');
     await waitFor(() =>
@@ -86,7 +86,8 @@ describe('catalogue', () => {
   it('explains an empty catalogue', async () => {
     mockApi({ 'GET /api/categories': () => jsonResponse([]), 'GET /api/exams': () => jsonResponse(page([])) });
     renderRoute('/exams');
-    expect(await screen.findByRole('heading', { name: 'No exams yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Practice questions are not available yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('search')).toBeNull();
   });
 });
 

@@ -33,7 +33,7 @@ export function ExamPage() {
 
   if (isPending) {
     return (
-      <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-12 sm:px-8">
+      <div className="mx-auto flex max-w-page flex-col gap-4 px-4 py-12 sm:px-8">
         <p role="status" className="sr-only">
           Loading exam…
         </p>
@@ -51,7 +51,7 @@ export function ExamPage() {
       const unavailable = apiError.code === 'EXAM_UNAVAILABLE';
       return (
         <>
-          <title>{`${unavailable ? 'Exam unavailable' : 'Exam not found'} · Leenex Labs`}</title>
+          <title>{`${unavailable ? 'Exam unavailable' : 'Exam not found'} · Edubito`}</title>
           <EmptyState
             headingLevel="h1"
             icon={unavailable ? CircleOff : SearchX}
@@ -92,8 +92,8 @@ function ExamDetailView({ exam }: { exam: ExamDetail }) {
   const allLocked = !!access && access.modes.length > 0 && access.modes.every((m) => m.access === 'LOCKED');
   const topics = exam.subjects.flatMap((s) => s.modules.flatMap((m) => m.topics));
   return (
-    <article className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-10 sm:px-8">
-      <title>{`${exam.seo.title ?? exam.title} · Leenex Labs`}</title>
+    <article className="mx-auto flex max-w-page flex-col gap-8 px-4 py-10 sm:px-8">
+      <title>{`${exam.seo.title ?? exam.title} · Edubito`}</title>
       {exam.seo.description && <meta name="description" content={exam.seo.description} />}
 
       <header className="flex flex-col gap-3">
@@ -329,7 +329,7 @@ function RecentAttempts({ examId }: { examId: string }) {
  */
 function LockedPreview({ examId }: { examId: string }) {
   return (
-    <section aria-labelledby="locked-heading" className="grid overflow-hidden rounded-lg border border-[#d9ccfb] bg-surface">
+    <section aria-labelledby="locked-heading" className="grid overflow-hidden rounded-lg border border-info-border bg-surface">
       {/* Both layers share one grid cell, so the box grows to whichever is taller (no clipping on phones). */}
       <div aria-hidden="true" className="pointer-events-none flex flex-col gap-4 p-6 blur-[6px] select-none [grid-area:1/1]">
         <div className="h-4 w-3/4 rounded bg-surface-2" />
@@ -342,7 +342,7 @@ function LockedPreview({ examId }: { examId: string }) {
         ))}
       </div>
       <div className="relative z-10 flex items-center justify-center bg-surface/70 p-4 [grid-area:1/1]">
-        <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-[#d9ccfb] bg-surface p-6 text-center shadow-raised">
+        <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-info-border bg-surface p-6 text-center shadow-raised">
           <span className="flex size-11 items-center justify-center rounded-full bg-premium-soft text-premium-ink">
             <Lock aria-hidden="true" className="size-5" />
           </span>

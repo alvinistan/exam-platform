@@ -10,13 +10,15 @@ afterEach(() => {
 });
 
 describe('routing', () => {
-  it('renders the home page with the brand and study modes', async () => {
-    mockApi({});
+  it('renders the home page with the brand and promises nothing while nothing is published', async () => {
+    mockApi({ 'GET /api/lessons/categories': () => jsonResponse([]), 'GET /api/categories': () => jsonResponse([]) });
     renderRoute('/');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Practise smarter');
-    expect(screen.getByRole('link', { name: 'Leenex Labs' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('heading', { name: 'Mock exam' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Browse exams' })).toHaveAttribute('href', '/exams');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Learn the concepts. Build your exam confidence.');
+    expect(screen.getByRole('link', { name: 'Edubito' })).toHaveAttribute('href', '/');
+    expect(await screen.findByText('Courses and practice questions are not available yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Choose how to practise' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'How it works' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Practise questions' })).toBeNull();
     await screen.findByRole('button', { name: 'Sign in' });
   });
 
@@ -42,8 +44,8 @@ describe('dynamic exam route', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Nursing Licensure Review' })).toBeInTheDocument();
     expect(screen.getByText('Adult health, pharmacology and safe practice.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Practice' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Mock exam' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Topic Practice' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Timed Mock Exam' })).toBeInTheDocument();
     expect(fetchMock.mock.calls.map((c) => c[0])).toContain('/api/exams/by-slug/nursing-licensure');
   });
 

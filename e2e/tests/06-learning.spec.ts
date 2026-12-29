@@ -46,11 +46,11 @@ test('admin builds a lesson tree; students find it under Learn', async ({ page, 
     await expect(page.getByText(`“${item}” saved.`)).toBeVisible();
   }
 
-  // A student (any visitor, in fact) finds it under Learning in the main navigation.
+  // A student (any visitor, in fact) finds it under Courses in the main navigation.
   const student = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const studentPage = await student.newPage();
   await signIn(studentPage, newStudentEmail('learner'), 'E2E Learner');
-  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learning' }).click();
+  await studentPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Courses' }).click();
   await studentPage.getByRole('link', { name: new RegExp(name) }).click();
   await expect(studentPage.getByRole('heading', { level: 1, name })).toBeVisible();
   const chapters = studentPage.getByRole('list', { name: 'Chapters' });
@@ -195,6 +195,14 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   const microscopes = await add(cells.id, 'Microscopes');
   const foodTests = await add(molecules.id, 'Food tests');
   for (const n of [biology, cells, molecules, microscopes, foodTests]) await publish(n);
+  // students are offered only the resources that have a topic in them
+  const { sections } = await apiJson<{ sections: { id: string; key: string }[] }>(page, 'GET', `/admin/lessons/categories/${c}/sections`);
+  for (const n of [microscopes, foodTests]) {
+    for (const key of ['learn', 'memory-booster']) {
+      const sectionId = sections.find((s) => s.key === key)?.id;
+      await apiJson(page, 'POST', `/admin/lessons/nodes/${n.id}/topics`, { sectionId, title: `Topic for ${key}` });
+    }
+  }
 
   // the admin gives the free chapter an Accordion layout, one section open at a time
   await page.goto(`/admin/learning/${c}/chapters/${cells.id}/display`);
@@ -210,8 +218,8 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   await studentPage.getByRole('link', { name: 'Microscopes' }).last().click(); // the list (the sidebar has it too)
   await expect(studentPage.getByRole('heading', { level: 1, name: 'Microscopes' })).toBeVisible();
   const lesson = studentPage.getByRole('main');
-  const learn = lesson.getByRole('button', { name: /^Learn/ });
-  const memory = lesson.getByRole('button', { name: /^Memory Booster/ });
+  const learn = lesson.getByRole('button', { name: /^Concept Notes/ });
+  const memory = lesson.getByRole('button', { name: /^Memory Boosters/ });
   await expect(learn).toHaveAttribute('aria-expanded', 'true');
   await memory.click();
   await expect(memory).toHaveAttribute('aria-expanded', 'true');
@@ -221,7 +229,7 @@ test('students read a free chapter in its layout; a paid chapter stays locked', 
   await studentPage.goto(`/learn/${category.slug}/chapters/${molecules.id}/subtopics/${foodTests.id}`);
   await expect(studentPage.getByRole('heading', { level: 1, name: 'Food tests' })).toBeVisible();
   await expect(studentPage.getByText('This chapter is included with a plan')).toBeVisible();
-  await expect(studentPage.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/plans');
+  await expect(studentPage.getByRole('link', { name: 'View eligible plans' })).toHaveAttribute('href', '/plans');
   await expect(studentPage.getByRole('navigation', { name: 'Sections' })).toBeAttached(); // Scroll, the category default
   await student.close();
 });

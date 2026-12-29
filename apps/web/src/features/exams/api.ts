@@ -6,9 +6,9 @@ export type Mode = 'PRACTICE' | 'MOCK' | 'USER_FRIENDLY';
 export const MODES: readonly Mode[] = ['PRACTICE', 'MOCK', 'USER_FRIENDLY'];
 
 export const modeLabels: Record<Mode, string> = {
-  PRACTICE: 'Practice',
-  MOCK: 'Mock exam',
-  USER_FRIENDLY: 'Adaptive exam',
+  PRACTICE: 'Topic Practice',
+  MOCK: 'Timed Mock Exam',
+  USER_FRIENDLY: 'Adaptive Practice',
 };
 
 export interface PageMeta {

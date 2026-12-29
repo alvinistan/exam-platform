@@ -38,6 +38,15 @@ final class AuthCookies {
                 .maxAge(maxAge).build();
     }
 
+    /**
+     * The same cookie for Apple, whose answer is a form POST from its own site: browsers send a Lax cookie only with
+     * links, so this one must be None. It is random, works once and only proves which browser began the sign-in.
+     */
+    static ResponseCookie loginForFormPost(String state, Duration maxAge) {
+        return ResponseCookie.from(LOGIN, state).path("/").secure(true).httpOnly(true).sameSite("None")
+                .maxAge(maxAge).build();
+    }
+
     static ResponseCookie clearLogin() {
         return login("", Duration.ZERO);
     }

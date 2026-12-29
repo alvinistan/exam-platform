@@ -14,7 +14,7 @@ export function PreviewPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Preview · ${page.data?.subtopic.title ?? 'Lesson'} · Leenex Labs`}</title>
+      <title>{`Preview · ${page.data?.subtopic.title ?? 'Lesson'} · Edubito`}</title>
       <Alert tone="info" title="Preview as a student">
         <p>
           Drafts are included and plans aren’t checked. Students only see published items.{' '}

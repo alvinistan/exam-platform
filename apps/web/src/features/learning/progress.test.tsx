@@ -143,24 +143,24 @@ describe('Learn → progress, saving and practice', () => {
         ]),
     });
     renderRoute(url);
-    const progress = await screen.findByRole('progressbar', { name: 'Topics done on this page' });
-    expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 topics done');
+    const progress = await screen.findByRole('progressbar', { name: 'Published lessons completed' });
+    expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 published lessons completed');
 
     const updated = await screen.findByRole('article', { name: /Key Concepts/ });
     expect(within(updated).getByText('Updated since you read it')).toBeInTheDocument();
-    expect(within(updated).getByRole('button', { name: /Mark the new version done/ })).toBeInTheDocument();
+    expect(within(updated).getByRole('button', { name: /Mark updated lesson complete/ })).toBeInTheDocument();
 
     const core = screen.getByRole('article', { name: /Core Explanation/ });
-    await userEvent.click(within(core).getByRole('button', { name: /Mark as done/ }));
-    expect(await within(core).findByRole('button', { name: /Done/, pressed: true })).toBeInTheDocument();
-    await waitFor(() => expect(progress).toHaveAttribute('aria-valuetext', '2 of 2 topics done'));
+    await userEvent.click(within(core).getByRole('button', { name: /Mark as complete/ }));
+    expect(await within(core).findByRole('button', { name: /Completed/, pressed: true })).toBeInTheDocument();
+    await waitFor(() => expect(progress).toHaveAttribute('aria-valuetext', '2 of 2 published lessons completed'));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save Microscopes' }));
-    expect(await screen.findByRole('button', { name: 'Saved: Microscopes', pressed: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save for revision: Microscopes' }));
+    expect(await screen.findByRole('button', { name: 'Saved for revision: Microscopes', pressed: true })).toBeInTheDocument();
     expect(calls).toEqual(['done t1', 'save {"nodeId":"n-s01"}']);
 
     // practice the linked exam topics in Practice mode, with them chosen
-    const practice = screen.getByRole('region', { name: 'Practise with exam questions' });
+    const practice = screen.getByRole('region', { name: 'Apply what you’ve learnt' });
     expect(within(practice).getByRole('link', { name: 'Practise these topics' })).toHaveAttribute(
       'href',
       '/exams/biology-9700/start/practice?topics=x1,x2',
@@ -188,10 +188,11 @@ describe('Learn → progress, saving and practice', () => {
         ]),
     });
     renderRoute('/learn/cambridge/chapters/n-c01');
-    expect(await screen.findByText('3 of 3 done')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Microscopes' }).closest('li')).toHaveTextContent('3 of 3 done');
+    expect(await screen.findAllByText('4 of 7 published lessons completed')).not.toHaveLength(0);
+    expect(await screen.findByText('3 of 3 completed')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Microscopes' }).closest('li')).toHaveTextContent('3 of 3 completed');
     expect((screen.getByRole('link', { name: 'Magnification' }).closest('li') as HTMLElement).textContent).toContain(
-      '1 of 4 done',
+      '1 of 4 completed',
     );
   });
 
@@ -226,6 +227,6 @@ describe('Learn → progress, saving and practice', () => {
     );
     expect(screen.getByText('Cell structure › Microscopes')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Core Explanation' }));
-    expect(await screen.findByText('Nothing saved yet')).toBeInTheDocument();
+    expect(await screen.findByText('No saved lessons yet')).toBeInTheDocument();
   });
 });

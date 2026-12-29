@@ -1,6 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { jsonResponse, mockApi, renderRoute } from '@/test/render';
 import { categoryNursing } from '@/test/fixtures';
+import { DEFAULT_APPEARANCE } from '@/features/appearance/theme';
 import { clearSession } from '@/lib/auth/session';
 
 afterEach(() => {
@@ -50,27 +51,25 @@ describe('Learn area', () => {
       'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
     });
     renderRoute('/learn');
-    expect(await screen.findByRole('heading', { name: 'No lessons yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Courses are not available yet' })).toBeInTheDocument();
   });
 
-  it('lists categories with lessons; the navbar reads Exams, then Learning', async () => {
+  it('lists courses, not boards, under Courses in the navbar', async () => {
     mockApi({
       'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]),
       'GET /api/categories': () => jsonResponse([categoryNursing, cambridge]),
+      'GET /api/lessons/categories/c-cam': () =>
+        jsonResponse({ categoryId: 'c-cam', levels, nodes: [biology, cells, molecules] }),
     });
     renderRoute('/learn');
-    const card = await screen.findByRole('link', { name: /Cambridge/ });
-    expect(card).toHaveAttribute('href', '/learn/cambridge');
+    expect(await screen.findByRole('link', { name: 'View course: Cambridge Biology' })).toHaveAttribute('href', '/learn/cambridge');
+    expect(screen.getByText('2 chapters, 1 free to start with')).toBeInTheDocument();
     expect(screen.queryByText('Nursing')).toBeNull();
     const main = screen.getByRole('navigation', { name: 'Main' });
-    const learning = within(main).getByRole('link', { name: 'Learning' });
-    expect(learning).toHaveAttribute('href', '/learn');
-    expect(within(main).getByRole('link', { name: 'Exams' }).compareDocumentPosition(learning)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(within(main).getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/learn');
   });
 
-  it('shows a category’s subjects and chapters with the free ones marked', async () => {
+  it('shows a course’s chapters with the free ones marked', async () => {
     mockApi({
       'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam' }]),
       'GET /api/categories': () => jsonResponse([cambridge]),
@@ -78,15 +77,14 @@ describe('Learn area', () => {
         jsonResponse({ categoryId: 'c-cam', levels, nodes: [biology, cells, molecules] }),
     });
     renderRoute('/learn/cambridge');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cambridge' })).toBeInTheDocument();
-    const subject = screen.getByRole('region', { name: 'Biology' });
-    const chapters = within(subject).getByRole('list', { name: 'Chapters' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cambridge Biology' })).toBeInTheDocument();
+    const chapters = screen.getByRole('list', { name: 'Chapters' });
     const links = within(chapters).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['1FreeCell structure', '2 With a planBiological molecules']);
+    expect(links.map((l) => l.textContent)).toEqual(['1.Cell structureFree', '2.Biological molecules Plan required']);
     expect(links[0]).toHaveAttribute('href', '/learn/cambridge/chapters/n-c01');
   });
 
-  it('shows a chapter with the sidebar, its sections as cards and its subtopics', async () => {
+  it('shows a chapter with the sidebar, its place in the course and its topics', async () => {
     mockApi({
       'GET /api/lessons/categories': () =>
         jsonResponse([
@@ -112,15 +110,14 @@ describe('Learn area', () => {
     });
     renderRoute('/learn/cambridge/chapters/n-c01');
     expect(await screen.findByRole('heading', { level: 1, name: 'Cell structure' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Learn / Cambridge / Biology');
-    const list = screen.getByRole('heading', { name: 'Subtopics' }).parentElement;
-    expect(list).toHaveTextContent('MicroscopesMagnification');
-    // each section is a card that opens the first subtopic on that section
-    expect(await screen.findByRole('link', { name: /Memory Booster/ })).toHaveAttribute(
-      'href',
-      '/learn/cambridge/chapters/n-c01/subtopics/s1?section=memory-booster',
+    await waitFor(() =>
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Courses / Cambridge Biology / Cell structure'),
     );
-    expect(screen.getByRole('link', { name: /Learn\s*The ideas, step by step/ })).toBeInTheDocument();
+    expect(screen.getByText('Chapter 1')).toBeInTheDocument();
+    const list = screen.getByRole('region', { name: 'Topics in this chapter' });
+    expect(list).toHaveTextContent('MicroscopesMagnification');
+    // no chapter-wide resource cards: they only ever opened the first topic
+    expect(screen.queryByRole('link', { name: /Memory Booster/ })).toBeNull();
     // the sidebar: overview, chapters under their subject, and the open chapter's subtopics
     const side = screen.getByRole('navigation', { name: 'Chapters and lessons' });
     expect(within(side).getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/learn/cambridge');
@@ -135,6 +132,45 @@ describe('Learn area', () => {
     );
   });
 
+  const chemistry = node('n-chem', null, 0, 'Chemistry', 1);
+  const atoms = node('n-a01', 'n-chem', 1, 'C01 - Atomic structure', 0, true);
+  const twoCourses = {
+    'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]),
+    'GET /api/categories': () => jsonResponse([cambridge]),
+    'GET /api/lessons/categories/c-cam': () =>
+      jsonResponse({ categoryId: 'c-cam', levels, nodes: [biology, cells, molecules, chemistry, atoms] }),
+  };
+
+  it('gives each of a board’s courses its own card and address', async () => {
+    mockApi(twoCourses);
+    renderRoute('/learn');
+    expect(await screen.findByRole('link', { name: 'View course: Cambridge Biology' })).toHaveAttribute('href', '/learn/cambridge?course=n-bio');
+    expect(screen.getByRole('link', { name: 'View course: Cambridge Chemistry' })).toHaveAttribute('href', '/learn/cambridge?course=n-chem');
+  });
+
+  it('shows one course by ?course=, and every course at the board’s old address', async () => {
+    mockApi(twoCourses);
+    const { unmount } = renderRoute('/learn/cambridge?course=n-chem');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cambridge Chemistry' })).toBeInTheDocument();
+    // the content team's code is left out of what students read
+    expect(within(screen.getByRole('list', { name: 'Chapters' })).getAllByRole('link').map((l) => l.textContent)).toEqual(['1.Atomic structureFree']);
+    unmount();
+    renderRoute('/learn/cambridge');
+    expect(await screen.findByRole('region', { name: 'Cambridge Biology' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Cambridge Chemistry' })).toBeInTheDocument();
+  });
+
+  it('keeps the courses that loaded when another board fails', async () => {
+    mockApi({
+      ...twoCourses,
+      'GET /api/categories': () => jsonResponse([cambridge, categoryNursing]),
+      'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam' }, { categoryId: categoryNursing.id }]),
+    });
+    renderRoute('/learn');
+    expect(await screen.findByText('Some courses didn’t load')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View course: Cambridge Biology' })).toBeInTheDocument();
+  });
+
   it('says when a chapter isn’t available', async () => {
     mockApi({
       'GET /api/lessons/categories': () => jsonResponse([]),
@@ -142,5 +178,21 @@ describe('Learn area', () => {
     });
     renderRoute('/learn/cambridge/chapters/missing');
     expect(await screen.findByRole('heading', { level: 1, name: 'This chapter isn’t available' })).toBeInTheDocument();
+  });
+});
+
+describe('chapter layout from Admin → Appearance', () => {
+  it('shows the same chapters as cards', async () => {
+    mockApi({
+      'GET /api/appearance': () => jsonResponse({ ...DEFAULT_APPEARANCE, chapterLayout: 'CARDS', version: 2 }),
+      'GET /api/lessons/categories': () => jsonResponse([{ categoryId: 'c-cam', sections: [] }]),
+      'GET /api/categories': () => jsonResponse([cambridge]),
+      'GET /api/lessons/categories/c-cam': () => jsonResponse({ categoryId: 'c-cam', levels, nodes: [biology, cells, molecules] }),
+    });
+    renderRoute('/learn/cambridge');
+    const list = await screen.findByRole('list', { name: 'Chapters' });
+    await waitFor(() => expect(list).toHaveClass('grid'));
+    expect(within(list).getAllByRole('link')).toHaveLength(2);
+    localStorage.clear();
   });
 });

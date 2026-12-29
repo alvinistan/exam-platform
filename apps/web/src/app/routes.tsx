@@ -1,7 +1,10 @@
 import { Navigate, type RouteObject } from 'react-router';
+import { PageError } from '@/components/layout/PageError';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import {
   AiSettingsPage,
+  AppearancePage,
+  KeysPage,
   LearnCategoryPage,
   LearnChapterPage,
   LearnPage,
@@ -61,6 +64,9 @@ import {
   TestPaymentPage,
   UsersPage,
 } from './lazyPages';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { RegisterPage } from '@/features/auth/RegisterPage';
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { CataloguePage } from '@/features/exams/CataloguePage';
 import { ExamPage } from '@/features/exams/ExamPage';
@@ -70,6 +76,9 @@ import { NotFoundPage } from '@/features/NotFoundPage';
 import { RequireAuth, RequireRole } from '@/lib/auth/guards';
 import { GuestArea } from '@/features/guest/GuestArea';
 
+/** A page that breaks or can't be downloaded says so inside the site's frame, so the menu still works. */
+const insideFrame = (pages: RouteObject[]): RouteObject[] => pages.map((page) => ({ errorElement: <PageError />, ...page }));
+
 /**
  * Route table. Exams use one dynamic route; there is never a page per exam.
  * Guards only shape the experience; the API enforces sign-in and roles on every request.
@@ -77,7 +86,8 @@ import { GuestArea } from '@/features/guest/GuestArea';
 export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,
-    children: [
+    errorElement: <PageError />,
+    children: insideFrame([
       { index: true, element: <HomePage /> },
       { path: 'exams', element: <CataloguePage /> },
       { path: 'learn', element: <LearnPage /> },
@@ -164,6 +174,10 @@ export const routes: RouteObject[] = [
       },
       { path: 'checkout/cancel', element: <CheckoutCancelPage /> },
       { path: 'signin', element: <SignInPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      // links in emails; the code is after "#", so it never reaches a server log
+      { path: 'set-password', element: <SetPasswordPage /> },
       {
         path: 'account',
         element: (
@@ -267,10 +281,12 @@ export const routes: RouteObject[] = [
           { path: 'ai/autopilot/:runId', element: <AutopilotRunPage /> },
           { path: 'ai/writing', element: <WritingPage /> },
           { path: 'ai/writing/:requestId', element: <WritingRequestPage /> },
+          { path: 'appearance', element: <AppearancePage /> },
+          { path: 'keys', element: <KeysPage /> },
           { path: 'users', element: <UsersPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },
-    ],
+    ]),
   },
 ];

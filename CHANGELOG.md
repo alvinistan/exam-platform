@@ -1,5 +1,100 @@
 # Changelog
 
+## Apple and email sign-in, keys in the admin area (29 Dec 2026)
+
+ADR-024. New database migrations: identity `V4`, billing `V9` (they only add). Nothing changes for students until an
+administrator saves and switches on the new details.
+
+- **Sign in with Apple** and **registration by email** beside Google, with "Forgot your password?". One person keeps one
+  account whichever way they sign in. Administrators and reviewers use Google or Apple only.
+- **Administration → Sign-in & payment keys.** Google, Apple, the mail account and PayHere, with the addresses to copy into
+  each provider's own pages. Secrets are encrypted and never shown again.
+- **Account page.** Shows how the account signs in, and lets a student add or change a password.
+- **Server settings (optional).** `SETTINGS_SECRET_KEY`, `IDENTITY_IGNORE_SAVED_SETTINGS`, `PAYMENTS_IGNORE_SAVED_SETTINGS`.
+
+## Weak connections, enlarged text and end-to-end checks (29 Dec 2026)
+
+Design review batch 6 (web and tests only). Full record: `docs/testing/design-review-acceptance.md`.
+
+- **Weak connections.** Something shows on screen in about half the time; course pages download about 110 KB less, because
+  the formula engine loads only with a formula. Pages move less while loading.
+- **Failures.** An offline bar; "This page didn't load" with a retry in place of a developer error; missing question
+  pictures are announced and can be loaded again.
+- **Enlarged text.** The exam setup page no longer scrolls sideways with text at 200%.
+- **Tests.** Seven new browser journeys in `e2e/tests/07-redesign.spec.ts`.
+
+## Dashboard, progress, saved lessons, pricing, sign-in and account (29 Dec 2026)
+
+Design review batch 5 (web only: sign-in, access rules, checkout, payments and the API are unchanged).
+
+- **Dashboard.** Unfinished sessions come first and stay in reach when the figures fail to load; then the courses,
+  recommended practice, saved lessons and recent results. Accuracy shows its counts, and nothing marked shows as "–".
+- **Progress.** Every figure says how many answers it rests on. Sessions are a list with date, kind and size; a chart
+  appears only from three sessions of the same kind. Lesson completion is kept apart from practice.
+- **Pricing.** Each plan names the lessons it opens, or says paid lessons are not included. Plans can be compared but not
+  chosen while payments are off. Checkout repeats what the plan includes and that nothing renews.
+- **Sign-in and account.** Clearer purpose and errors; account settings split into profile, access, plan, billing and
+  privacy; the last plan's end date; deleting an account says what is lost.
+
+## Practice, mock exams and results (29 Dec 2026)
+
+Design review batch 4 (web only: scoring, timing, question selection, access and the API are unchanged).
+
+- **Check answer.** A tap no longer answers a one-answer question; the student presses "Check answer" (owner decision).
+  Choices are kept while moving between questions, a failed check keeps the choice, and an unchecked choice is sent when
+  time runs out. The result shows straight under the options, then why it is correct, and stays until "Next question".
+- **Setup.** Topics follow the exam's own structure, and "Your session" sums up topics, length, when answers are shown and
+  the clock. New names: Topic Practice, Timed Mock Exam (a custom format, not an official paper), Adaptive Practice.
+- **Mock.** "Review and submit", unanswered counts, a tick as well as a colour in the question map, and "Saved".
+- **Results.** "3 of 5 correct"; marks only when they differ from the count. A topic is called one to revisit only after
+  three answers on it, with the counts, and a button to practise just those topics.
+
+## Lesson pages (29 Dec 2026)
+
+Design review batch 3 (web only: no API, database, access or content change).
+
+- **Resources in three groups.** Learn, Revise and Practise, with everyday names: Concept Notes, Visual Learning, Worked
+  Calculations, Practical Skills, Memory Boosters, Common Confusions, Recall Check, Exam-style Practice, Common Mistakes.
+  A section renamed in Admin → Learning keeps its own name; keys, addresses and chapter layouts are unchanged.
+- **Only what is there.** A page opens on Concept Notes, or the first resource with a topic. Empty ones are named in one
+  line; an address that asks for one still opens it. Administrators' preview shows all of them. Phones get one list.
+- **Reading.** One column up to 720 px, larger text, "In this lesson" for long lessons, tables that scroll inside
+  themselves with named headers, and pictures that open larger or say what they show if they don't load.
+
+## Admin → Appearance (29 Dec 2026)
+
+- **Colours, layout and logo without a developer.** Six ready colours (two blues, navy, violet, plum, teal) or your own;
+  button shape; page width; home page and chapter list layout; logo upload, with or without the name. Tried in a preview,
+  then saved for everyone. A colour that white button text can't be read on is refused, by the page and by the server.
+  Green, red and amber never change: they mean right, wrong and careful.
+- catalog-service: `GET /api/appearance` (public), `PUT /api/admin/catalog/appearance` (ADMIN, If-Match, audited),
+  migration V9 (`catalog.site_appearance`, one row). The gateway has a new route, so deploy catalog, gateway and web
+  together. Nothing to configure; the site starts in the earlier blue (#0b3efb, owner decision).
+
+## Course-led home, catalogue and chapter pages (29 Dec 2026)
+
+Design review batch 2 (web only: no API, database, scoring, access or payment change).
+
+- **Home.** "Learn the concepts. Build your exam confidence.", then the published course or courses. Exams, exam types and
+  the steps about practice appear only once an exam is published. New: How it works, and common questions.
+- **Courses.** /learn lists courses, not exam boards. A course is the item that holds chapters (a subject) inside its
+  category; nothing is stored for it. To show a full name, name the subject in full in Admin → Learning: "Cambridge
+  International AS & A Level Biology (9700)". Several subjects in a category each get `?course=`; old addresses work.
+- **Chapters.** A compact chapter list, and topics first on the chapter page. The resource cards that always opened the
+  first topic are gone; resources are on each topic. Codes such as "C01 -" are hidden from students, not removed.
+
+## Edubito look, navigation and honest empty pages (29 Dec 2026)
+
+Design review batch 1 (web only: no API, database, scoring, access or payment change).
+
+- **Name and look.** Students see Edubito with the owner's symbol, page titles and favicon to match, and the "Academic
+  Clarity" colours. The footer copyright and payment receipts keep Leenex Labs (owner decision).
+- **Navigation.** Signed in: Dashboard, Courses, Practice, Progress, as a bottom bar on phones except during a question
+  set. Visitors see Courses, plus Practice once an exam is published and Pricing once a plan can be bought. Saved lessons
+  and Pricing are in the account menu. Every address works as before.
+- **Nothing leads to an empty page.** Home, the dashboard, progress, pricing and the exam list link only to what is
+  published, and say plainly what isn't available yet.
+
 
 ## Paid checkout off instead of a stopped service (27 Dec 2026)
 

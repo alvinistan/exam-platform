@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CircleCheck, CircleMinus, CircleX, Clock, RotateCcw } from 'lucide-react';
+import { CircleCheck, CircleMinus, CircleX, Clock, RotateCcw, Target } from 'lucide-react';
 import { Alert, Badge, Button, Card, buttonClasses } from '@/components/ui';
 import { modeLabels } from '@/features/exams/api';
 import { formatDuration } from '@/features/exams/format';
@@ -17,15 +17,17 @@ type Filter = 'ALL' | 'INCORRECT' | 'UNANSWERED' | 'CORRECT';
 const filterLabels: Record<Filter, string> = {
   ALL: 'All',
   INCORRECT: 'Incorrect',
-  UNANSWERED: 'Not answered',
+  UNANSWERED: 'Unanswered',
   CORRECT: 'Correct',
 };
 
 const outcome = (q: AttemptQuestion): Exclude<Filter, 'ALL'> =>
   q.review?.correct === true ? 'CORRECT' : q.review?.correct === false ? 'INCORRECT' : 'UNANSWERED';
 
-/** Topics under this share correct are marked for revision. */
+/** Topics under this share correct are worth revisiting, once enough of their questions were answered to say so. */
 const WEAK_BELOW = 50;
+const ENOUGH_ANSWERS = 3;
+const enough = (t: TopicResult) => t.correct + t.incorrect >= ENOUGH_ANSWERS;
 
 /** The result of a finished attempt: score, per-topic breakdown, and every question with its answer and explanation. */
 export function ResultView({ attempt }: { attempt: Attempt }) {
@@ -41,16 +43,20 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
     UNANSWERED: result.unanswered,
     CORRECT: result.correct,
   };
-  const weak = result.byTopic.filter((t) => t.percent < WEAK_BELOW);
+  const weak = result.byTopic.filter((t) => enough(t) && t.percent < WEAK_BELOW);
+  const total = attempt.questions.length;
+  // One mark a question and nothing taken off: the count says it all.
+  const plainMarks = result.maxScore === total && result.score === result.correct;
+  const start = channel.startPath(attempt.examSlug, attempt.mode);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-8 sm:py-10">
-      <title>{`Result · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`Result · ${attempt.examTitle} · Edubito`}</title>
       <header className="flex flex-col gap-1">
         <p className="text-sm font-semibold text-primary-ink">
           {modeLabels[attempt.mode]} · <Link to={`/exams/${attempt.examSlug}`}>{attempt.examTitle}</Link>
         </p>
-        <h1 className="text-3xl font-extrabold tracking-tight">Your result</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">Session results</h1>
       </header>
 
       {attempt.finishReason === 'EXPIRED' && (
@@ -68,12 +74,15 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
         <div className="flex flex-col items-center gap-1 text-center sm:pr-6">
           <ScoreRing percent={result.percent} />
           {result.passed !== null && (
-            <Badge tone={result.passed ? 'free' : 'danger'} className="mt-2">
-              {result.passed ? 'Passed' : 'Not passed'} · pass mark {result.passMarkPct}%
+            <Badge tone={result.passed ? 'free' : 'danger'} className="mt-2 whitespace-normal">
+              {result.passed ? 'Reached' : 'Below'} this session’s pass mark ({result.passMarkPct}%)
             </Badge>
           )}
         </div>
         <div className="flex flex-col gap-4">
+          <p className="text-xl font-bold">
+            {result.correct} of {total} correct
+          </p>
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Stat
               icon={<CircleCheck aria-hidden="true" className="size-5 text-success" />}
@@ -83,7 +92,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
             <Stat icon={<CircleX aria-hidden="true" className="size-5 text-danger" />} label="Incorrect" value={result.incorrect} />
             <Stat
               icon={<CircleMinus aria-hidden="true" className="size-5 text-subtle" />}
-              label="Not answered"
+              label="Unanswered"
               value={result.unanswered}
             />
             <Stat
@@ -92,21 +101,25 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
               value={formatDuration(result.durationSeconds)}
             />
           </dl>
-          <p className="text-[14.5px] text-muted">
-            Score {formatScore(result.score)} out of {formatScore(result.maxScore)}
-          </p>
+          {!plainMarks && (
+            <p className="text-[15px] text-ink-2">
+              Marks: {formatScore(result.score)} out of {formatScore(result.maxScore)}
+            </p>
+          )}
         </div>
       </Card>
 
       <section aria-labelledby="topics-heading" className="flex flex-col gap-3">
         <h2 id="topics-heading" className="text-xl font-bold">
-          By topic
+          Performance by topic
         </h2>
-        {weak.length > 0 && (
+        {weak.length > 0 ? (
           <p className="text-ink-2">
-            <strong>Revise next:</strong> {weak.map((t) => t.title).join(', ')}.
+            <strong>Topics to revisit:</strong> {weak.map((t) => `${t.title} (${t.correct} of ${t.total} correct)`).join(', ')}.
           </p>
-        )}
+        ) : result.incorrect === 0 && result.unanswered === 0 ? (
+          <p className="text-ink-2">Every answer was correct. Try more questions, or choose another topic.</p>
+        ) : null}
         <Card className="flex flex-col divide-y divide-border">
           {result.byTopic.map((t) => (
             <TopicRow key={t.topicId} topic={t} />
@@ -124,8 +137,13 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
       )}
 
       <div className="flex flex-wrap gap-3">
-        <Link to={channel.startPath(attempt.examSlug, attempt.mode)} className={buttonClasses('primary')}>
-          <RotateCcw aria-hidden="true" className="size-4" /> Another {modeLabels[attempt.mode].toLowerCase()}
+        {weak.length > 0 && attempt.topics.length > 1 && (
+          <Link to={`${start}?topics=${weak.map((t) => t.topicId).join(',')}`} className={buttonClasses('primary')}>
+            <Target aria-hidden="true" className="size-4" /> Practise {weak.length === 1 ? 'this topic' : 'these topics'} again
+          </Link>
+        )}
+        <Link to={start} className={buttonClasses(weak.length > 0 && attempt.topics.length > 1 ? 'secondary' : 'primary')}>
+          <RotateCcw aria-hidden="true" className="size-4" /> Start another session
         </Link>
         <Link to={`/exams/${attempt.examSlug}`} className={buttonClasses('secondary')}>
           Back to the exam
@@ -143,7 +161,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
 
       <section aria-labelledby="review-heading" className="flex flex-col gap-4">
         <h2 id="review-heading" className="text-xl font-bold">
-          Review your answers
+          Review answers
         </h2>
         <div role="tablist" aria-label="Show" className="flex flex-wrap gap-2">
           {(Object.keys(filterLabels) as Filter[]).map((f) => (
@@ -163,7 +181,7 @@ export function ResultView({ attempt }: { attempt: Attempt }) {
           ))}
         </div>
         {shown.length === 0 ? (
-          <p className="text-muted">Nothing to show here.</p>
+          <p className="text-muted">No questions here.</p>
         ) : (
           <ol className="flex flex-col gap-4">
             {shown.map((q) => (
@@ -226,7 +244,8 @@ function ScoreRing({ percent }: { percent: number }) {
 }
 
 function TopicRow({ topic }: { topic: TopicResult }) {
-  const weak = topic.percent < WEAK_BELOW;
+  const judged = enough(topic);
+  const weak = judged && topic.percent < WEAK_BELOW;
   return (
     <div className="grid gap-2 px-5 py-3.5 sm:grid-cols-[minmax(160px,1fr)_2fr_auto_auto] sm:items-center sm:gap-4">
       <span className="font-semibold">{topic.title}</span>
@@ -238,17 +257,18 @@ function TopicRow({ topic }: { topic: TopicResult }) {
         aria-valuenow={topic.percent}
         className="h-2.5 overflow-hidden rounded-full bg-surface-2"
       >
-        <div className={cn('h-full rounded-full', weak ? 'bg-warning' : 'bg-success')} style={{ width: `${topic.percent}%` }} />
+        <div className={cn('h-full rounded-full', !judged ? 'bg-subtle' : weak ? 'bg-warning' : 'bg-success')} style={{ width: `${topic.percent}%` }} />
       </div>
       <span className="flex items-center gap-2 text-[14.5px] tabular-nums">
-        {topic.correct} / {topic.total}
-        {weak && <Badge tone="warning">Revise</Badge>}
+        {topic.correct} of {topic.total}
+        {weak && <Badge tone="warning">Revisit</Badge>}
       </span>
       {topic.level && (
         <span className="text-[13.5px] text-muted">
-          Your level: <strong className="text-ink">{topic.levelLabel}</strong>
+          Current practice difficulty: <strong className="text-ink">{topic.levelLabel}</strong>
         </span>
       )}
+      {!judged && <p className="text-[13.5px] text-muted sm:col-span-full">More practice is needed to assess this topic.</p>}
     </div>
   );
 }
@@ -269,7 +289,7 @@ function OutcomeBadge({ q }: { q: AttemptQuestion }) {
     );
   return (
     <Badge>
-      <CircleMinus aria-hidden="true" className="size-3.5" /> Not answered
+      <CircleMinus aria-hidden="true" className="size-3.5" /> Unanswered
     </Badge>
   );
 }

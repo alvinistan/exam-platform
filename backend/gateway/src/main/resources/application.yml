@@ -22,7 +22,7 @@ spring:
             - id: identity
               uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/**,/api/users/**,/api/admin/users/**,/.well-known/jwks.json
+                - Path=/api/auth/**,/api/users/**,/api/admin/users/**,/api/admin/auth/**,/.well-known/jwks.json
             # Learning Phase 9: reviewing lessons (ADMIN or REVIEWER). Listed before catalog, whose /api/review/** would
             # otherwise match first.
             - id: content-review
@@ -32,7 +32,7 @@ spring:
             - id: catalog
               uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/api/categories/**,/api/exams/**,/api/admin/catalog/**,/api/review/**,/api/media/**
+                - Path=/api/appearance,/api/categories/**,/api/exams/**,/api/admin/catalog/**,/api/review/**,/api/media/**
             - id: assessment
               uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8083}
               predicates:
@@ -61,12 +61,26 @@ gateway:
   jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
   # In-memory token buckets (ADR-015). capacity = burst; refill-per-minute = steady rate.
   rate-limits:
-    # Starting a Google sign-in. Per address, generous enough for a class signing in together on one connection.
+    # Starting a Google or Apple sign-in. Per address, generous enough for a class signing in together on one connection.
     - name: sign-in
-      paths: [/api/auth/google/**]
+      paths: [/api/auth/google/**, /api/auth/apple/**]
       key: IP
       capacity: 60
       refill-per-minute: 60
+    # Email and password (ADR-024). identity-service also counts wrong passwords and messages per email address; these
+    # stop one connection working through many addresses, with room for a class signing in together.
+    - name: password
+      paths: [/api/auth/password/login, /api/auth/password/set, /api/auth/password/check]
+      methods: [POST]
+      key: IP
+      capacity: 40
+      refill-per-minute: 20
+    - name: password-email
+      paths: [/api/auth/password/register, /api/auth/password/forgot]
+      methods: [POST]
+      key: IP
+      capacity: 30
+      refill-per-minute: 5
     # Token refresh runs on every page load and every 15 minutes for each open tab (Phase 14: it used to share the
     # sign-in limit, which a class on one connection would exceed). Refresh tokens are long random values, so this
     # only guards against floods.

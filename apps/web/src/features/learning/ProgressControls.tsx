@@ -17,6 +17,7 @@ import {
   type SubtopicPage,
   type TopicLesson,
 } from './api';
+import { plainTitle } from './courses';
 
 /** After a change, the page's counts, the section, the chapter and the saved list are read again. */
 function useRefresh() {
@@ -34,21 +35,21 @@ export function PageProgress({ page }: { page: SubtopicPage }) {
         <div className="flex min-w-48 flex-1 items-center gap-3">
           <div
             role="progressbar"
-            aria-label="Topics done on this page"
+            aria-label="Published lessons completed"
             aria-valuemin={0}
             aria-valuemax={total}
             aria-valuenow={completed}
-            aria-valuetext={`${completed} of ${total} topics done`}
+            aria-valuetext={`${completed} of ${total} published lessons completed`}
             className="h-2 max-w-64 flex-1 overflow-hidden rounded-full bg-surface-2"
           >
             <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
           </div>
           <span className="text-sm text-muted">
-            {completed} of {total} done
+            {completed} of {total} published lessons completed
           </span>
         </div>
       )}
-      <SaveButton nodeId={page.subtopic.id} topicId={null} label={page.subtopic.title} />
+      <SaveButton nodeId={page.subtopic.id} topicId={null} label={plainTitle(page.subtopic.title)} />
     </div>
   );
 }
@@ -69,14 +70,14 @@ function SaveButton({ nodeId, topicId, label }: { nodeId: string; topicId: strin
     <button
       type="button"
       aria-pressed={!!saved}
-      aria-label={saved ? `Saved: ${label}` : `Save ${label}`}
+      aria-label={saved ? `Saved for revision: ${label}` : `Save for revision: ${label}`}
       disabled={bookmarks.isPending || toggle.isPending}
       onClick={() => toggle.mutate()}
       className={buttonClasses(saved ? 'secondary' : 'ghost', 'sm')}
       title={toggle.isError && toggle.error instanceof ApiError ? toggle.error.message : undefined}
     >
       <Icon aria-hidden="true" className={cn('size-4', saved && 'text-primary')} />
-      {saved ? 'Saved' : 'Save'}
+      {saved ? 'Saved for revision' : 'Save for revision'}
     </button>
   );
 }
@@ -105,12 +106,12 @@ export function TopicActions({ nodeId, topic }: { nodeId: string; topic: TopicLe
         ) : (
           <Circle aria-hidden="true" className="size-4" />
         )}
-        {done && !updated(topic) ? 'Done' : updated(topic) ? 'Mark the new version done' : 'Mark as done'}
+        {done && !updated(topic) ? 'Completed' : updated(topic) ? 'Mark updated lesson complete' : 'Mark as complete'}
       </button>
       <SaveButton nodeId={nodeId} topicId={topic.id} label={topic.title} />
       {toggle.isError && (
         <span role="alert" className="text-sm text-danger-ink">
-          {toggle.error instanceof ApiError ? toggle.error.message : 'That didn’t work; please try again.'}
+          {toggle.error instanceof ApiError ? toggle.error.message : 'We couldn’t save your change. Try again.'}
         </span>
       )}
     </div>
@@ -124,7 +125,7 @@ export function PracticePanel({ nodeId }: { nodeId: string }) {
   return (
     <section aria-labelledby="practice-title" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
       <h2 id="practice-title" className="flex items-center gap-2 text-lg font-bold">
-        <Dumbbell aria-hidden="true" className="size-5 text-primary" /> Practise with exam questions
+        <Dumbbell aria-hidden="true" className="size-5 text-primary" /> Apply what you’ve learnt
       </h2>
       <ul className="flex flex-col gap-3">
         {practice.data.map((e) => (
@@ -141,7 +142,7 @@ export function PracticePanel({ nodeId }: { nodeId: string }) {
               }
               className={buttonClasses('secondary', 'sm')}
             >
-              {e.practice ? 'Practise these topics' : 'Open the exam'}
+              {!e.practice ? 'Open the exam' : e.topics.length === 1 ? 'Practise this topic' : 'Practise these topics'}
             </Link>
           </li>
         ))}

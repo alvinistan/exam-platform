@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Bookmark, BookOpen, ChevronDown, LayoutGrid, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories } from '@/features/exams/api';
+import { plainTitle } from './courses';
 import { useCategoryAccess, useChapterProgress, useLearningChapter, useLearningTree, type PublicNode } from './api';
 
 /**
@@ -25,8 +26,8 @@ export function LearnShell({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-8 lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:py-10">
-      <title>{`${title} · Leenex Labs`}</title>
+    <div className="mx-auto w-full max-w-page px-4 py-8 sm:px-8 lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:py-10">
+      <title>{`${title} · Edubito`}</title>
       <aside aria-label="Course" className="mb-6 lg:mb-0">
         <button
           type="button"
@@ -98,7 +99,7 @@ function Sidebar({
     <div className="flex flex-col gap-4">
       <Link
         to={`/learn/${categorySlug}`}
-        className="flex items-center gap-3 rounded-lg bg-linear-to-br from-primary to-brand-violet px-4 py-3.5 text-white no-underline shadow-raised"
+        className="flex items-center gap-3 rounded-lg bg-primary hover:bg-primary-hover hover:text-white px-4 py-3.5 text-white no-underline"
       >
         <BookOpen aria-hidden="true" className="size-6 flex-none" />
         <span className="flex min-w-0 flex-col">
@@ -112,7 +113,7 @@ function Sidebar({
         </Link>
         {groups.map((g) => (
           <div key={g.parent?.id ?? 'top'} className="mt-2 flex flex-col gap-0.5">
-            {g.parent && <p className="px-3 pb-1 text-xs font-bold tracking-wider text-muted uppercase">{g.parent.title}</p>}
+            {g.parent && <p className="px-3 pb-1 text-xs font-bold tracking-wider text-muted uppercase">{plainTitle(g.parent.title)}</p>}
             <ol className="flex flex-col gap-0.5">
               {g.chapters.map((c, i) => {
                 const current = c.id === chapterId;
@@ -124,8 +125,8 @@ function Sidebar({
                       className={item(current)}
                     >
                       <span className="w-5 flex-none text-right text-[13px] tabular-nums text-muted">{i + 1}</span>
-                      <span className="min-w-0 flex-1">{c.title}</span>
-                      {!c.free && !paidOpen && <Lock aria-label="With a plan" className="size-3.5 flex-none text-muted" />}
+                      <span className="min-w-0 flex-1">{plainTitle(c.title)}</span>
+                      {!c.free && !paidOpen && <Lock aria-label="Plan required" className="size-3.5 flex-none text-muted" />}
                     </Link>
                     {current && pages.length > 0 && (
                       <ol className="mt-0.5 mb-1 ml-8 flex flex-col gap-0.5 border-l border-border pl-2">
@@ -140,7 +141,7 @@ function Sidebar({
                                   : 'text-ink-2 hover:bg-surface-2 hover:text-ink'
                               }`}
                             >
-                              {p.title}
+                              {plainTitle(p.title)}
                             </Link>
                           </li>
                         ))}
@@ -154,7 +155,7 @@ function Sidebar({
         ))}
         {signedIn && (
           <Link to="/learn/saved" className={`${item(false)} mt-2`}>
-            <Bookmark aria-hidden="true" className="size-4" /> Saved lessons
+            <Bookmark aria-hidden="true" className="size-4" /> Saved for revision
           </Link>
         )}
       </nav>
@@ -175,7 +176,7 @@ function Sidebar({
             <div className="h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
           </div>
           <p className="mt-1.5 text-[13px] text-muted">
-            {done} of {total} topics done
+            {done} of {total} published lessons completed
           </p>
         </div>
       )}

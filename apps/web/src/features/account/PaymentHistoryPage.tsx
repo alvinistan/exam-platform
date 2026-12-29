@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowLeft, Receipt } from 'lucide-react';
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { usePlansOnSale } from '@/features/availability/useAvailability';
 import { formatPrice, paymentState, useMyPayments } from '@/features/billing/api';
 
 const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' });
@@ -8,10 +9,12 @@ const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' });
 /** /account/payments — the student's payments with refunds, and a receipt for each one that went through. */
 export function PaymentHistoryPage() {
   const payments = useMyPayments();
+  const onSale = usePlansOnSale();
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <title>Payments and receipts · Edubito</title>
       <Link to="/account" className="inline-flex items-center gap-1.5 text-[14px] font-semibold">
-        <ArrowLeft aria-hidden="true" className="size-4" /> Your account
+        <ArrowLeft aria-hidden="true" className="size-4" /> Account settings
       </Link>
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Payments and receipts</h1>
@@ -27,7 +30,7 @@ export function PaymentHistoryPage() {
         <Card className="p-6">
           <EmptyState icon={Receipt} title="No payments yet">
             <p>
-              When you buy a plan it appears here. <Link to="/plans">See plans</Link>
+              When you buy a plan it appears here. {onSale && <Link to="/plans">See plans</Link>}
             </p>
           </EmptyState>
         </Card>

@@ -118,7 +118,7 @@ export async function questionTotal(page: Page): Promise<number> {
   return Number(/of (\d+)/.exec(text ?? '')?.[1] ?? NaN);
 }
 
-/** Picks the first answer of the question on screen (checkbox questions also need "Check answer" in Practice). */
+/** Picks the first answer of the question on screen (Practice and Adaptive then need "Check answer"). */
 export async function chooseFirstAnswer(page: Page): Promise<'single' | 'multi'> {
   const checkbox = page.getByRole('checkbox').first();
   if ((await checkbox.count()) > 0) {

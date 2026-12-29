@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CircleCheck, CircleX } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog } from '@/components/ui';
@@ -14,10 +14,9 @@ import { toViewQuestion, useQuestionTimer, useSaveQueue, useSecondsLeft } from '
 
 
 /**
- * Practice, Adaptive, and a Mock exam set up for instant answers: one question at a time. Choosing an answer (or
- * pressing "Check answer" when several can be right) checks it on the server, then shows right or wrong, the correct
- * answer and the explanation. After a correct answer the next question follows on its own; after a wrong one the
- * student moves on when they've read the explanation.
+ * Practice, Adaptive, and a Mock exam set up for instant answers: one question at a time. The student chooses, then
+ * presses "Check answer" (owner decision, 29 Dec 2026: a tap alone no longer answers). The server checks it; right or
+ * wrong, the correct answer and the explanation stay until the student presses "Next question".
  */
 export function StepPlayer({ attempt }: { attempt: Attempt }) {
   const queryClient = useQueryClient();
@@ -28,6 +27,8 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
   const firstOpen = attempt.questions.findIndex((q) => !q.review);
   const [index, setIndex] = useState(firstOpen === -1 ? attempt.questions.length - 1 : firstOpen);
   const [confirming, setConfirming] = useState(false);
+  // Choices not checked yet, by question, so looking at another question doesn't lose them.
+  const [drafts, setDrafts] = useState<Record<number, string[]>>({});
   const question = attempt.questions[index] ?? attempt.questions[0];
   const secondsLeft = useSecondsLeft(attempt);
   const takeTime = useQuestionTimer(index);
@@ -38,6 +39,8 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
     );
 
   const queue = useSaveQueue();
+  // Questions whose answer is on its way or checked: each is sent once, however fast the button is tapped.
+  const sent = useRef(new Set<number>());
   const check = useMutation({
     mutationFn: (selected: string[]) => {
       const position = question?.position ?? 1;
@@ -50,6 +53,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
       if (adaptive) void queryClient.invalidateQueries({ queryKey: attemptKeys.one(attempt.id) });
     },
     onError: (e) => {
+      sent.current.clear(); // not checked: the student may send it again
       if (e instanceof ApiError && (e.code === 'ATTEMPT_EXPIRED' || e.code === 'ATTEMPT_FINISHED')) {
         void queryClient.invalidateQueries({ queryKey: attemptKeys.one(attempt.id) });
       }
@@ -57,7 +61,13 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
   });
   const finish = useMutation({
     // An answer still being checked reaches the server before the attempt is finished.
-    mutationFn: async () => {
+    mutationFn: async (timeUp: boolean) => {
+      // Time ran out on a choice that wasn't checked: send it first. The server takes answers for a few seconds more.
+      const draft = question && !question.review ? drafts[question.position] : undefined;
+      if (timeUp && question && draft?.length && !sent.current.has(question.position)) {
+        const body = { selected: draft, timeSpentMs: takeTime() };
+        await queue.run(question.position, () => saveAnswer(attempt.id, question.position, body, channel)).catch(() => undefined);
+      }
       await queue.idle();
       return submitAttempt(attempt.id, channel);
     },
@@ -72,7 +82,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
   useEffect(() => {
     if (secondsLeft === 0 && !handedIn.current) {
       handedIn.current = true;
-      finish.mutate();
+      finish.mutate(true);
     }
   }, [secondsLeft, finish]);
 
@@ -81,6 +91,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
   const correct = attempt.questions.filter((q) => q.review?.correct).length;
   const last = index >= total - 1;
   const nextReady = last || attempt.questions[index + 1] !== undefined;
+  const unchecked = attempt.questions.filter((q) => !q.review && drafts[q.position]?.length).map((q) => q.position);
   const goNext = () => {
     if (last) setConfirming(true);
     else if (nextReady) setIndex(index + 1);
@@ -88,7 +99,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-      <title>{`${modeLabels[attempt.mode]} · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`${modeLabels[attempt.mode]} · ${attempt.examTitle} · Edubito`}</title>
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -134,7 +145,7 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
           <Badge>{difficultyLabels[question.difficulty]}</Badge>
           {adaptive && question.level && (
             <span className="self-center text-[13px] text-muted">
-              Chosen for your {levelLabels[question.level]} level on this topic
+              Current practice difficulty: {levelLabels[question.level]}
             </span>
           )}
         </div>
@@ -142,16 +153,27 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
           key={question.position}
           question={question}
           number={index + 1}
+          chosen={drafts[question.position] ?? question.selected}
+          onChoose={(selected) => setDrafts((d) => ({ ...d, [question.position]: selected }))}
           busy={check.isPending}
-          onCheck={(selected) => check.mutate(selected)}
+          timed={secondsLeft !== null}
+          onCheck={(selected) => {
+            if (sent.current.has(question.position)) return;
+            sent.current.add(question.position);
+            check.mutate(selected);
+          }}
+          verdict={question.review && <Verdict question={question} />}
         />
         {check.error && !(check.error instanceof ApiError && check.error.code === 'ATTEMPT_EXPIRED') && (
-          <Alert tone="error" title="Your answer wasn’t saved">
-            <p>{check.error instanceof ApiError ? check.error.message : 'Check your connection and try again.'}</p>
+          <Alert tone="error" title="Your answer wasn’t checked">
+            <p>
+              {check.error instanceof ApiError ? check.error.message : 'Check your connection.'} Your choice is still here; press
+              Check answer again.
+            </p>
           </Alert>
         )}
         {question.review && (
-          <Feedback
+          <NextStep
             key={`f${question.position}`}
             question={question}
             last={last}
@@ -186,12 +208,20 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
             <Button variant="secondary" onClick={() => setConfirming(false)}>
               Keep going
             </Button>
-            <Button loading={finish.isPending} onClick={() => finish.mutate()}>
+            <Button loading={finish.isPending} onClick={() => finish.mutate(false)}>
               See results
             </Button>
           </>
         }
       >
+        {unchecked.length > 0 && (
+          <Alert tone="warning" title="You chose an answer but didn’t check it">
+            <p>
+              Question{unchecked.length === 1 ? '' : 's'} {unchecked.join(', ')} will count as unanswered. Keep going to check{' '}
+              {unchecked.length === 1 ? 'it' : 'them'} first.
+            </p>
+          </Alert>
+        )}
         {finish.isError && (
           <Alert tone="error" title="That didn’t work">
             <p>Check your connection and try again.</p>
@@ -205,39 +235,67 @@ export function StepPlayer({ attempt }: { attempt: Attempt }) {
 function QuestionStep(props: {
   question: AttemptQuestion;
   number: number;
+  chosen: string[];
+  onChoose: (selected: string[]) => void;
   busy: boolean;
+  timed: boolean;
   onCheck: (selected: string[]) => void;
+  verdict: ReactNode;
 }) {
-  const { question } = props;
-  const [draft, setDraft] = useState<string[]>(question.selected);
+  const { question, chosen } = props;
   const reviewed = question.review !== null;
-  const multi = question.answerType === 'MULTI';
   return (
     <div className="flex flex-col gap-4">
       <QuestionView
         question={toViewQuestion(question)}
         mode={reviewed ? 'review' : 'answering'}
-        selected={reviewed ? question.selected : draft}
+        selected={reviewed ? question.selected : chosen}
         number={props.number}
         onSelect={(labels) => {
-          if (props.busy) return;
-          setDraft(labels);
-          // One answer: choosing it is answering. Several answers: the student says when they're done.
-          if (!multi) props.onCheck(labels);
+          if (!props.busy) props.onChoose(labels);
         }}
+        verdict={props.verdict}
       />
-      {multi && !reviewed && (
-        <div>
-          <Button loading={props.busy} disabled={draft.length === 0} onClick={() => props.onCheck(draft)}>
+      {!reviewed && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button loading={props.busy} disabled={chosen.length === 0} onClick={() => props.onCheck(chosen)}>
             Check answer
           </Button>
+          {chosen.length === 0 && <span className="text-[14px] text-muted">Choose an answer, then check it.</span>}
+          {props.timed && chosen.length > 0 && !props.busy && (
+            <span className="text-[14px] text-muted">You can change it until you check it.</span>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function Feedback({
+/** Right or wrong, in words, right under the options. */
+function Verdict({ question }: { question: AttemptQuestion }) {
+  const review = question.review;
+  const ref = useRef<HTMLDivElement>(null);
+  // Bring the result into view without jumping past it to the button below the explanation.
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+  if (!review) return null;
+  return (
+    <div ref={ref} className="scroll-m-6">
+      {review.correct ? (
+        <p className="flex items-center gap-2 text-lg font-bold text-success-ink">
+          <CircleCheck aria-hidden="true" className="size-6 flex-none" /> Correct
+        </p>
+      ) : (
+        <p className="flex items-center gap-2 text-lg font-bold text-danger-ink">
+          <CircleX aria-hidden="true" className="size-6 flex-none" /> Incorrect. The answer is {review.correctLabels.join(' and ')}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NextStep({
   question,
   last,
   nextReady,
@@ -245,36 +303,30 @@ function Feedback({
 }: {
   question: AttemptQuestion;
   last: boolean;
-  /** False while an Adaptive exam's next question is still being chosen. */
+  /** False while an Adaptive session's next question is still being chosen. */
   nextReady: boolean;
   onNext: () => void;
 }) {
   const review = question.review;
   const nextRef = useRef<HTMLButtonElement>(null);
-  // The student moves on when they're ready; focus goes to the Next button so Enter continues.
+  // The student moves on when they're ready. Enter continues, but the page stays where the result is.
   useEffect(() => {
-    nextRef.current?.focus();
+    nextRef.current?.focus({ preventScroll: true });
   }, []);
   if (!review) return null;
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4" aria-live="polite">
-      {review.correct ? (
-        <p className="flex items-center gap-2 text-lg font-bold text-success-ink">
-          <CircleCheck aria-hidden="true" className="size-6" /> Correct!
-        </p>
-      ) : (
-        <p className="flex items-center gap-2 text-lg font-bold text-danger-ink">
-          <CircleX aria-hidden="true" className="size-6" /> Not quite. The answer is {review.correctLabels.join(' and ')}.
-        </p>
+    <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+      <p role="status" className="sr-only">
+        {review.correct ? 'Correct.' : `Incorrect. The answer is ${review.correctLabels.join(' and ')}.`}
+        {!nextReady && ' Choosing your next question.'}
+      </p>
+      <Button ref={nextRef} onClick={onNext} loading={!nextReady}>
+        {last ? 'See results' : 'Next question'} <ArrowRight aria-hidden="true" className="size-4" />
+      </Button>
+      {!nextReady && <span className="text-[14px] text-muted">Choosing your next question…</span>}
+      {question.estSeconds > 0 && nextReady && (
+        <span className="text-[14px] text-muted">Usually takes about {formatDuration(question.estSeconds)}</span>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button ref={nextRef} onClick={onNext} loading={!nextReady}>
-          {last ? 'See results' : 'Next question'} <ArrowRight aria-hidden="true" className="size-4" />
-        </Button>
-        {question.estSeconds > 0 && (
-          <span className="text-[13px] text-muted">Usually takes about {formatDuration(question.estSeconds)}</span>
-        )}
-      </div>
     </div>
   );
 }

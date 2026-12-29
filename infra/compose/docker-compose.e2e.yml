@@ -24,6 +24,22 @@ services:
       timeout: 2s
       retries: 20
 
+  # Keeps the messages identity-service sends, so the tests can follow the links in them.
+  fake-mail:
+    image: node:26-alpine
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - ../../e2e/fake-mail:/app:ro
+    ports: ["127.0.0.1:8097:8097"]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    user: node
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8097/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
   # Speaks the OpenAI API: writes and checks questions from the evidence it is given, and makes embeddings. Free; it
   # calls nothing outside. Not published on the host: only knowledge-service reaches it.
   fake-ai:
@@ -58,12 +74,18 @@ services:
   identity-service:
     depends_on:
       fake-google: { condition: service_healthy }
+      fake-mail: { condition: service_healthy }
     environment:
       GOOGLE_CLIENT_ID: e2e-client.apps.googleusercontent.com
       GOOGLE_CLIENT_SECRET: e2e-client-secret
       ADMIN_BOOTSTRAP_EMAIL: admin@e2e.test
+      # the fake mail server is inside Docker's network and takes no encryption
+      IDENTITY_MAIL_ALLOW_PRIVATE_HOSTS: "true"
       SPRING_APPLICATION_JSON: >-
         {"identity":{"google":{
           "authorization-uri":"http://localhost:8099/authorize",
           "token-uri":"http://fake-google:8099/token",
+          "jwk-set-uri":"http://fake-google:8099/certs"},"apple":{
+          "authorization-uri":"http://localhost:8099/apple/authorize",
+          "token-uri":"http://fake-google:8099/apple/token",
           "jwk-set-uri":"http://fake-google:8099/certs"}}}

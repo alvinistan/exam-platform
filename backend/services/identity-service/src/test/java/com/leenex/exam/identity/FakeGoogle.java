@@ -65,8 +65,11 @@ public final class FakeGoogle {
     private void token(HttpExchange ex) throws IOException {
         Map<String, String> form = parseForm(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         Grant grant = grants.remove(form.getOrDefault("code", ""));
-        if (grant == null || !CLIENT_SECRET.equals(form.get("client_secret")) || !CLIENT_ID.equals(form.get("client_id"))
-                || !"authorization_code".equals(form.get("grant_type"))) {
+        if (!CLIENT_SECRET.equals(form.get("client_secret")) || !CLIENT_ID.equals(form.get("client_id"))) {
+            respond(ex, 401, "{\"error\":\"invalid_client\"}");
+            return;
+        }
+        if (grant == null || !"authorization_code".equals(form.get("grant_type"))) {
             respond(ex, 400, "{\"error\":\"invalid_grant\"}");
             return;
         }
@@ -110,7 +113,7 @@ public final class FakeGoogle {
         }
     }
 
-    private static Map<String, String> parseForm(String body) {
+    static Map<String, String> parseForm(String body) {
         Map<String, String> form = new HashMap<>();
         for (String pair : body.split("&")) {
             int eq = pair.indexOf('=');
@@ -122,7 +125,7 @@ public final class FakeGoogle {
         return form;
     }
 
-    private static void respond(HttpExchange ex, int status, String json) throws IOException {
+    static void respond(HttpExchange ex, int status, String json) throws IOException {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json");
         ex.sendResponseHeaders(status, body.length);

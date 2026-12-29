@@ -1,6 +1,7 @@
 package com.leenex.exam.identity.auth;
 
 import com.leenex.exam.identity.config.IdentityProperties;
+import com.leenex.exam.identity.settings.SignInSettings;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -31,11 +32,13 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class GoogleOidc {
 
     private final IdentityProperties.Google google;
+    private final SignInSettings settings;
     private final URI redirectUri;
     private final RestClient http;
     private final NimbusJwtDecoder idTokenDecoder;
 
-    public GoogleOidc(IdentityProperties properties) {
+    public GoogleOidc(IdentityProperties properties, SignInSettings settings) {
+        this.settings = settings;
         this.google = properties.google();
         this.redirectUri = properties.publicBaseUrl().resolve("/api/auth/google/callback");
         SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
@@ -48,18 +51,22 @@ public class GoogleOidc {
                 .build();
         OAuth2TokenValidator<Jwt> issuer = jwt -> google.issuers().contains(jwt.getClaimAsString("iss"))
                 ? OAuth2TokenValidatorResult.success() : failure("Unexpected issuer");
-        OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience() != null && jwt.getAudience().contains(google.clientId())
+        OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience() != null && jwt.getAudience().contains(keys().clientId())
                 ? OAuth2TokenValidatorResult.success() : failure("Token was issued for another client");
         this.idTokenDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(), issuer, audience));
     }
 
     public boolean configured() {
-        return google.configured();
+        return settings.google().isPresent();
+    }
+
+    private SignInSettings.Google keys() {
+        return settings.google().orElseThrow(() -> new SignInException("not_configured", "Google sign-in has no keys"));
     }
 
     public URI authorizationUrl(LoginRequests.Pending pending) {
         return UriComponentsBuilder.fromUri(google.authorizationUri())
-                .queryParam("client_id", google.clientId())
+                .queryParam("client_id", keys().clientId())
                 .queryParam("redirect_uri", redirectUri)
                 .queryParam("response_type", "code")
                 .queryParam("scope", "openid email profile")
@@ -73,17 +80,14 @@ public class GoogleOidc {
                 .toUri();
     }
 
-    /** The verified identity from Google. */
-    public record GoogleIdentity(String subject, String email, String name, String picture) {
-    }
-
-    public GoogleIdentity exchange(String code, LoginRequests.Pending pending) {
+    public ExternalIdentity exchange(String code, LoginRequests.Pending pending) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
         form.add("code", code);
         form.add("redirect_uri", redirectUri.toString());
-        form.add("client_id", google.clientId());
-        form.add("client_secret", google.clientSecret());
+        SignInSettings.Google keys = keys();
+        form.add("client_id", keys.clientId());
+        form.add("client_secret", keys.clientSecret());
         form.add("code_verifier", pending.codeVerifier());
 
         Map<?, ?> response;
@@ -116,7 +120,7 @@ public class GoogleOidc {
         }
         String name = jwt.getClaimAsString("name");
         String email = jwt.getClaimAsString("email");
-        return new GoogleIdentity(jwt.getSubject(), email,
+        return new ExternalIdentity(ExternalIdentity.Provider.GOOGLE, jwt.getSubject(), email,
                 name == null || name.isBlank() ? email.substring(0, email.indexOf('@')) : truncate(name, 120),
                 jwt.getClaimAsString("picture"));
     }
@@ -125,7 +129,7 @@ public class GoogleOidc {
         return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", message, null));
     }
 
-    private static String truncate(String value, int max) {
+    static String truncate(String value, int max) {
         return value.length() <= max ? value : value.substring(0, max);
     }
 }

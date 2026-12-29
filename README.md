@@ -12,7 +12,7 @@ backend/
   libs/platform-web/      shared error model, correlation IDs, UUIDv7, security baseline (no entities)
   gateway/                Spring Cloud Gateway: the only public entry point for /api
   services/
-    identity-service/     users, roles, Google sign-in              → database: identity
+    identity-service/     users, roles, sign-in                     → database: identity
     catalog-service/      exams, topics, trial + main banks         → database: catalog
     assessment-service/   attempts, timing, scoring                 → database: assessment
     learning-service/     mastery, misconceptions, recommendations  → database: learning
@@ -84,7 +84,8 @@ PGHOST=localhost PGUSER=postgres PGPASSWORD=... backend/db-tests/run.sh
 
 ## Sign-in (Phase 5)
 
-Sign-in is Google only. Create a **Web application** OAuth client in Google Cloud Console (Google Auth Platform →
+Students sign in with Google, Apple, or an email address and password (ADR-024). Each way appears once it is set up.
+Google comes first, because the first administrator signs in with it. Create a **Web application** OAuth client in Google Cloud Console (Google Auth Platform →
 Clients) with these authorized redirect URIs, then put the client ID and secret in `.env`:
 
 - `http://localhost:8088/api/auth/google/callback` (Docker Compose stack)
@@ -92,6 +93,17 @@ Clients) with these authorized redirect URIs, then put the client ID and secret 
 
 `ADMIN_BOOTSTRAP_EMAIL` makes that Google account the first administrator on its first sign-in; it only ever
 happens once. Further administrators are added from **Administration → Users**.
+
+**Administration → Sign-in & payment keys** holds the other details, stored encrypted:
+
+- **Google**: a client ID and secret saved here are used instead of the ones in `.env`.
+- **Apple**: Services ID, Team ID, Key ID and the `.p8` key, from a paid Apple Developer account. Apple needs a public https
+  address, so it can't be tried on `localhost`.
+- **Registration by email**: an SMTP account that sends the links. Save it switched off, send the test message, switch it on.
+- **PayHere**: see Payments below.
+
+Set `SETTINGS_SECRET_KEY` (`openssl rand -base64 32`) in `.env` so a restored server can read them. If saved keys ever lock
+administrators out, set `IDENTITY_IGNORE_SAVED_SETTINGS=true` and restart: the server then uses only `.env`.
 
 How it works (ADR-004): identity-service runs the Google flow with PKCE, nonce and a browser-bound state, then
 issues its own 15-minute ES256 access token (kept in memory by the web app) and a 30-day rotating refresh token in a
@@ -193,6 +205,8 @@ chosen students for 1–12 months).
 
 - **Out of the box** `PAYMENT_PROVIDER=TEST`: choosing a plan opens a clearly labelled test page where no money moves.
   It is refused when the `prod` profile is active.
+- **In the admin area**: PayHere details saved in **Administration → Sign-in & payment keys** are used instead of the ones
+  below, at once and without a restart (`PAYMENTS_IGNORE_SAVED_SETTINGS=true` goes back). A live server refuses sandbox details.
 - **PayHere sandbox**: create a sandbox account at sandbox.payhere.lk, add your domain under Settings → Domains &
   Credentials, then set in `.env`:
   `PAYMENT_PROVIDER=PAYHERE`, `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET` (the secret for that domain),

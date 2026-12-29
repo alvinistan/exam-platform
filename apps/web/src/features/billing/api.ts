@@ -281,9 +281,9 @@ export const monthsLabel = (n: number) => (n === 12 ? '12 months' : n === 1 ? '1
 /** Price per month in the smallest unit, rounded down, for comparing plans of different lengths. */
 export const perMonth = (priceMinor: number, months: number) => Math.floor(priceMinor / months);
 
-const MODE_WORDS = { practice: 'Practice', mock: 'Mock exams', adaptive: 'Adaptive exams' } as const;
+const MODE_WORDS = { practice: 'Topic practice', mock: 'Timed mock exams', adaptive: 'Adaptive practice' } as const;
 
-/** "Practice: unlimited", "Mock exams: 8 attempts", leaving out exam types the plan doesn't include. */
+/** "Topic practice: unlimited", "Timed mock exams: 8 attempts", leaving out exam types the plan doesn't include. */
 export function describeLimits(limits: Limits): string[] {
   return (Object.keys(MODE_WORDS) as (keyof Limits)[])
     .filter((k) => limits[k] !== 0)
@@ -291,6 +291,15 @@ export function describeLimits(limits: Limits): string[] {
       const n = limits[k];
       return `${MODE_WORDS[k]}: ${n === null ? 'unlimited' : `${n} attempt${n === 1 ? '' : 's'}`}`;
     });
+}
+
+/** The paid lessons a plan opens, by course category. Says so when it opens none: buyers must not have to guess. */
+export function describeLearning(learning: PlanLearning | undefined, categoryName: (id: string) => string | undefined): string {
+  if (!learning || learning.scope === 'NONE') return 'Paid lessons are not included';
+  if (learning.scope === 'ALL') return 'Every lesson in every course';
+  const names = learning.categoryIds.map(categoryName).filter((n): n is string => n !== undefined);
+  if (names.length === learning.categoryIds.length && names.length > 0) return `Lessons in ${names.join(', ')}`;
+  return `Lessons in ${learning.categoryIds.length} ${learning.categoryIds.length === 1 ? 'category' : 'categories'}`;
 }
 
 /** What a plan covers in a few words. */

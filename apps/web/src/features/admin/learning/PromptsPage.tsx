@@ -67,7 +67,7 @@ export function PromptsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Prompts · ${categoryName} · Leenex Labs`}</title>
+      <title>{`Prompts · ${categoryName} · Edubito`}</title>
       <Breadcrumbs
         items={[
           { label: 'Learning', to: '/admin/learning' },

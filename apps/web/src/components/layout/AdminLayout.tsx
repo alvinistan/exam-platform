@@ -15,9 +15,11 @@ import {
   KeyRound,
   Library,
   Network,
+  Palette,
   PenLine,
   Receipt,
   Search,
+  Settings2,
   Users,
   Target,
 } from 'lucide-react';
@@ -35,7 +37,7 @@ export function AdminLayout() {
       isActive ? 'bg-primary-soft font-semibold text-primary-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
     );
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-4 py-8 sm:px-8 md:flex-row">
+    <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8 sm:px-8 md:flex-row">
       <aside className="md:w-56 md:flex-none">
         <p className="px-3 pb-2 text-xs font-bold tracking-wider text-muted uppercase">Administration</p>
         <nav aria-label="Administration" className="flex flex-row flex-wrap gap-1 md:flex-col">
@@ -92,6 +94,12 @@ export function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/promotions" className={linkClass}>
             <Gift aria-hidden="true" className="size-4" /> Promotions
+          </NavLink>
+          <NavLink to="/admin/appearance" className={linkClass}>
+            <Palette aria-hidden="true" className="size-4" /> Appearance
+          </NavLink>
+          <NavLink to="/admin/keys" className={linkClass}>
+            <Settings2 aria-hidden="true" className="size-4" /> Sign-in &amp; payment keys
           </NavLink>
           <NavLink to="/admin/users" className={linkClass}>
             <Users aria-hidden="true" className="size-4" /> Users

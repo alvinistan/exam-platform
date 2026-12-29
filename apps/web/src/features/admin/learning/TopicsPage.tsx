@@ -66,7 +66,7 @@ export function TopicsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <title>{`Topics · ${title} · Leenex Labs`}</title>
+      <title>{`Topics · ${title} · Edubito`}</title>
       <Breadcrumbs
         items={[
           { label: 'Learning', to: '/admin/learning' },

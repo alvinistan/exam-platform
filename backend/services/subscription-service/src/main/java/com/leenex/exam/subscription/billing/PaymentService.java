@@ -24,8 +24,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,19 +43,19 @@ public class PaymentService {
     private final Plans plans;
     private final Payments payments;
     private final Pricing pricing;
-    private final SubscriptionProperties.Payments settings;
-    private final String provider;
+    private final SubscriptionProperties.Payments environment;
+    private final PaymentSettings settings;
     private final AuditLog audit;
     private final JsonMapper json;
     private final Clock clock;
 
     public PaymentService(Plans plans, Payments payments, Pricing pricing, SubscriptionProperties properties,
-                          AuditLog audit, JsonMapper json, Clock clock, Environment environment) {
+                          PaymentSettings settings, AuditLog audit, JsonMapper json, Clock clock) {
         this.plans = plans;
         this.payments = payments;
         this.pricing = pricing;
-        this.settings = properties.payments();
-        this.provider = settings.effectiveProvider(environment.acceptsProfiles(Profiles.of("prod")));
+        this.environment = properties.payments();
+        this.settings = settings;
         this.audit = audit;
         this.json = json;
         this.clock = clock;
@@ -65,7 +63,7 @@ public class PaymentService {
 
     /** PAYHERE, TEST, or NONE when paid checkout is off. */
     public String provider() {
-        return provider;
+        return settings.inUse().provider();
     }
 
     // --- checkout -----------------------------------------------------------------------------------------------------
@@ -167,13 +165,14 @@ public class PaymentService {
     }
 
     private Checkout checkoutFor(Transaction tx, Customer customer) {
-        String base = settings.publicBaseUrl().toString().replaceAll("/+$", "");
+        String base = environment.publicBaseUrl().toString().replaceAll("/+$", "");
         if ("FREE".equals(tx.provider())) {
             return new Checkout(tx.id(), tx.provider(), tx.status(), URI.create(base + "/checkout/return?tx=" + tx.id()),
                     "GET", Map.of());
         }
-        if ("NONE".equals(provider)) {
-            // Started before payments were switched off.
+        PaymentSettings.InUse now = settings.inUse();
+        if (!now.provider().equals(tx.provider())) {
+            // Started before payments were switched off, or changed from the test stand-in to PayHere.
             throw paymentsOff();
         }
         if ("TEST".equals(tx.provider())) {
@@ -183,7 +182,7 @@ public class PaymentService {
         if (customer == null) {
             throw Requests.invalid("customer", "PayHere needs your name, email, phone and address");
         }
-        SubscriptionProperties.PayHere payhere = settings.payhere();
+        SubscriptionProperties.PayHere payhere = now.payhere();
         Map<String, String> f = new LinkedHashMap<>();
         f.put("merchant_id", payhere.merchantId());
         f.put("return_url", base + "/checkout/return?tx=" + tx.id());
@@ -216,14 +215,13 @@ public class PaymentService {
      * or isn't for this merchant.
      */
     public Notification verifyPayHere(Map<String, String> p) {
-        SubscriptionProperties.PayHere payhere = settings.payhere();
-        if (!settings.payHere() || payhere.merchantId() == null || !payhere.merchantId().equals(p.get("merchant_id"))) {
-            return null;
-        }
         String orderId = p.getOrDefault("order_id", "");
-        String expected = PayHereSigner.notificationSignature(payhere.merchantId(), orderId, p.getOrDefault("payhere_amount", ""),
-                p.getOrDefault("payhere_currency", ""), p.getOrDefault("status_code", ""), payhere.merchantSecret());
-        if (!PayHereSigner.matches(expected, p.get("md5sig"))) {
+        boolean genuine = settings.accepted().stream()
+                .filter(m -> m.merchantId() != null && m.merchantId().equals(p.get("merchant_id")))
+                .anyMatch(m -> PayHereSigner.matches(PayHereSigner.notificationSignature(m.merchantId(), orderId,
+                        p.getOrDefault("payhere_amount", ""), p.getOrDefault("payhere_currency", ""),
+                        p.getOrDefault("status_code", ""), m.merchantSecret()), p.get("md5sig")));
+        if (!genuine) {
             return null;
         }
         Outcome outcome = Outcome.fromPayHere(p.get("status_code"));

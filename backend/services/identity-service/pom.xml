@@ -12,7 +12,15 @@
 
     <artifactId>identity-service</artifactId>
     <name>identity-service</name>
-    <description>Google sign-in, platform tokens, users, roles and account status. Owns the "identity" database.</description>
+    <description>Sign-in with Google, Apple or email, platform tokens, users, roles and account status. Owns the "identity" database.</description>
+
+    <dependencies>
+        <!-- Registration and password links (ADR-024). The server is chosen in Admin, so nothing is auto-configured. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+    </dependencies>
 
     <build>
         <finalName>identity-service</finalName>

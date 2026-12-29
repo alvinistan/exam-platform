@@ -76,28 +76,54 @@ describe('my progress', () => {
     });
     renderRoute('/progress');
     expect(await screen.findByRole('heading', { level: 2, name: 'O/L Science Revision' })).toBeInTheDocument();
-    const table = await screen.findByRole('table', { name: 'Your level and accuracy on each topic' });
+    const table = await screen.findByRole('table', { name: 'Practice accuracy and difficulty on each topic' });
     const electricity = within(table).getByRole('row', { name: /Electricity/ });
     expect(electricity).toHaveTextContent('Easy');
     expect(electricity).toHaveTextContent('down');
-    expect(electricity).toHaveTextContent('Needs work');
+    expect(electricity).toHaveTextContent('Revisit');
     expect(within(table).getByRole('row', { name: /Human Body/ })).toHaveTextContent('Strong');
 
     // The fixture exam offers Practice and Mock, not the Adaptive exam, so weak topics go to Practice.
-    expect(await screen.findByRole('link', { name: /Practise these topics/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Practise this topic again' })).toHaveAttribute(
       'href',
       '/exams/nursing-licensure/start/practice?topics=t1',
     );
-    expect(screen.getByRole('link', { name: /^Practice on .+: 50%$/ })).toHaveAttribute('href', '/attempts/a1');
+    const finished = screen.getByRole('list', { name: 'Finished sessions, newest first' });
+    expect(within(finished).getAllByRole('listitem')[0]).toHaveTextContent(/Adaptive Practice.*10 questions70%/);
+    expect(within(finished).getByRole('link', { name: /^Review Topic Practice of .+, 50%$/ })).toHaveAttribute('href', '/attempts/a1');
+    // one session of each kind is a list, not a trend
+    expect(screen.queryByRole('list', { name: /scores, oldest first/ })).toBeNull();
 
     await userEvent.selectOptions(screen.getByLabelText('Exam'), 'e2');
     expect(await screen.findByText(/No marked answers yet/)).toBeInTheDocument();
   });
 
+  it('charts scores only against sessions of the same kind, and shows how many answers a figure rests on', async () => {
+    const session = (n: number, mode: string, percent: number) => ({ attemptId: `s${n}`, mode, finishedAt: `2026-10-2${n}T08:00:00Z`, percent, questions: 10 });
+    mockApi({
+      ...signedIn(),
+      'GET /api/progress/exams': () => jsonResponse(exams.slice(0, 1)),
+      'GET /api/progress/exams/e1': () =>
+        jsonResponse({
+          ...science,
+          topics: [topic('t3', 'Light', { answered: 3, correct: 1, recentAccuracy: 33, status: 'NOT_ENOUGH' })],
+          focus: [],
+          sessions: [session(1, 'PRACTICE', 40), session(2, 'MOCK', 90), session(3, 'PRACTICE', 50), session(4, 'PRACTICE', 60)],
+        }),
+      'GET /api/exams/by-slug/nursing-licensure': () => jsonResponse(examDetail({ id: 'e1' })),
+    });
+    renderRoute('/progress');
+    const chart = await screen.findByRole('list', { name: 'Topic Practice scores, oldest first' });
+    expect(within(chart).getAllByRole('listitem').map((li) => li.textContent?.slice(0, 3))).toEqual(['40%', '50%', '60%']);
+    const light = within(screen.getByRole('table')).getByRole('row', { name: /Light/ });
+    expect(light).toHaveTextContent('33% of 3');
+    expect(light).toHaveTextContent('More practice needed');
+  });
+
   it('explains what will appear before the first answer', async () => {
     mockApi({ ...signedIn(), 'GET /api/progress/exams': () => jsonResponse([]) });
     renderRoute('/progress');
-    expect(await screen.findByText('Your progress appears here')).toBeInTheDocument();
+    expect(await screen.findByText('No practice history yet')).toBeInTheDocument();
   });
 
   it('preselects the topics a progress link asks for on the start page', async () => {

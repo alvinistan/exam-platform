@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Flag, LayoutGrid } from 'lucide-react';
+import { Check, Flag, LayoutGrid } from 'lucide-react';
 import { Alert, Badge, Button, Card, Dialog } from '@/components/ui';
 import { modeLabels } from '@/features/exams/api';
 import { QuestionView } from '@/features/questions/QuestionView';
@@ -103,7 +103,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-      <title>{`${modeLabels.MOCK} · ${attempt.examTitle} · Leenex Labs`}</title>
+      <title>{`${modeLabels.MOCK} · ${attempt.examTitle} · Edubito`}</title>
       <header className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-bg/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-primary-ink">{modeLabels.MOCK}</p>
@@ -111,7 +111,10 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
         </div>
         <div className="flex items-center gap-2">
           {secondsLeft !== null && <Countdown seconds={secondsLeft} />}
-          <Button onClick={() => setReviewing(true)}>Submit…</Button>
+          <Button aria-label="Review and submit" onClick={() => setReviewing(true)}>
+            <span className="sm:hidden">Submit</span>
+            <span className="hidden sm:inline">Review and submit</span>
+          </Button>
         </div>
       </header>
 
@@ -128,7 +131,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
               Question {index + 1} of {total}
             </span>
             <span className="text-muted">
-              {answered} answered · {flagged.length} flagged
+              {answered} answered · {total - answered} unanswered · {flagged.length} flagged
             </span>
             <Button
               variant="secondary"
@@ -163,13 +166,16 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
               number={index + 1}
               onSelect={(labels) => save.mutate({ position: question.position, selected: labels })}
             />
-            {question.answered && (
-              <div>
+            <div className="flex min-h-9 flex-wrap items-center gap-3">
+              {question.answered && (
                 <Button variant="ghost" size="sm" onClick={() => save.mutate({ position: question.position, selected: [] })}>
                   Clear my answer
                 </Button>
-              </div>
-            )}
+              )}
+              <span role="status" className="text-[14px] text-muted">
+                {save.isPending ? 'Saving…' : save.isSuccess && save.variables.position === question.position ? 'Saved' : ''}
+              </span>
+            </div>
             {save.isError && !timedOut && (
               <Alert tone="error" title="Your last answer wasn’t saved">
                 <p>Check your connection and choose it again.</p>
@@ -202,7 +208,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
       <Dialog
         open={reviewing}
         onClose={() => setReviewing(false)}
-        title="Submit your mock exam?"
+        title="Review and submit"
         description={`${answered} of ${total} answered. You can’t change answers after submitting.`}
         footer={
           <>
@@ -210,7 +216,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
               Back to the paper
             </Button>
             <Button loading={finish.isPending} onClick={() => finish.mutate()}>
-              Submit
+              Submit answers
             </Button>
           </>
         }
@@ -218,7 +224,7 @@ export function MockPlayer({ attempt }: { attempt: Attempt }) {
         <div className="flex flex-col gap-3 text-[14.5px]">
           {unanswered.length > 0 && (
             <Jump
-              label={`Not answered (${unanswered.length})`}
+              label={`Unanswered (${unanswered.length})`}
               questions={unanswered}
               all={attempt.questions}
               onPick={(i) => {
@@ -267,7 +273,7 @@ function QuestionMap({
               type="button"
               onClick={() => onPick(i)}
               aria-current={i === current ? 'step' : undefined}
-              aria-label={`Question ${i + 1}, ${q.answered ? 'answered' : 'not answered'}${q.flagged ? ', flagged' : ''}`}
+              aria-label={`Question ${i + 1}, ${q.answered ? 'answered' : 'unanswered'}${q.flagged ? ', flagged' : ''}`}
               className={cn(
                 'relative grid size-11 place-items-center rounded-md border text-[14.5px] font-bold tabular-nums transition-colors',
                 q.answered ? 'border-primary bg-primary-soft text-primary-ink' : 'border-border-strong bg-surface text-ink-2',
@@ -275,6 +281,7 @@ function QuestionMap({
               )}
             >
               {i + 1}
+              {q.answered && <Check aria-hidden="true" className="absolute right-0.5 bottom-0.5 size-3" />}
               {q.flagged && (
                 <Flag aria-hidden="true" className="absolute -top-1.5 -right-1.5 size-3.5 fill-warning text-warning" />
               )}
@@ -284,10 +291,13 @@ function QuestionMap({
       </ol>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
         <li className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-3 rounded-sm border border-primary bg-primary-soft" /> Answered
+          <span aria-hidden="true" className="grid size-3.5 place-items-center rounded-sm border border-primary bg-primary-soft">
+            <Check className="size-2.5 text-primary-ink" />
+          </span>{' '}
+          Answered
         </li>
         <li className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-3 rounded-sm border border-border-strong bg-surface" /> Not answered
+          <span aria-hidden="true" className="size-3 rounded-sm border border-border-strong bg-surface" /> Unanswered
         </li>
         <li className="flex items-center gap-1.5">
           <Flag aria-hidden="true" className="size-3 fill-warning text-warning" /> Flagged

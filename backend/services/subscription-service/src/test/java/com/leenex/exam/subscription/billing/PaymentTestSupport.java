@@ -52,6 +52,7 @@ abstract class PaymentTestSupport {
         registry.add("subscription.service-client.client-secret", () -> "unused");
         registry.add("subscription.payments.public-base-url", () -> "https://exams.example.lk");
         registry.add("subscription.payments.sweep-initial-delay", () -> "1h");
+        registry.add("subscription.payments.saved.key-dir", () -> "./target/test-keys");
     }
 
     static final String ADMIN = TestTokens.admin(UUID.randomUUID());

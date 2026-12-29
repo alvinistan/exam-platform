@@ -15,30 +15,32 @@ afterEach(() => {
   clearSession();
 });
 
+const googleOnly = { 'GET /api/auth/options': () => jsonResponse({ google: true, apple: false, password: false }) };
+
 describe('signed out', () => {
   it('offers "Sign in", which goes to Google and returns to the current page', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/exams/ielts-academic?mode=mock');
     await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-    expect(session.startSignIn).toHaveBeenCalledOnce();
+    await waitFor(() => expect(session.startSignIn).toHaveBeenCalledOnce());
   });
 
   it('sends visitors to sign-in from pages that need an account, remembering where they were', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/account');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Leenex Labs' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Edubito' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
     expect(session.startSignIn).toHaveBeenCalledWith('/account');
   });
 
   it('explains why a sign-in failed', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/signin?error=suspended');
     expect(await screen.findByRole('alert')).toHaveTextContent('Your account is suspended');
   });
 
   it('never returns to another site after sign-in', async () => {
-    mockApi({});
+    mockApi(googleOnly);
     renderRoute('/signin?returnTo=//evil.example');
     await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
     expect(session.startSignIn).toHaveBeenCalledWith('/');
@@ -48,12 +50,13 @@ describe('signed out', () => {
 describe('signed in', () => {
   it('restores the session on load and shows the account menu', async () => {
     mockApi(signedIn());
-    renderRoute('/');
+    // not "/": its redirect to the dashboard closes the menu if it lands after the click
+    renderRoute('/learn');
     const menuButton = await screen.findByRole('button', { name: /Amaya Perera/ });
     await userEvent.click(menuButton);
     expect(menuButton).toHaveAttribute('aria-expanded', 'true');
     const nav = screen.getByRole('navigation', { name: 'Account' });
-    expect(within(nav).getByRole('link', { name: 'Your account' })).toHaveAttribute('href', '/account');
+    expect(within(nav).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
     expect(within(nav).queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
   });
 
@@ -142,6 +145,6 @@ describe('account page', () => {
     expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(true));
-    expect(await screen.findByRole('heading', { level: 1, name: /Practise smarter/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Learn the concepts/ })).toBeInTheDocument();
   });
 });

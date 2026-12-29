@@ -21,9 +21,12 @@ export function RichContent({ html, text, as: Tag = 'div', className, id }: Rich
   useEffect(() => {
     if (!hasMath(content)) return;
     let cancelled = false;
-    void loadRenderer().then((render) => {
-      if (!cancelled && ref.current) render(ref.current, { ...KATEX_OPTIONS, delimiters: MATH_DELIMITERS });
-    });
+    loadRenderer().then(
+      (render) => {
+        if (!cancelled && ref.current) render(ref.current, { ...KATEX_OPTIONS, delimiters: MATH_DELIMITERS });
+      },
+      () => undefined, // the formula's source stays readable
+    );
     return () => {
       cancelled = true;
     };
@@ -41,5 +44,9 @@ function loadRenderer(): Promise<Render> {
     import('katex/contrib/mhchem'), // \ce{…} for chemistry
     import('katex/dist/katex.min.css'),
   ]).then(([m]) => m.default);
+  // a failed download isn't remembered: the next question tries again
+  renderer.catch(() => {
+    renderer = null;
+  });
   return renderer;
 }

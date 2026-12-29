@@ -1,7 +1,8 @@
 /*
- * Leenex Labs design tokens — Direction A "Focused & Calm" (Phase 2 design system v0.2).
- * Every colour, radius and shadow used by components comes from this file. Contrast ratios were checked in Phase 2:
- * ink on surface 16.9:1, muted on surface 7.8:1, primary on white 7.0:1, all semantic inks ≥ 6:1 on their soft fills.
+ * Edubito design tokens: the "Academic Clarity" system (design review of 28 Dec 2026) in the owner's blue (29 Dec 2026).
+ * Every colour, radius and shadow used by components comes from this file. Contrast on the fills they are used with:
+ * ink on surface 13.6:1, muted on surface 6.1:1, primary on white 7.0:1, info on white 7.1:1, warning ink 4.7:1 on its
+ * soft fill, success and danger inks about 6:1 on theirs. tokens.test.ts keeps the text pairs at 4.5:1 or more.
  */
 @import 'tailwindcss';
 @import '@fontsource-variable/figtree';
@@ -9,46 +10,53 @@
 @theme {
   --font-sans: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
 
-  --color-ink: #14181f;
-  --color-ink-2: #333a45;
-  --color-muted: #4a5361;
-  --color-subtle: #6b7380;
+  --color-ink: #163047;
+  --color-ink-2: #33495d;
+  --color-muted: #526479;
+  --color-subtle: #5b6c80;
 
-  --color-bg: #f6f7f9;
+  --color-bg: #f3f5f9;
   --color-surface: #ffffff;
-  --color-surface-2: #eef0f4;
-  --color-border: #dde1e7;
-  --color-border-strong: #c9cfd8;
+  --color-surface-2: #eaedf5;
+  --color-border: #d9deea;
+  --color-border-strong: #bcc4d6;
 
   --color-primary: #0b3efb;
-  --color-primary-hover: #0a35d6;
-  --color-primary-soft: #e6ecff;
-  --color-primary-ink: #0a2fb8;
+  --color-primary-hover: #0932c9;
+  --color-primary-soft: #e7ecff;
+  --color-primary-ink: #0932c9;
 
-  --color-brand-cyan: #17d2fc;
-  --color-brand-violet: #7741fb;
-  --color-brand-pink: #eb8dfc;
+  /* Supporting blue: the focus ring, information messages, and what a plan opens. */
+  --color-info: #2456a6;
+  --color-info-soft: #e9f0fa;
+  --color-info-border: #c5d6ee;
+  --color-info-ink: #1d4789;
+  /* Decorative only: too light for text on white. */
+  --color-accent: #f2b663;
 
-  --color-success: #17803d;
-  --color-success-soft: #e7f5ec;
-  --color-success-ink: #126a32;
-  --color-danger: #c2312c;
-  --color-danger-soft: #fbeaea;
-  --color-danger-ink: #a12520;
-  --color-warning: #9a6200;
-  --color-warning-soft: #fdf3de;
-  --color-warning-ink: #7a4d00;
-  --color-premium: #7741fb;
-  --color-premium-hover: #6a35e8;
-  --color-premium-soft: #f1eaff;
-  --color-premium-ink: #5321c4;
+  --color-success: #14663c;
+  --color-success-soft: #e8f5ec;
+  --color-success-ink: #14663c;
+  --color-danger: #a92c38;
+  --color-danger-soft: #fdecef;
+  --color-danger-ink: #a92c38;
+  --color-warning: #a65a12;
+  --color-warning-soft: #fff4df;
+  --color-warning-ink: #a65a12;
+  --color-premium: #2456a6;
+  --color-premium-hover: #1d4789;
+  --color-premium-soft: #e9f0fa;
+  --color-premium-ink: #1d4789;
 
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
+  /* Admin → Appearance changes these two, and the colours above, while the site runs (features/appearance/theme.ts). */
+  --radius-button: 10px;
+  --container-page: 1200px;
 
-  --shadow-card: 0 1px 2px rgb(20 24 31 / 0.05), 0 6px 20px rgb(20 24 31 / 0.05);
-  --shadow-raised: 0 2px 6px rgb(20 24 31 / 0.08), 0 18px 40px rgb(20 24 31 / 0.1);
+  --shadow-card: 0 1px 2px rgb(22 48 71 / 0.05);
+  --shadow-raised: 0 1px 3px rgb(22 48 71 / 0.08), 0 8px 24px rgb(22 48 71 / 0.1);
 
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
   @keyframes shimmer {
@@ -65,6 +73,12 @@
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /* Phones: keep what has keyboard focus clear of the bottom bar. */
+  @media (width < 40rem) {
+    html:has([data-bottom-nav]) {
+      scroll-padding-bottom: 5.5rem;
+    }
+  }
   body {
     @apply bg-bg font-sans text-base/normal text-ink antialiased;
   }
@@ -76,14 +90,19 @@
   p a {
     @apply underline underline-offset-2;
   }
-  /* One focus ring everywhere: white gap + 2px primary, visible on any background. */
+  /* One focus ring everywhere: white gap + 2px supporting blue, visible on any background. */
   :focus-visible {
     outline: none;
     box-shadow:
       0 0 0 3px #ffffff,
-      0 0 0 5px var(--color-primary);
+      0 0 0 5px var(--color-info);
     border-radius: var(--radius-sm);
   }
+}
+
+/* While a page loads, the footer waits below the screen instead of jumping down when the content arrives. */
+#main:has([aria-busy='true'], .animate-shimmer) {
+  min-height: 100dvh;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -145,6 +164,14 @@
   .lesson-body h5,
   .lesson-body h6 {
     font-weight: 700;
+  }
+  .lesson-body h4 {
+    font-size: 1.15em;
+    line-height: 1.35;
+    margin-top: 1.5em;
+  }
+  .lesson-body > :first-child {
+    margin-top: 0;
   }
   .lesson-body ul {
     list-style: disc;

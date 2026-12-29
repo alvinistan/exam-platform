@@ -19,7 +19,7 @@ import org.springframework.stereotype.Repository;
 public class UserRepository {
 
     private static final String SELECT = """
-            SELECT u.id, u.google_subject, u.email, u.display_name, u.photo_url, u.status, u.preferences::text AS prefs,
+            SELECT u.id, u.google_subject, u.apple_subject, u.password_hash, u.email, u.display_name, u.photo_url, u.status, u.preferences::text AS prefs,
                    u.created_at, u.last_login_at, u.version,
                    ARRAY(SELECT r.role FROM user_role r WHERE r.user_id = u.id ORDER BY r.role) AS roles
             FROM app_user u
@@ -42,6 +42,58 @@ public class UserRepository {
 
     public Optional<UserRecord> findByGoogleSubject(String subject) {
         return jdbc.sql(SELECT + " WHERE u.google_subject = :sub").param("sub", subject).query(UserRepository::map).optional();
+    }
+
+    public Optional<UserRecord> findByAppleSubject(String subject) {
+        return jdbc.sql(SELECT + " WHERE u.apple_subject = :sub").param("sub", subject).query(UserRepository::map).optional();
+    }
+
+    /** Emails are case-insensitive. */
+    public Optional<UserRecord> findByEmail(String email) {
+        return jdbc.sql(SELECT + " WHERE u.email = CAST(:email AS citext)").param("email", email)
+                .query(UserRepository::map).optional();
+    }
+
+    /** Adds another way into an account whose email the provider has verified. */
+    public void linkGoogle(UUID id, String subject) {
+        jdbc.sql("UPDATE app_user SET google_subject = :sub, updated_at = now() WHERE id = :id AND google_subject IS NULL")
+                .param("id", id).param("sub", subject).update();
+    }
+
+    public void linkApple(UUID id, String subject) {
+        jdbc.sql("UPDATE app_user SET apple_subject = :sub, updated_at = now() WHERE id = :id AND apple_subject IS NULL")
+                .param("id", id).param("sub", subject).update();
+    }
+
+    public void setPassword(UUID id, String hash) {
+        jdbc.sql("""
+                UPDATE app_user SET password_hash = :hash, password_set_at = now(), last_login_at = now(), updated_at = now()
+                WHERE id = :id
+                """).param("id", id).param("hash", hash).update();
+    }
+
+    public void touchLogin(UUID id) {
+        jdbc.sql("UPDATE app_user SET last_login_at = now(), updated_at = now() WHERE id = :id").param("id", id).update();
+    }
+
+    public void insertApple(UUID id, String appleSubject, String email, String displayName) {
+        jdbc.sql("""
+                INSERT INTO app_user (id, apple_subject, email, display_name, last_login_at)
+                VALUES (:id, :sub, :email, :name, now())
+                """).param("id", id).param("sub", appleSubject).param("email", email).param("name", displayName).update();
+    }
+
+    public void insertWithPassword(UUID id, String email, String displayName, String hash, OffsetDateTime ageConfirmedAt) {
+        jdbc.sql("""
+                INSERT INTO app_user (id, email, display_name, password_hash, password_set_at, age_confirmed_at, last_login_at)
+                VALUES (:id, :email, :name, :hash, now(), :age, now())
+                """).param("id", id).param("email", email).param("name", displayName).param("hash", hash)
+                .param("age", ageConfirmedAt).update();
+    }
+
+    /** Whether anyone signs in with Apple; their identifiers belong to one Apple developer team. */
+    public boolean anyoneUsesApple() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM app_user WHERE apple_subject IS NOT NULL)").query(Boolean.class).single();
     }
 
     public void insert(UUID id, String googleSubject, String email, String displayName, String photoUrl) {
@@ -93,13 +145,15 @@ public class UserRepository {
     public void anonymise(UUID id) {
         jdbc.sql("""
                 UPDATE app_user
-                SET status = 'DELETED', google_subject = 'deleted:' || id, email = 'deleted+' || id || '@invalid',
+                SET status = 'DELETED', google_subject = 'deleted:' || id, apple_subject = NULL,
+                    password_hash = NULL, password_set_at = NULL, age_confirmed_at = NULL, email = 'deleted+' || id || '@invalid',
                     display_name = 'Deleted user', photo_url = NULL, preferences = '{}'::jsonb,
                     deleted_at = now(), updated_at = now(), version = version + 1
                 WHERE id = :id
                 """)
                 .param("id", id).update();
         jdbc.sql("DELETE FROM user_role WHERE user_id = :id").param("id", id).update();
+        jdbc.sql("DELETE FROM email_link WHERE user_id = :id").param("id", id).update();
     }
 
     public void addRole(UUID userId, String role, UUID grantedBy) {
@@ -191,6 +245,8 @@ public class UserRepository {
         return new UserRecord(
                 rs.getObject("id", UUID.class),
                 rs.getString("google_subject"),
+                rs.getString("apple_subject"),
+                rs.getString("password_hash"),
                 rs.getString("email"),
                 rs.getString("display_name"),
                 rs.getString("photo_url"),

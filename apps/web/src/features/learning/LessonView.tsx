@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowLeft, ArrowRight, ChevronDown, Lock } from 'lucide-react';
-import { Alert, Badge, buttonClasses, Skeleton } from '@/components/ui';
+import { Alert, Badge, buttonClasses, SelectField, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api/problem';
 import { LessonContent } from './LessonContent';
 import { PageProgress, PracticePanel, TopicActions } from './ProgressControls';
+import { plainTitle } from './courses';
+import { firstResource, grouped, resourceIntro, resourceName } from './resources';
 import { SectionIcon } from './SectionIcon';
 import {
   updatedSinceRead,
@@ -54,6 +56,12 @@ export function LessonView({
   const student = page.preview ? null : page.subtopic.id;
   const [params, setParams] = useSearchParams();
   const requested = page.sections.find((s) => s.key === params.get('section'));
+  // Students choose among what has content; the rest is named once, not offered as empty pages. An address that asks
+  // for an empty section still opens it and says so. Administrators previewing see every section.
+  const has = (s: PageSection) => page.preview || s.topics.length > 0 || s.id === requested?.id;
+  const sections = page.sections.filter(has);
+  const missing = page.sections.filter((s) => !sections.includes(s));
+  const openFirst = firstResource(sections, requested?.id, page.display.defaultExpandedSectionId)?.id ?? null;
   const scrollTo = page.display.mode === 'SCROLL' ? requested?.key : undefined;
   useEffect(() => {
     if (scrollTo) document.getElementById(`section-${scrollTo}`)?.scrollIntoView();
@@ -63,13 +71,12 @@ export function LessonView({
     <div className="flex flex-col gap-6">
       {breadcrumb}
       <header className="flex flex-col gap-2">
-        {level && <p className="text-xs font-bold tracking-wider text-muted uppercase">{level.name}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-extrabold tracking-tight">{page.subtopic.title}</h1>
+          <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-balance sm:text-[32px]">{plainTitle(page.subtopic.title)}</h1>
           {page.chapter.free && <Badge tone="free">Free</Badge>}
           {locked && (
             <Badge tone="premium">
-              <Lock aria-hidden="true" className="size-3.5" /> Locked
+              <Lock aria-hidden="true" className="size-3.5" /> {page.reason === 'UNAVAILABLE' ? 'Locked' : 'Plan required'}
             </Badge>
           )}
         </div>
@@ -82,18 +89,18 @@ export function LessonView({
           {page.reason !== 'UNAVAILABLE' && (
             <p className="mt-2">
               <Link to="/plans" className={buttonClasses('primary', 'sm')}>
-                See plans
+                View eligible plans
               </Link>
             </p>
           )}
         </Alert>
       )}
-      {page.sections.length === 0 ? (
-        <p className="text-muted">Nothing to show here yet.</p>
+      {sections.length === 0 ? (
+        <p className="text-muted">Resources for this topic are not yet available.</p>
       ) : page.display.mode === 'TABS' ? (
         <TabsLayout
-          sections={page.sections}
-          selected={requested?.id ?? page.display.defaultExpandedSectionId}
+          sections={sections}
+          selected={openFirst}
           onSelect={(s) => {
             const next = new URLSearchParams(params);
             next.set('section', s.key);
@@ -105,15 +112,18 @@ export function LessonView({
         />
       ) : page.display.mode === 'ACCORDION' ? (
         <AccordionLayout
-          sections={page.sections}
+          sections={sections}
           singleOpen={page.display.accordionSingleOpen}
-          openFirst={requested?.id ?? page.display.defaultExpandedSectionId}
+          openFirst={openFirst}
           locked={locked}
           sectionPath={sectionPath}
           student={student}
         />
       ) : (
-        <ScrollLayout sections={page.sections} locked={locked} sectionPath={sectionPath} student={student} />
+        <ScrollLayout sections={sections} locked={locked} sectionPath={sectionPath} student={student} />
+      )}
+      {sections.length > 0 && missing.length > 0 && (
+        <p className="text-[14.5px] text-muted">Not yet available for this topic: {missing.map(resourceName).join(', ')}.</p>
       )}
       {!page.preview && <PracticePanel nodeId={page.subtopic.id} />}
       {(page.previous || page.next) && (
@@ -125,8 +135,8 @@ export function LessonView({
             <Link to={linkFor(page.previous)} className="flex items-center gap-2 font-semibold no-underline">
               <ArrowLeft aria-hidden="true" className="size-4" />
               <span>
-                <span className="block text-xs font-normal text-muted">Previous</span>
-                {page.previous.title}
+                <span className="block text-xs font-normal text-muted">Previous topic</span>
+                {plainTitle(page.previous.title)}
               </span>
             </Link>
           ) : (
@@ -135,8 +145,8 @@ export function LessonView({
           {page.next && (
             <Link to={linkFor(page.next)} className="flex items-center gap-2 text-right font-semibold no-underline">
               <span>
-                <span className="block text-xs font-normal text-muted">Next</span>
-                {page.next.title}
+                <span className="block text-xs font-normal text-muted">Next topic</span>
+                {plainTitle(page.next.title)}
               </span>
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
@@ -162,7 +172,7 @@ function Topics({
 }) {
   const topics = section.topics;
   const lessons = useSectionLessons(sectionPath(section.id), !locked && topics.length > 0);
-  if (topics.length === 0) return <p className="text-muted">No topics in this section yet.</p>;
+  if (topics.length === 0) return <p className="text-muted">This resource is not yet available.</p>;
   if (locked) return <TopicTitles topics={topics} />;
   if (lessons.isPending) return <Skeleton className="h-32 w-full" />;
   if (lessons.isError) {
@@ -178,11 +188,13 @@ function Topics({
     );
   }
   const { preview, media } = lessons.data;
+  const intro = resourceIntro(section.key);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-[720px] flex-col gap-10">
+      {intro && lessons.data.topics.some((t) => t.lesson) && <p className="-mb-4 text-[15px] text-muted">{intro}</p>}
       {lessons.data.topics.map((t) => (
-        <article key={t.id} aria-labelledby={`topic-${t.id}`} className="flex flex-col gap-2">
-          <h3 id={`topic-${t.id}`} className="flex flex-wrap items-center gap-2 text-lg font-bold">
+        <article key={t.id} aria-labelledby={`topic-${t.id}`} className="flex flex-col gap-3">
+          <h3 id={`topic-${t.id}`} className="flex scroll-mt-24 flex-wrap items-center gap-2 text-[22px] leading-snug font-bold">
             {t.title}
             {preview && t.lesson && t.lesson.status !== 'PUBLISHED' && (
               <Badge tone="warning">
@@ -193,7 +205,7 @@ function Topics({
             {student && updatedSinceRead(t) && <Badge tone="primary">Updated since you read it</Badge>}
             {student && t.completedVersion !== null && !updatedSinceRead(t) && (
               <Badge tone="free">
-                <span className="sr-only">Topic </span>Done
+                <span className="sr-only">Lesson </span>Completed
               </Badge>
             )}
           </h3>
@@ -204,7 +216,7 @@ function Topics({
               {student && <TopicActions nodeId={student} topic={t} />}
             </>
           ) : (
-            <p className="text-[13px] text-muted">The lesson for this topic is being written.</p>
+            <p className="text-[15px] text-muted">This lesson is not yet available.</p>
           )}
         </article>
       ))}
@@ -227,7 +239,7 @@ function TopicTitles({ topics }: { topics: PageTopic[] }) {
   );
 }
 
-/** Sections one after another, with a section index: sticky beside the page on wide screens, chips on narrow ones. */
+/** Sections one after another, with a section index: sticky beside the page on wide screens, one list to choose from on narrow ones. */
 function ScrollLayout({
   sections,
   locked,
@@ -241,47 +253,52 @@ function ScrollLayout({
 }) {
   const anchor = (s: PageSection) => `section-${s.key}`;
   return (
-    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
-      <nav aria-label="Jump to a section" className="-mx-4 overflow-x-auto px-4 lg:hidden">
-        <ul className="flex gap-2 pb-1">
-          {sections.map((s) => (
-            <li key={s.id} className="flex-none">
-              <a
-                href={`#${anchor(s)}`}
-                className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-semibold no-underline"
-              >
-                <SectionIcon iconKey={s.iconKey} className="size-3.5 text-primary" />
-                {s.name}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
+      <ResourceSelect
+        className="lg:hidden"
+        label="Go to"
+        sections={sections}
+        value=""
+        placeholder="Choose a resource"
+        onChange={(s) => {
+          const section = document.getElementById(anchor(s));
+          section?.scrollIntoView();
+          section?.focus({ preventScroll: true });
+        }}
+      />
       <nav aria-label="Sections" className="hidden lg:block">
-        <ol className="sticky top-24 flex flex-col gap-1 border-l border-border">
-          {sections.map((s) => (
-            <li key={s.id}>
-              <a
-                href={`#${anchor(s)}`}
-                className="-ml-px block border-l-2 border-transparent px-3 py-1 text-sm no-underline hover:border-primary"
-              >
-                {s.name}
-              </a>
-            </li>
+        <div className="sticky top-6 flex flex-col gap-4">
+          {grouped(sections).map((g) => (
+            <div key={g.group}>
+              <p className="pb-1 text-[13px] font-bold text-muted">{g.group}</p>
+              <ol className="flex flex-col border-l border-border">
+                {g.sections.map((s) => (
+                  <li key={s.id}>
+                    <a
+                      href={`#${anchor(s)}`}
+                      className="-ml-px block border-l-2 border-transparent px-3 py-1.5 text-[14.5px] no-underline hover:border-primary"
+                    >
+                      {resourceName(s)}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </div>
           ))}
-        </ol>
+        </div>
       </nav>
       <div className="flex flex-col divide-y divide-border">
         {sections.map((s) => (
           <section
             key={s.id}
             id={anchor(s)}
+            tabIndex={-1}
             aria-labelledby={`${anchor(s)}-title`}
-            className="flex scroll-mt-24 flex-col gap-3 py-6 first:pt-0"
+            className="flex scroll-mt-6 focus:shadow-none flex-col gap-3 py-6 first:pt-0"
           >
             <h2 id={`${anchor(s)}-title`} className="flex items-center gap-2 text-xl font-bold">
               <SectionIcon iconKey={s.iconKey} className="size-5 text-primary" />
-              {s.name}
+              {resourceName(s)}
             </h2>
             <Topics section={s} locked={locked} sectionPath={sectionPath} student={student} />
           </section>
@@ -357,7 +374,7 @@ function AccordionLayout({
               >
                 <span className="flex items-center gap-2">
                   <SectionIcon iconKey={s.iconKey} className="size-5 text-primary" />
-                  {s.name}
+                  {resourceName(s)}
                   <span className="text-sm font-normal text-muted">
                     {s.topics.length} {s.topics.length === 1 ? 'topic' : 'topics'}
                   </span>
@@ -405,6 +422,9 @@ function TabsLayout({
   student: string | null;
 }) {
   const current = sections.find((s) => s.id === selected) ?? sections[0];
+  // left to right as drawn: group by group
+  const groups = grouped(sections);
+  const order = groups.flatMap((g) => g.sections);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   if (!current) return null;
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -425,7 +445,7 @@ function TabsLayout({
               : null;
     if (target === null) return;
     e.preventDefault();
-    const s = sections[target];
+    const s = order[target];
     if (!s) return;
     onSelect(s);
     tabs.current[target]?.focus();
@@ -433,49 +453,96 @@ function TabsLayout({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Phones: one row that scrolls sideways. Wider screens: every tab visible, wrapping onto a second line. */}
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
-        <div
-          role="tablist"
-          aria-label="Sections"
-          className="flex min-w-max gap-x-1 border-b border-border sm:min-w-0 sm:flex-wrap"
-        >
-          {sections.map((s, i) => {
-            const active = s.id === current.id;
-            return (
-              <button
-                key={s.id}
-                ref={(el) => {
-                  tabs.current[i] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`tab-${s.key}`}
-                aria-selected={active}
-                aria-controls={`tab-${s.key}-panel`}
-                tabIndex={active ? 0 : -1}
-                onClick={() => onSelect(s)}
-                onKeyDown={(e) => onKey(e, i)}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
-                  active ? 'border-primary text-primary' : 'border-transparent text-ink-2 hover:text-ink'
-                }`}
-              >
-                <SectionIcon iconKey={s.iconKey} className="size-4" />
-                {s.name}
-              </button>
-            );
-          })}
-        </div>
+      {/* Phones: one list. Wider screens: every tab in view, under its group. */}
+      <ResourceSelect className="sm:hidden" label="Resource" sections={sections} value={current.id} onChange={onSelect} />
+      <div role="tablist" aria-label="Sections" className="hidden flex-wrap gap-x-7 gap-y-3 border-b border-border sm:flex">
+        {groups.map((g) => (
+          <div key={g.group} role="presentation" className="flex flex-col">
+            <span aria-hidden="true" className="px-3 text-[13px] font-bold text-muted">
+              {g.group}
+            </span>
+            <div role="presentation" className="flex flex-wrap gap-x-1">
+              {g.sections.map((s) => {
+                const active = s.id === current.id;
+                const i = order.indexOf(s);
+                return (
+                  <button
+                    key={s.id}
+                    ref={(el) => {
+                      tabs.current[i] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${s.key}`}
+                    aria-selected={active}
+                    aria-controls={active ? `tab-${s.key}-panel` : undefined}
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => onSelect(s)}
+                    onKeyDown={(e) => onKey(e, i)}
+                    className={`-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-3 py-2 text-[15px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
+                      active ? 'border-primary text-primary' : 'border-transparent text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    <SectionIcon iconKey={s.iconKey} className="size-4" />
+                    {resourceName(s)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
       <section
         id={`tab-${current.key}-panel`}
         role="tabpanel"
-        aria-labelledby={`tab-${current.key}`}
+        aria-label={resourceName(current)}
         className="flex flex-col gap-3"
       >
-        <h2 className="sr-only">{current.name}</h2>
+        <h2 className="sr-only">{resourceName(current)}</h2>
         <Topics key={current.id} section={current} locked={locked} sectionPath={sectionPath} student={student} />
       </section>
+    </div>
+  );
+}
+
+/** The one resource list on phones, grouped like the tabs. A native list: the easiest thing to use with a thumb. */
+function ResourceSelect({
+  sections,
+  value,
+  label,
+  placeholder,
+  onChange,
+  className,
+}: {
+  sections: PageSection[];
+  value: string;
+  label: string;
+  placeholder?: string;
+  onChange: (s: PageSection) => void;
+  className: string;
+}) {
+  if (sections.length < 2) return null;
+  return (
+    <div className={className}>
+      <SelectField
+        label={label}
+        value={value}
+        onChange={(e) => {
+          const s = sections.find((x) => x.id === e.target.value);
+          if (s) onChange(s);
+        }}
+      >
+        {placeholder && <option value="">{placeholder}</option>}
+        {grouped(sections).map((g) => (
+          <optgroup key={g.group} label={g.group}>
+            {g.sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {resourceName(s)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </SelectField>
     </div>
   );
 }

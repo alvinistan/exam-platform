@@ -135,7 +135,7 @@ function Actions({ primary, secondary }: { primary: { to: string; label: string 
 function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[560px] flex-col gap-6 px-4 py-12 sm:px-8">
-      <title>Payment · Leenex Labs</title>
+      <title>Payment · Edubito</title>
       {children}
     </div>
   );

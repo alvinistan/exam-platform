@@ -290,6 +290,66 @@ paths:
               schema: { type: object, required: [result], properties: { result: { type: string } } }
         '401': { $ref: './common.yaml#/components/responses/Unauthorized' }
         '404': { $ref: './common.yaml#/components/responses/NotFound' }
+  /api/admin/billing/payment-settings:
+    get:
+      tags: [Admin finance]
+      operationId: getPaymentSettings
+      summary: The PayHere details in use, without secrets (ADR-024)
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentSettings' }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    put:
+      tags: [Admin finance]
+      operationId: savePaymentSettings
+      summary: Save PayHere details
+      description: >-
+        An empty secret keeps the saved one, for the same merchant or app only. Sandbox details are refused on a live server.
+        Results of payments begun before the change are accepted with the old details for 48 hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, enabled, sandbox, merchantId]
+              properties:
+                version: { type: integer, description: The version the page was opened with. }
+                enabled: { type: boolean }
+                sandbox: { type: boolean }
+                merchantId: { type: string }
+                merchantSecret: { type: string, writeOnly: true }
+                appId: { type: string, description: For automatic refunds; empty removes the refund key. }
+                appSecret: { type: string, writeOnly: true }
+                check: { type: boolean, description: Ask PayHere first whether it accepts the App ID and secret. }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentSettings' }
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+    delete:
+      tags: [Admin finance]
+      operationId: removePaymentSettings
+      summary: Go back to the server's own payment settings
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentSettings' }
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
   /api/admin/billing/exam-usage:
     get:
       tags: [Admin billing]
@@ -764,6 +824,26 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    PaymentSettings:
+      type: object
+      required: [version, provider, source, enabled, sandbox, merchantId, appId, secretReadable, notifyUrl]
+      properties:
+        version: { type: integer }
+        provider: { type: string, enum: [PAYHERE, TEST, NONE], description: What students can pay with now. }
+        source: { type: string, enum: [SAVED, ENVIRONMENT, NONE] }
+        enabled: { type: boolean }
+        sandbox: { type: boolean }
+        merchantId: { type: string }
+        merchantSecretHint: { type: [string, 'null'] }
+        appId: { type: string }
+        appSecretHint: { type: [string, 'null'] }
+        secretReadable: { type: boolean }
+        savedAt: { type: [string, 'null'], format: date-time }
+        domain: { type: string }
+        notifyUrl: { type: string }
+        sandboxBlocked: { type: [string, 'null'], description: Why sandbox details can't be used on this server. }
+        liveBlocked: { type: [string, 'null'], description: Why live details can't be used on this server. }
+        savedIgnored: { type: boolean }
     Limits:
       type: object
       description: 'Attempts per exam type, per exam, for the length of a plan. null = unlimited, 0 = not included.'
