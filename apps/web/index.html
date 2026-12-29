@@ -6,10 +6,19 @@
     <meta name="description" content="Learn the concepts and build your exam confidence with Edubito." />
     <meta name="theme-color" content="#0B3EFB" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- the text font, asked for early so headings don't re-wrap when it arrives -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2" />
     <title>Edubito</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app starts, which takes seconds on a slow connection. React replaces it. -->
+    <div id="root">
+      <div style="padding: 16px; font: 700 20px/1.6 system-ui, sans-serif; color: #16324a">
+        Edubito
+        <p role="status" style="margin: 64px 0; text-align: center; font-size: 16px; font-weight: 400">Loading…</p>
+      </div>
+    </div>
+    <noscript>Edubito needs JavaScript. Please turn it on in your browser, then reload this page.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

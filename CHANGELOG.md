@@ -1,5 +1,16 @@
 # Changelog
 
+## Weak connections, enlarged text and end-to-end checks (29 Dec 2026)
+
+Design review batch 6 (web and tests only). Full record: `docs/testing/design-review-acceptance.md`.
+
+- **Weak connections.** Something shows on screen in about half the time; course pages download about 110 KB less, because
+  the formula engine loads only with a formula. Pages move less while loading.
+- **Failures.** An offline bar; "This page didn't load" with a retry in place of a developer error; missing question
+  pictures are announced and can be loaded again.
+- **Enlarged text.** The exam setup page no longer scrolls sideways with text at 200%.
+- **Tests.** Seven new browser journeys in `e2e/tests/07-redesign.spec.ts`.
+
 ## Dashboard, progress, saved lessons, pricing, sign-in and account (29 Dec 2026)
 
 Design review batch 5 (web only: sign-in, access rules, checkout, payments and the API are unchanged).

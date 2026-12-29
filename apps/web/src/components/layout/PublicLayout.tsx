@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { AccountMenu } from './AccountMenu';
 import { Brand } from './Brand';
+import { OfflineNotice } from './OfflineNotice';
 import { PageLoading } from './PageLoading';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -47,6 +48,7 @@ export function PublicLayout() {
       >
         Skip to content
       </a>
+      <OfflineNotice />
       <header className="border-b border-border bg-surface print:hidden">
         {/* Phones: the menu links take a row of their own under the logo, or move to the bottom bar when signed in. */}
         <div className="mx-auto flex max-w-page flex-wrap items-center gap-x-4 px-4 pt-2 min-h-14 sm:min-h-[68px] sm:flex-nowrap sm:gap-6 sm:px-8 sm:pt-0">
