@@ -24,7 +24,7 @@ test('admin builds an exam and publishes it; its public page appears', async ({ 
   await page.context().clearCookies();
   await page.goto(`/exams/${address}`);
   await expect(page.getByRole('heading', { name: SAMPLE_TITLE, level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Practice' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Topic Practice' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mock exam' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in to start' }).first()).toBeVisible();
 
