@@ -39,7 +39,7 @@ class AppearanceTests extends CatalogTestSupport {
     @Test
     void visitorsReadTheDefaultsWithoutSigningIn() throws Exception {
         MockHttpServletResponse r = expect(publicGet("/api/appearance"), 200);
-        assertThat((String) read(r, "$.primaryColor")).isEqualTo("#176b61");
+        assertThat((String) read(r, "$.primaryColor")).isEqualTo("#0b3efb");
         assertThat((String) read(r, "$.buttonShape")).isEqualTo("ROUNDED");
         assertThat((Object) read(r, "$.logoUrl")).isNull();
         assertThat(r.getHeader("ETag")).isEqualTo("\"1\"");
@@ -50,13 +50,13 @@ class AppearanceTests extends CatalogTestSupport {
     void anAdministratorsChangeReachesEveryVisitorAndIsRecorded() throws Exception {
         int before = auditCount("APPEARANCE_UPDATED", 1);
         String logo = uploadLogo();
-        Map<String, Object> body = input("#0B3EFB");
+        Map<String, Object> body = input("#1E3A8A");
         body.put("logoKey", logo);
         body.put("showName", false);
         expect(adminPut(ADMIN_PATH, 1, body), 200);
 
         MockHttpServletResponse seen = expect(publicGet("/api/appearance"), 200);
-        assertThat((String) read(seen, "$.primaryColor")).isEqualTo("#0b3efb");
+        assertThat((String) read(seen, "$.primaryColor")).isEqualTo("#1e3a8a");
         assertThat((String) read(seen, "$.chapterLayout")).isEqualTo("CARDS");
         assertThat((String) read(seen, "$.homeLayout")).isEqualTo("CENTERED");
         assertThat((Boolean) read(seen, "$.showName")).isFalse();
@@ -67,9 +67,9 @@ class AppearanceTests extends CatalogTestSupport {
 
     @Test
     void studentsAndVisitorsCannotChangeIt() throws Exception {
-        expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), STUDENT, input("#0b3efb")), 403);
-        expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), null, input("#0b3efb")), 401);
-        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#176b61");
+        expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), STUDENT, input("#1e3a8a")), 403);
+        expect(call(put(ADMIN_PATH).header("If-Match", "\"1\""), null, input("#1e3a8a")), 401);
+        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#0b3efb");
     }
 
     @Test
@@ -82,18 +82,18 @@ class AppearanceTests extends CatalogTestSupport {
 
     @Test
     void theBrandIsAlwaysShownAndTheLogoMustBeAnUploadedImage() throws Exception {
-        Map<String, Object> hidden = input("#0b3efb");
+        Map<String, Object> hidden = input("#1e3a8a");
         hidden.put("showName", false);
         assertThat((String) read(expect(adminPut(ADMIN_PATH, 1, hidden), 400), "$.errors[0].field")).isEqualTo("showName");
-        Map<String, Object> unknown = input("#0b3efb");
+        Map<String, Object> unknown = input("#1e3a8a");
         unknown.put("logoKey", "0123456789abcdef0123456789abcdef.png");
         assertThat((String) read(expect(adminPut(ADMIN_PATH, 1, unknown), 400), "$.errors[0].field")).isEqualTo("logoKey");
     }
 
     @Test
     void aSecondWindowCannotOverwriteAChangeItHasNotSeen() throws Exception {
-        expect(adminPut(ADMIN_PATH, 1, input("#0b3efb")), 200);
-        expect(adminPut(ADMIN_PATH, 1, input("#1e3a8a")), 409);
-        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#0b3efb");
+        expect(adminPut(ADMIN_PATH, 1, input("#1e3a8a")), 200);
+        expect(adminPut(ADMIN_PATH, 1, input("#176b61")), 409);
+        assertThat((String) read(publicGet("/api/appearance"), "$.primaryColor")).isEqualTo("#1e3a8a");
     }
 }

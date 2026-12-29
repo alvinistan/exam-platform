@@ -34,18 +34,18 @@ describe('Admin → Appearance', () => {
     const fetchMock = server();
     renderRoute('/admin/appearance');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('radio', { name: 'Classic blue' }));
+    await user.click(await screen.findByRole('radio', { name: 'Navy' }));
     await user.click(screen.getByRole('radio', { name: 'Pill' }));
-    expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--color-primary')).toBe('#0b3efb');
+    expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--color-primary')).toBe('#1e3a8a');
     expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('');
 
     await user.click(screen.getByRole('button', { name: 'Save appearance' }));
     expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#0b3efb'));
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#1e3a8a'));
     const put = fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT');
     expect(new Headers(put?.[1]?.headers).get('If-Match')).toBe('"1"');
     expect(JSON.parse(put?.[1]?.body as string)).toEqual({
-      primaryColor: '#0b3efb',
+      primaryColor: '#1e3a8a',
       buttonShape: 'PILL',
       pageWidth: 'STANDARD',
       chapterLayout: 'LIST',
