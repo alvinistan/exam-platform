@@ -102,6 +102,17 @@ test('course → lesson → memory booster → saved → practice → results �
   await expect(student.getByRole('button', { name: 'Saved for revision: Blood vessels' })).toBeVisible();
   await expect(student.getByRole('progressbar', { name: 'Published lessons completed' })).toHaveAttribute('aria-valuetext', /^1 of 2/);
 
+  // back and forward return to the same pages; a direct link opens its own resource
+  const lesson = student.url();
+  await student.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: /Transport in mammals/ }).click();
+  await expect(student.getByRole('heading', { level: 1, name: /Transport in mammals/ })).toBeVisible();
+  await student.goBack();
+  await expect(student.getByRole('heading', { level: 1, name: 'Blood vessels' })).toBeVisible();
+  await student.goForward();
+  await expect(student.getByRole('heading', { level: 1, name: /Transport in mammals/ })).toBeVisible();
+  await student.goto(`${lesson.split('?')[0]}?section=memory-booster`);
+  await expect(student.getByText('Arteries: A for away.')).toBeVisible();
+
   await startPractice(student, exam.slug);
   // choosing an answer doesn't send it
   await student.getByRole('radio').or(student.getByRole('checkbox')).first().click();

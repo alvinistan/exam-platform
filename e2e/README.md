@@ -40,6 +40,7 @@ in a new student, so they don't affect each other. Start from an empty database 
 | `03-access-and-headers` | Students can't reach admin pages or APIs; signed-out callers get 401; one student can't read or change another's attempt; production security headers; no CSP violations |
 | `04-accessibility` | axe-core WCAG 2.2 A/AA checks on public, student and admin screens; serious and critical problems fail |
 | `05-ai-content` | The AI content layer: free models chosen; a textbook uploaded, read, its chapters approved, indexed with embeddings; material search; AI writes 4 questions; a second provider checks them blind; sent to the Free Public bank; a labelled diagram makes 8 picture questions with no AI; all 12 reviewed and published; the exam opened to guests; a visitor practises with exactly those questions; the AI overview counts the calls at $0. Accessibility checks on the pages with ids (writing request, label editor, material, review, guest pages). Then access: signed-out 401 and student 403 on AI and review endpoints, a reviewer can't publish, one guest visit can't read another's attempt, and no answer is sent before answering |
+| `07-redesign` | The design review's journeys: course → lesson → saved → practice → results → dashboard; a dropped connection; a page that can't be downloaded; keyboard only; narrow pages and 200% text; the site's colour; deleting an account |
 
 ## Load test
 
