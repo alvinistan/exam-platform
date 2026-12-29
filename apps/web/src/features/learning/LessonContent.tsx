@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
-import { CheckCircle2, CircleHelp, FileDown, Info, Lightbulb, TriangleAlert, XCircle } from 'lucide-react';
-import { buttonClasses } from '@/components/ui';
+import { CheckCircle2, ChevronDown, CircleHelp, FileDown, ImageOff, Info, Lightbulb, TriangleAlert, XCircle, ZoomIn } from 'lucide-react';
+import { Dialog, buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { renderFormula } from '@/lib/mathCheck';
 import type { LessonFile, LessonNode } from './api';
@@ -10,7 +10,7 @@ import 'katex/dist/katex.min.css';
 type Tone = 'info' | 'tip' | 'warning' | 'misconception';
 
 const CALLOUTS: Record<Tone, { name: string; icon: typeof Info; classes: string }> = {
-  info: { name: 'Information', icon: Info, classes: 'border-primary bg-primary-soft' },
+  info: { name: 'Information', icon: Info, classes: 'border-info bg-info-soft' },
   tip: { name: 'Tip', icon: Lightbulb, classes: 'border-success bg-success-soft' },
   warning: { name: 'Warning', icon: TriangleAlert, classes: 'border-warning bg-warning-soft' },
   misconception: { name: 'Common misconception', icon: XCircle, classes: 'border-danger bg-danger-soft' },
@@ -20,7 +20,19 @@ interface Context {
   media: Record<string, LessonFile>;
   /** Heading levels in the body start at 2; the page around it already uses h2 (sections) and h3 (topics). */
   headingOffset: number;
+  /** Ids for the headings the contents list links to. */
+  ids: Map<LessonNode, string>;
 }
+
+/** A body's headings in reading order, wherever they sit. */
+function headingsOf(node: LessonNode): LessonNode[] {
+  return (node.content ?? []).flatMap((n) => (n.type === 'heading' ? [n] : headingsOf(n)));
+}
+
+const textOf = (node: LessonNode): string => (node.text ?? '') + (node.content ?? []).map(textOf).join('');
+
+/** From this many headings on, a lesson is long enough for a contents list. */
+const CONTENTS_FROM = 3;
 
 /**
  * A published lesson body (TipTap JSON, Learning Phase 9), drawn without the editor. Only the blocks of
@@ -38,11 +50,33 @@ export function LessonContent({
   headingOffset?: number;
   label?: string;
 }) {
-  const ctx: Context = { media, headingOffset };
+  const prefix = useId();
+  const headings = headingsOf(body).filter((h) => textOf(h).trim() !== '');
+  const ctx: Context = { media, headingOffset, ids: new Map(headings.map((h, i) => [h, `${prefix}h${i}`])) };
+  const top = Math.min(...headings.map((h) => Number(h.attrs?.level) || 2));
   return (
-    <div className="lesson-body text-[16px] leading-relaxed" aria-label={label}>
-      {children(body, ctx)}
-    </div>
+    <>
+      {headings.length >= CONTENTS_FROM && (
+        <details className="group rounded-md border border-border bg-surface">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-[15px] font-semibold [&::-webkit-details-marker]:hidden">
+            In this lesson
+            <ChevronDown aria-hidden="true" className="size-4 text-muted group-open:rotate-180 motion-safe:transition-transform" />
+          </summary>
+          <ol className="flex flex-col px-4 pb-3">
+            {headings.map((h) => (
+              <li key={ctx.ids.get(h)} className={(Number(h.attrs?.level) || 2) > top ? 'pl-4' : undefined}>
+                <a href={`#${ctx.ids.get(h) ?? ''}`} className="block py-1.5 text-[15px]">
+                  {textOf(h)}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <div className="lesson-body text-[17px] leading-[1.7]" role="group" aria-label={label}>
+        {children(body, ctx)}
+      </div>
+    </>
   );
 }
 
@@ -60,7 +94,11 @@ function Block({ node, ctx }: { node: LessonNode; ctx: Context }): ReactNode {
     case 'heading': {
       const level = Math.min(6, Math.max(2, Number(a.level) || 2) + ctx.headingOffset) as 2 | 3 | 4 | 5 | 6;
       const Tag = `h${level}` as const;
-      return <Tag>{inline(node)}</Tag>;
+      return (
+        <Tag id={ctx.ids.get(node)} className="scroll-mt-6">
+          {inline(node)}
+        </Tag>
+      );
     }
     case 'bulletList':
       return <ul>{children(node, ctx)}</ul>;
@@ -68,18 +106,34 @@ function Block({ node, ctx }: { node: LessonNode; ctx: Context }): ReactNode {
       return <ol start={typeof a.start === 'number' ? a.start : undefined}>{children(node, ctx)}</ol>;
     case 'listItem':
       return <li>{children(node, ctx)}</li>;
-    case 'table':
+    case 'table': {
+      const columns = Math.max(0, ...(node.content ?? []).map((row) => row.content?.length ?? 0));
       return (
-        <div className="overflow-x-auto">
-          <table>
+        // scrolls inside itself on a narrow screen, by touch or with the arrow keys
+        <div role="region" aria-label="Table" tabIndex={0} className="overflow-x-auto">
+          <table style={columns > 2 ? { minWidth: `${columns * 8.5}rem` } : undefined}>
             <tbody>{children(node, ctx)}</tbody>
           </table>
         </div>
       );
-    case 'tableRow':
-      return <tr>{children(node, ctx)}</tr>;
-    case 'tableHeader':
-      return <th scope="col">{children(node, ctx)}</th>;
+    }
+    case 'tableRow': {
+      // a header cell beside ordinary cells names its row; in a row of headers it names its column
+      const scope = (node.content ?? []).some((c) => c.type === 'tableCell') ? 'row' : 'col';
+      return (
+        <tr>
+          {(node.content ?? []).map((cell, i) =>
+            cell.type === 'tableHeader' ? (
+              <th key={i} scope={scope}>
+                {children(cell, ctx)}
+              </th>
+            ) : (
+              <Block key={i} node={cell} ctx={ctx} />
+            ),
+          )}
+        </tr>
+      );
+    }
     case 'tableCell':
       return <td>{children(node, ctx)}</td>;
     case 'horizontalRule':
@@ -159,24 +213,53 @@ function inline(node: LessonNode): ReactNode {
   });
 }
 
+/** A picture with its caption. It opens larger on request; one that can't be shown says what it would have shown. */
 function Figure({ mediaKey, alt, caption, ctx }: { mediaKey: string; alt: string; caption: string; ctx: Context }) {
   const file = ctx.media[mediaKey];
-  if (!file) return null;
+  const [failed, setFailed] = useState<string | null>(null);
+  const [large, setLarge] = useState(false);
+  const credit = file?.attribution ?? '';
   return (
-    <figure className="my-4">
-      <img
-        src={file.url}
-        alt={alt}
-        width={file.width ?? undefined}
-        height={file.height ?? undefined}
-        loading="lazy"
-        className="mx-auto h-auto max-h-[28rem] max-w-full rounded-md"
-      />
-      {(caption || file.attribution) && (
-        <figcaption className="mt-2 text-center text-[13px] text-muted">
+    <figure className="my-6">
+      {!file || failed === file.url ? (
+        <div className="flex items-start gap-3 rounded-md border border-border bg-surface-2 p-4 text-[15px]">
+          <ImageOff aria-hidden="true" className="mt-0.5 size-5 flex-none text-muted" />
+          <p>
+            <span className="font-semibold">This picture didn’t load.</span>
+            {alt && ` It shows: ${alt}`}
+          </p>
+        </div>
+      ) : (
+        <>
+          <img
+            src={file.url}
+            alt={alt}
+            width={file.width ?? undefined}
+            height={file.height ?? undefined}
+            loading="lazy"
+            onError={() => setFailed(file.url)}
+            className="mx-auto h-auto max-h-[32rem] w-auto max-w-full rounded-md bg-white"
+          />
+          <button
+            type="button"
+            onClick={() => setLarge(true)}
+            aria-label={`View larger: ${alt || caption || 'picture'}`}
+            className={buttonClasses('ghost', 'sm', 'mx-auto mt-1 flex')}
+          >
+            <ZoomIn aria-hidden="true" className="size-4" /> View larger
+          </button>
+          <Dialog open={large} onClose={() => setLarge(false)} title={caption || alt || 'Picture'} className="w-[min(1000px,calc(100vw-32px))]">
+            <div role="region" aria-label="Enlarged picture" tabIndex={0} className="max-h-[70dvh] overflow-auto">
+              <img src={file.url} alt={alt} className="h-auto w-full min-w-[640px] bg-white" />
+            </div>
+          </Dialog>
+        </>
+      )}
+      {(caption || credit) && (
+        <figcaption className="mt-1 text-center text-[14px] text-muted">
           {caption}
-          {caption && file.attribution && ' · '}
-          {file.attribution}
+          {caption && credit && ' · '}
+          {credit}
         </figcaption>
       )}
     </figure>
@@ -263,6 +346,9 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
             {q.prompt}
           </span>
         </legend>
+        {q.kind === 'SHORT' && !shown && (
+          <p className="mt-1 text-[14px] text-muted">Try to answer from memory before you look.</p>
+        )}
         {q.kind === 'MCQ' && (
           <>
             {multiple && <p className="mt-1 text-[13px] text-muted">Choose all that apply.</p>}
@@ -339,7 +425,11 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
             {right ? 'Correct.' : 'Not quite; the correct answer is marked.'}
           </p>
         )}
-        {shown && q.answer && <p className="mt-3">Answer: {q.answer}</p>}
+        {shown && q.answer && (
+          <p className="mt-3 rounded-md border-l-4 border-primary bg-surface px-3 py-2">
+            <span className="font-semibold">Answer:</span> {q.answer}
+          </p>
+        )}
         {(checked || shown) && q.feedback && <p className="mt-1 text-[14px] text-ink-2">{q.feedback}</p>}
       </div>
     </div>
