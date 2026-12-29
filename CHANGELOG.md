@@ -4,7 +4,7 @@
 
 Design review batch 1 (web only: no API, database, scoring, access or payment change).
 
-- **Name and look.** Students see Edubito with a temporary mark, page titles and favicon to match, and the "Academic
+- **Name and look.** Students see Edubito with the owner's symbol, page titles and favicon to match, and the "Academic
   Clarity" colours. The footer copyright and payment receipts keep Leenex Labs (owner decision).
 - **Navigation.** Signed in: Dashboard, Courses, Practice, Progress, as a bottom bar on phones except during a question
   set. Visitors see Courses, plus Practice once an exam is published and Pricing once a plan can be bought. Saved lessons
