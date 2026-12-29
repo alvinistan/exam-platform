@@ -25,6 +25,7 @@ import {
 import { CourseCard } from './CourseCard';
 import { coursesOf, plainTitle, useCourses, type Course } from './courses';
 import { LearnShell } from './LearnShell';
+import { resourceName } from './resources';
 import { LessonView } from './LessonView';
 
 function Loading({ label }: { label: string }) {
@@ -161,19 +162,19 @@ export function LearnCategoryPage() {
     />
   );
   return (
-    <LearnShell title={section ? `${section.name} · ${title}` : title} categorySlug={category.slug}>
+    <LearnShell title={section ? `${resourceName(section)} · ${title}` : title} categorySlug={category.slug}>
       <Breadcrumbs
         items={[
           { label: 'Courses', to: '/learn' },
-          ...(section ? [{ label: title, to: course?.to ?? `/learn/${category.slug}` }, { label: section.name }] : [{ label: title }]),
+          ...(section ? [{ label: title, to: course?.to ?? `/learn/${category.slug}` }, { label: resourceName(section) }] : [{ label: title }]),
         ]}
       />
       <div className="flex flex-col gap-1">
         {section && <p className="text-sm font-semibold text-muted">{title}</p>}
-        <h1 className="text-3xl font-extrabold tracking-tight text-balance">{section?.name ?? title}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-balance">{section ? resourceName(section) : title}</h1>
         {!section && course?.description && <p className="text-muted">{course.description}</p>}
         <p className="text-muted">
-          {section ? `Choose a ${chapterName}; each page opens on ${section.name}.` : `Choose a ${chapterName} to begin.`}
+          {section ? `Choose a ${chapterName}; each page opens on ${resourceName(section)}.` : `Choose a ${chapterName} to begin.`}
         </p>
       </div>
       {shown.length === 0 ? (

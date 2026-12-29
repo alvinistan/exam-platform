@@ -1,5 +1,17 @@
 # Changelog
 
+## Lesson pages (29 Dec 2026)
+
+Design review batch 3 (web only: no API, database, access or content change).
+
+- **Resources in three groups.** Learn, Revise and Practise, with everyday names: Concept Notes, Visual Learning, Worked
+  Calculations, Practical Skills, Memory Boosters, Common Confusions, Recall Check, Exam-style Practice, Common Mistakes.
+  A section renamed in Admin → Learning keeps its own name; keys, addresses and chapter layouts are unchanged.
+- **Only what is there.** A page opens on Concept Notes, or the first resource with a topic. Empty ones are named in one
+  line; an address that asks for one still opens it. Administrators' preview shows all of them. Phones get one list.
+- **Reading.** One column up to 720 px, larger text, "In this lesson" for long lessons, tables that scroll inside
+  themselves with named headers, and pictures that open larger or say what they show if they don't load.
+
 ## Admin → Appearance (29 Dec 2026)
 
 - **Colours, layout and logo without a developer.** Six ready colours (two blues, navy, violet, plum, teal) or your own;

@@ -197,10 +197,10 @@ test('learning pages: reading, admin, studio and review', async ({ page, browser
   }
   await expect(studentPage.getByText('Light microscopes magnify')).toBeVisible();
   // marked done and saved, then the saved list
-  await studentPage.getByRole('button', { name: 'Mark as done' }).click();
-  await expect(studentPage.getByRole('button', { name: 'Done', pressed: true })).toBeVisible();
-  await studentPage.getByRole('button', { name: 'Save Microscopes' }).click();
-  await expect(studentPage.getByRole('button', { name: 'Saved: Microscopes' })).toBeVisible();
+  await studentPage.getByRole('button', { name: 'Mark as complete' }).click();
+  await expect(studentPage.getByRole('button', { name: 'Completed', pressed: true })).toBeVisible();
+  await studentPage.getByRole('button', { name: 'Save for revision: Microscopes' }).click();
+  await expect(studentPage.getByRole('button', { name: 'Saved for revision: Microscopes' })).toBeVisible();
   await studentPage.goto('/learn/saved');
   await expect(studentPage.getByRole('link', { name: /Microscopes/ }).first()).toBeVisible();
   await audit(studentPage, 'learn-saved', { soft: true });

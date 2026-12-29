@@ -110,15 +110,15 @@ describe('Learn → a subtopic’s page', () => {
       within(index)
         .getAllByRole('link')
         .map((a) => a.getAttribute('href')),
-    ).toEqual(['#section-learn', '#section-memory-booster', '#section-exam-practice']);
-    const learn = screen.getByRole('region', { name: 'Learn' });
+    ).toEqual(['#section-learn', '#section-memory-booster']);
+    const learn = screen.getByRole('region', { name: 'Concept Notes' });
     expect(await within(learn).findByRole('heading', { level: 3, name: 'Core Explanation' })).toBeInTheDocument();
-    expect(within(learn).getAllByText('The lesson for this topic is being written.')).toHaveLength(2);
+    expect(within(learn).getAllByText('This lesson is not yet available.')).toHaveLength(2);
     expect(within(learn).getByText('How light microscopes work.')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('region', { name: 'Exam Practice' })).getByText('This resource is not yet available.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Next\s*Organelles/ })).toHaveAttribute(
+    // a section with nothing in it is named once, not offered as an empty page
+    expect(screen.queryByRole('region', { name: 'Exam-style Practice' })).toBeNull();
+    expect(screen.getByText('Not yet available for this topic: Exam-style Practice.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Next topic\s*Organelles/ })).toHaveAttribute(
       'href',
       '/learn/cambridge/chapters/n-c01/subtopics/n-s02',
     );
@@ -128,9 +128,8 @@ describe('Learn → a subtopic’s page', () => {
   it('opens and closes sections with buttons and the keyboard (Accordion, one at a time)', async () => {
     mockApi(routes(page({ display: { mode: 'ACCORDION', accordionSingleOpen: true, defaultExpandedSectionId: 's-mem' } })));
     renderRoute(url);
-    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Learn/ });
-    const memory = screen.getByRole('button', { name: /^Memory Booster/ });
-    const exam = screen.getByRole('button', { name: /^Exam Practice/ });
+    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Concept Notes/ });
+    const memory = screen.getByRole('button', { name: /^Memory Boosters/ });
     // the chosen section starts open
     expect(memory).toHaveAttribute('aria-expanded', 'true');
     expect(learn).toHaveAttribute('aria-expanded', 'false');
@@ -146,7 +145,7 @@ describe('Learn → a subtopic’s page', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(memory).toHaveFocus();
     await userEvent.keyboard('{End}');
-    expect(exam).toHaveFocus();
+    expect(memory).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(learn).toHaveFocus();
     await userEvent.keyboard('{Enter}');
@@ -157,8 +156,8 @@ describe('Learn → a subtopic’s page', () => {
     mockApi(routes(page({ display: { mode: 'TABS', accordionSingleOpen: false, defaultExpandedSectionId: null } })));
     renderRoute(`${url}?section=memory-booster`);
     const tabs = await screen.findByRole('tablist', { name: 'Sections' });
-    const memory = within(tabs).getByRole('tab', { name: 'Memory Booster' });
-    const learn = within(tabs).getByRole('tab', { name: 'Learn' });
+    const memory = within(tabs).getByRole('tab', { name: 'Memory Boosters' });
+    const learn = within(tabs).getByRole('tab', { name: 'Concept Notes' });
     expect(memory).toHaveAttribute('aria-selected', 'true');
     expect(learn).toHaveAttribute('aria-selected', 'false');
     expect(await screen.findByText('Quick recall')).toBeVisible();
@@ -177,11 +176,11 @@ describe('Learn → a subtopic’s page', () => {
   it('lets several sections stay open when the chapter allows it', async () => {
     mockApi(routes(page({ display: { mode: 'ACCORDION', accordionSingleOpen: false, defaultExpandedSectionId: null } })));
     renderRoute(url);
-    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Learn/ });
+    const learn = await within(screen.getByRole('main')).findByRole('button', { name: /^Concept Notes/ });
     expect(learn).toHaveAttribute('aria-expanded', 'true'); // the first by default
-    await userEvent.click(screen.getByRole('button', { name: /^Memory Booster/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Memory Boosters/ }));
     expect(learn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /^Memory Booster/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /^Memory Boosters/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows a locked chapter’s titles with a way to a plan, never its content', async () => {
@@ -200,7 +199,7 @@ describe('Learn → a subtopic’s page', () => {
     ).toBe(false);
     expect(screen.getByRole('link', { name: 'View eligible plans' })).toHaveAttribute('href', '/plans');
     expect(screen.getByRole('heading', { level: 3, name: 'Locked: Core Explanation' })).toBeInTheDocument();
-    expect(screen.queryByText(/being written/)).toBeNull();
+    expect(screen.queryByText('This lesson is not yet available.')).toBeNull();
   });
 
   it('reads a published lesson: text, an equation, a picture, a download and a question to try', async () => {
@@ -274,12 +273,16 @@ describe('Learn → a subtopic’s page', () => {
       'src',
       '/api/lessons/media/a.png?expires=1&sig=x',
     );
+    await userEvent.click(within(topic).getByRole('button', { name: 'View larger: Onion cells' }));
+    const large = screen.getByRole('dialog', { name: 'Stained with iodine' });
+    expect(within(large).getByRole('img', { name: 'Onion cells' })).toBeInTheDocument();
+    await userEvent.click(within(large).getByRole('button', { name: 'Close' }));
     expect(within(topic).getByText(/Stained with iodine/)).toHaveTextContent('Stained with iodine · Leenex Labs');
     expect(within(topic).getByRole('link', { name: /Worksheet/ })).toHaveTextContent('PDF, 20 KB');
     expect(topic.querySelector('iframe')).toBeNull();
     // the other topic has no lesson yet
     expect(
-      within(screen.getByRole('article', { name: 'Key Concepts' })).getByText('The lesson for this topic is being written.'),
+      within(screen.getByRole('article', { name: 'Key Concepts' })).getByText('This lesson is not yet available.'),
     ).toBeInTheDocument();
 
     // the question: hint, a wrong answer, then the right one
@@ -295,6 +298,92 @@ describe('Learn → a subtopic’s page', () => {
     await userEvent.click(within(topic).getByRole('radio', { name: /Eyepiece/ }));
     await userEvent.click(check);
     expect(within(topic).getByText('Correct.')).toBeInTheDocument();
+  });
+
+  const tabs = { display: { mode: 'TABS' as const, accordionSingleOpen: false, defaultExpandedSectionId: null } };
+
+  it('opens on the first resource that has something in it, and offers one grouped list on phones', async () => {
+    mockApi(
+      routes(
+        page({
+          ...tabs,
+          sections: [
+            section('s-learn', 'learn', 'Learn', []),
+            section('s-recall', 'active-recall', 'Active Recall', [{ id: 't4', title: 'Name the parts', description: null }]),
+            section('s-own', 'field-work', 'Field Work', [{ id: 't5', title: 'Pond study', description: null }]),
+            section('s-img', 'image-challenge', 'Look closely', [{ id: 't6', title: 'Onion cells', description: null }]),
+          ],
+        }),
+      ),
+    );
+    renderRoute(url);
+    const names = within(await screen.findByRole('tablist', { name: 'Sections' })).getAllByRole('tab');
+    // grouped Learn, Revise, More; a renamed section and an added one keep their own names
+    expect(names.map((x) => x.textContent)).toEqual(['Look closely', 'Recall Check', 'Field Work']);
+    expect(screen.getByRole('tab', { name: 'Recall Check' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Not yet available for this topic: Concept Notes.')).toBeInTheDocument();
+    const list = screen.getByRole('combobox', { name: 'Resource' });
+    expect(within(list).getAllByRole('group').map((g) => g.getAttribute('label'))).toEqual(['Learn', 'Revise', 'More']);
+    await userEvent.selectOptions(list, 'Field Work');
+    expect(screen.getByRole('tab', { name: 'Field Work' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Pond study' })).toBeInTheDocument();
+  });
+
+  it('says once that nothing is there yet', async () => {
+    mockApi(routes(page({ ...tabs, sections: [section('s-learn', 'learn', 'Learn', []), section('s-mem', 'memory-booster', 'Memory Booster', [])] })));
+    renderRoute(url);
+    expect(await screen.findByText('Resources for this topic are not yet available.')).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('link', { name: /Next topic/ })).toBeInTheDocument();
+  });
+
+  it('still opens an empty section its address asks for, and says so', async () => {
+    mockApi(routes(page(tabs)));
+    renderRoute(`${url}?section=exam-practice`);
+    expect(await screen.findByRole('tab', { name: 'Exam-style Practice' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('This resource is not yet available.')).toBeInTheDocument();
+  });
+
+  it('lists a long lesson’s headings, names table headers, and describes a picture that is missing', async () => {
+    const data = page();
+    const text = (value: string) => [{ type: 'text', text: value }];
+    const cell = (type: string, value: string) => ({ type, content: [{ type: 'paragraph', content: text(value) }] });
+    const body = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: text('Lenses') },
+        { type: 'heading', attrs: { level: 3 }, content: text('Eyepiece') },
+        { type: 'heading', attrs: { level: 2 }, content: text('Light') },
+        {
+          type: 'table',
+          content: [
+            { type: 'tableRow', content: [cell('tableHeader', 'Part'), cell('tableHeader', 'Job')] },
+            { type: 'tableRow', content: [cell('tableHeader', 'Stage'), cell('tableCell', 'Holds the slide')] },
+          ],
+        },
+        { type: 'image', attrs: { mediaKey: 'gone.png', alt: 'A labelled light microscope', caption: '' } },
+        { type: 'question', attrs: { kind: 'SHORT', prompt: 'What holds the slide?', options: [], answer: 'The stage', hint: null, feedback: null } },
+      ],
+    };
+    mockApi({
+      ...routes(data),
+      'GET /api/lessons/subtopics/n-s01/sections/s-learn': () =>
+        jsonResponse(lessons(data, 's-learn', { t1: { versionNumber: 1, status: 'PUBLISHED', publishedAt: null, body } })),
+    });
+    renderRoute(url);
+    const topic = await screen.findByRole('article', { name: 'Core Explanation' });
+    const contents = topic.querySelector('details') as HTMLElement;
+    const links = within(contents).getAllByRole('link', { hidden: true });
+    expect(links.map((l) => l.textContent)).toEqual(['Lenses', 'Eyepiece', 'Light']);
+    const light = within(topic).getByRole('heading', { level: 4, name: 'Light' });
+    expect(links[2]).toHaveAttribute('href', `#${light.id}`);
+    expect(within(topic).getByRole('columnheader', { name: 'Part' })).toBeInTheDocument();
+    expect(within(topic).getByRole('rowheader', { name: 'Stage' })).toBeInTheDocument();
+    expect(within(topic).getByText(/It shows: A labelled light microscope/)).toBeInTheDocument();
+    // recall: the answer comes only when asked for
+    expect(within(topic).queryByText('The stage')).toBeNull();
+    await userEvent.click(within(topic).getByRole('button', { name: 'Show answer' }));
+    expect(within(topic).getByText('The stage')).toBeInTheDocument();
   });
 
   it('says when the plan couldn’t be checked', async () => {

@@ -201,6 +201,6 @@ describe('Admin → Learning → display settings', () => {
       'href',
       '/admin/learning/c-cam/chapters/n-c01/display',
     );
-    expect(screen.getByRole('region', { name: 'Learn' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Concept Notes' })).toBeInTheDocument();
   });
 });
