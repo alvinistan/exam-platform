@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # a release under way is finished, not cut off by the next push
+  cancel-in-progress: ${{ github.ref != 'refs/heads/deploy' }}
 
 jobs:
   # 1. Backend build and tests
@@ -428,178 +429,52 @@ jobs:
         if: always() && github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: docker logout
 
-  # 8. Deploy to EC2 after all image jobs succeed
+  # 8. The test site, after all image jobs succeed
   deploy:
-    name: Deploy to EC2
+    name: Deploy the test site
     needs: images
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-
     if: github.ref == 'refs/heads/deploy' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      site: https://leenexlabs.duckdns.org
+    secrets:
+      host: ${{ secrets.EC2_HOST }}
+      user: ${{ secrets.EC2_USER }}
+      ssh_private_key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+      known_hosts: ${{ secrets.EC2_KNOWN_HOSTS }}
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
 
+  # 9. When the test site is up and passed its checks, the production branch moves to the same commit. Never forced: if
+  # production holds a commit that deploy doesn't, this stops. (A push made here starts no other workflow, by GitHub's
+  # rules, so the next job does the deployment.)
+  promote:
+    name: Move the production branch
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - name: Configure SSH
-        env:
-          EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
-          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
-          chmod 600 "$HOME/.ssh/id_ed25519"
-
-          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
-
-          echo "SSH files configured."
-          echo "Known-host fingerprints:"
-          ssh-keygen -lf "$HOME/.ssh/known_hosts"
-
-      - name: Verify SSH host-key match and connection
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-        run: |
-          set -euo pipefail
-
-          echo "Checking host-key lookup..."
-          ssh-keygen -F "$EC2_HOST" -f "$HOME/.ssh/known_hosts"
-
-          echo "Testing SSH connection..."
-          ssh \
-            -i "$HOME/.ssh/id_ed25519" \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            "$EC2_USER@$EC2_HOST" \
-            'echo SSH connection successful'
-
-      - name: Check out the server files
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: |
-            infra/compose
-            infra/scripts/explain-unhealthy.sh
-            infra/scripts/add-knowledge-database.sh
-            infra/scripts/add-content-database.sh
-            infra/scripts/smoke-check.sh
-            infra/scripts/validate-production.py
-          sparse-checkout-cone-mode: false
-
-      # Copy the same base and override used in CI, preserving the previous configuration.
-      - name: Synchronise production configuration
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-        run: |
-          set -euo pipefail
-          SSH_OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-                    -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
-          ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
-            'set -eu; cd "$HOME/exam-platform"; umask 077; mkdir -p infra/compose infra/scripts release-config-backups; stamp=$(date -u +%Y%m%d%H%M%S); tar -czf "release-config-backups/$stamp.tar.gz" infra/compose .env'
-          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.yml infra/compose/docker-compose.production.yml \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
-          scp "${SSH_OPTS[@]}" -r infra/compose/postgres-init \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
-          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh infra/scripts/add-knowledge-database.sh \
-            infra/scripts/add-content-database.sh infra/scripts/smoke-check.sh infra/scripts/validate-production.py \
-            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/"
-
-      - name: Deploy application on EC2
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-        run: |
-          set -euo pipefail
-
-          ssh \
-            -i "$HOME/.ssh/id_ed25519" \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -o BatchMode=yes \
-            "$EC2_USER@$EC2_HOST" \
-            "LEENEX_IMAGES_FROM_CI='$DOCKERHUB_USERNAME/leenex-platform' RELEASE_SHA='$GITHUB_SHA' bash -s" <<'REMOTE'
-
-          set -euo pipefail
-
-          cd "$HOME/exam-platform"
-          dc() {
-            docker compose --env-file .env \
-              -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.production.yml "$@"
+          fetch-depth: 0
+      - run: |
+          git push origin "$GITHUB_SHA:refs/heads/production" || {
+            echo "::error::The production branch couldn't be moved, so production was not deployed. See docs/operations/PRODUCTION.md."
+            exit 1
           }
 
-          # Settings Learning and AI need. Existing values are never changed; missing ones are added with new
-          # random values. Only the names are printed. The last five copies of .env are kept as backups.
-          cp -p .env ".env.backup-$(date -u +%Y%m%d%H%M%S)"
-          ls -1t .env.backup-* | tail -n +6 | xargs -r rm -f
-          chmod 600 .env
-          newsecret() { openssl rand -hex 32 2>/dev/null || tr -dc 'A-Za-z0-9' </dev/urandom | head -c 64; }
-          add() {
-            if ! grep -Eq "^$1=.+" .env; then
-              sed -i "/^$1=\s*$/d" .env
-              [ -z "$(tail -c 1 .env)" ] || echo >> .env
-              printf '%s=%s\n' "$1" "$2" >> .env
-              echo "Added $1 to .env"
-            fi
-          }
-          add LEENEX_IMAGES "$LEENEX_IMAGES_FROM_CI"
-          export LEENEX_IMAGES="$LEENEX_IMAGES_FROM_CI"
-          # SITE_ADDRESS and PUBLIC_BASE_URL must already be explicitly configured.
-          for key in KNOWLEDGE_DB_PASSWORD CONTENT_DB_PASSWORD KNOWLEDGE_SERVICE_CLIENT_SECRET \
-                     CONTENT_SERVICE_CLIENT_SECRET CONTENT_MEDIA_SIGNING_KEY; do
-            add "$key" "$(newsecret)"
-          done
-
-          echo "Checking Docker Compose configuration..."
-          dc config --format json | python3 infra/scripts/validate-production.py "$RELEASE_SHA"
-
-          echo "Pulling new Docker Hub images..."
-          dc pull
-
-          # The database first (now the pgvector image: the same PostgreSQL 16 and the same data volume), then the
-          # two new databases. The scripts only create what is missing, so this is safe on every deploy.
-          echo "Starting the database..."
-          dc up -d --wait --wait-timeout 180 postgres
-          dc exec -T postgres sh -s < infra/scripts/add-knowledge-database.sh
-          dc exec -T postgres sh -s < infra/scripts/add-content-database.sh
-          echo "Updating application containers..."
-          if ! dc up -d --remove-orphans --wait --wait-timeout 300 </dev/null; then
-            # Compose only says "unhealthy"; this says why (error lines only, with secrets hidden).
-            bash infra/scripts/explain-unhealthy.sh </dev/null
-            # Compose leaves gateway and web stopped when a service they wait for fails. Start them anyway, so the
-            # rest of the site keeps working.
-            dc up -d --no-deps gateway web </dev/null || true
-            exit 1
-          fi
-
-          echo "Checking the public site..."
-          public_url=$(dc config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["identity-service"]["environment"]["PUBLIC_BASE_URL"])')
-          public_host=$(python3 -c 'from urllib.parse import urlsplit; import sys; print(urlsplit(sys.argv[1]).hostname)' "$public_url")
-          SMOKE_RESOLVE="$public_host:443:127.0.0.1" bash infra/scripts/smoke-check.sh "$public_url"
-          bash infra/scripts/smoke-check.sh "$public_url"
-
-          dc ps
-
-          running=$(dc ps --status running --services)
-          missing=""
-          for s in postgres identity-service catalog-service assessment-service learning-service subscription-service \
-                   knowledge-service content-service gateway web; do
-            printf '%s\n' "$running" | grep -qx "$s" || missing="$missing $s"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Not running on the server:$missing. See docs/learning/SERVER_SETUP.md."
-            exit 1
-          fi
-
-          # Record only after every check passes. Keep previous images for rollback.
-          sed -i '/^RELEASE_SHA=/d; /^LEENEX_IMAGES=/d' .env
-          printf '\nRELEASE_SHA=%s\nLEENEX_IMAGES=%s\n' "$RELEASE_SHA" "$LEENEX_IMAGES" >> .env
-          echo "Deployment completed."
-
-          REMOTE
+  # 10. Production: the same images, already tested above
+  production:
+    name: Deploy production
+    needs: promote
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      site: https://edubito.com
+      backup: true
+    secrets:
+      host: ${{ secrets.PRODUCTION_EC2_HOST }}
+      user: ${{ secrets.PRODUCTION_EC2_USER }}
+      ssh_private_key: ${{ secrets.PRODUCTION_EC2_SSH_PRIVATE_KEY }}
+      known_hosts: ${{ secrets.PRODUCTION_EC2_KNOWN_HOSTS }}
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}

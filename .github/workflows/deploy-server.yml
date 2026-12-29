@@ -1,0 +1,135 @@
+# Puts the release of this commit on one server. ci.yml calls it for the test site and then for production;
+# deploy-production.yml calls it by hand.
+name: Deploy to a server
+
+on:
+  workflow_call:
+    inputs:
+      site:
+        description: The address the server must be set up for
+        required: true
+        type: string
+      backup:
+        description: Save the databases on the server first
+        default: false
+        type: boolean
+    secrets:
+      host: { required: false }
+      user: { required: false }
+      ssh_private_key: { required: false }
+      known_hosts: { required: false }
+      dockerhub_username: { required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: ${{ inputs.site }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Check that this server's secrets are set
+        env:
+          HOST: ${{ secrets.host }}
+          USER_NAME: ${{ secrets.user }}
+          KEY: ${{ secrets.ssh_private_key }}
+          KNOWN: ${{ secrets.known_hosts }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$USER_NAME" ] || [ -z "$KEY" ] || [ -z "$KNOWN" ]; then
+            echo "::error::Secrets for ${{ inputs.site }} are missing. See docs/operations/PRODUCTION.md."
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          EC2_SSH_PRIVATE_KEY: ${{ secrets.ssh_private_key }}
+          EC2_KNOWN_HOSTS: ${{ secrets.known_hosts }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+          echo "SSH files configured."
+          echo "Known-host fingerprints:"
+          ssh-keygen -lf "$HOME/.ssh/known_hosts"
+
+      - name: Verify SSH host-key match and connection
+        env:
+          EC2_HOST: ${{ secrets.host }}
+          EC2_USER: ${{ secrets.user }}
+        run: |
+          set -euo pipefail
+
+          echo "Checking host-key lookup..."
+          ssh-keygen -F "$EC2_HOST" -f "$HOME/.ssh/known_hosts"
+
+          echo "Testing SSH connection..."
+          ssh \
+            -i "$HOME/.ssh/id_ed25519" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            "$EC2_USER@$EC2_HOST" \
+            'echo SSH connection successful'
+
+      - name: Check out the server files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            infra/compose
+            infra/scripts/deploy-on-server.sh
+            infra/scripts/explain-unhealthy.sh
+            infra/scripts/add-knowledge-database.sh
+            infra/scripts/add-content-database.sh
+            infra/scripts/smoke-check.sh
+            infra/scripts/validate-production.py
+          sparse-checkout-cone-mode: false
+
+      # Copy the same base and override used in CI, preserving the previous configuration.
+      - name: Synchronise production configuration
+        env:
+          EC2_HOST: ${{ secrets.host }}
+          EC2_USER: ${{ secrets.user }}
+        run: |
+          set -euo pipefail
+          SSH_OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+                    -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes)
+          ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
+            'set -eu; cd "$HOME/exam-platform"; umask 077; mkdir -p infra/compose infra/scripts release-config-backups; stamp=$(date -u +%Y%m%d%H%M%S); tar -czf "release-config-backups/$stamp.tar.gz" infra/compose .env'
+          scp "${SSH_OPTS[@]}" infra/compose/docker-compose.yml infra/compose/docker-compose.production.yml \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
+          scp "${SSH_OPTS[@]}" -r infra/compose/postgres-init \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/compose/"
+          scp "${SSH_OPTS[@]}" infra/scripts/explain-unhealthy.sh infra/scripts/add-knowledge-database.sh \
+            infra/scripts/add-content-database.sh infra/scripts/smoke-check.sh infra/scripts/validate-production.py \
+            "$EC2_USER@$EC2_HOST:exam-platform/infra/scripts/"
+
+      - name: Deploy application on EC2
+        env:
+          EC2_HOST: ${{ secrets.host }}
+          EC2_USER: ${{ secrets.user }}
+          DOCKERHUB_USERNAME: ${{ secrets.dockerhub_username }}
+          SITE: ${{ inputs.site }}
+          BACKUP: ${{ inputs.backup }}
+        run: |
+          set -euo pipefail
+          ssh \
+            -i "$HOME/.ssh/id_ed25519" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o BatchMode=yes \
+            -o ServerAliveInterval=30 \
+            "$EC2_USER@$EC2_HOST" \
+            "LEENEX_IMAGES_FROM_CI='$DOCKERHUB_USERNAME/leenex-platform' RELEASE_SHA='$GITHUB_SHA' EXPECTED_URL='$SITE' BACKUP_FIRST='$BACKUP' bash -s" \
+            < infra/scripts/deploy-on-server.sh
