@@ -1,0 +1,29 @@
+# Puts the production branch on https://edubito.com again, by hand: Actions → Deploy production again → Run workflow, with
+# the branch "production" chosen. For a release that failed halfway, or after a change to the server's .env. New releases
+# come by themselves from the deploy branch (ci.yml).
+name: Deploy production again
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-by-hand
+  cancel-in-progress: false
+
+jobs:
+  production:
+    name: Deploy production
+    if: github.ref == 'refs/heads/production'
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      site: https://edubito.com
+      backup: true
+    secrets:
+      host: ${{ secrets.PRODUCTION_EC2_HOST }}
+      user: ${{ secrets.PRODUCTION_EC2_USER }}
+      ssh_private_key: ${{ secrets.PRODUCTION_EC2_SSH_PRIVATE_KEY }}
+      known_hosts: ${{ secrets.PRODUCTION_EC2_KNOWN_HOSTS }}
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}

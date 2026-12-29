@@ -1,5 +1,12 @@
 # Changelog
 
+## Production branch for edubito.com (29 Dec 2026)
+
+- After a release passes on the test site, the `production` branch moves to the same commit and https://edubito.com gets the
+  same images by itself. The server's identity is checked and its databases are saved first. Setup:
+  `docs/operations/PRODUCTION.md`.
+- A deploy under way is finished instead of being cut off by the next push.
+
 ## Enlarged text on phones (29 Dec 2026)
 
 - The exam start page, dashboard and results no longer scroll sideways on a narrow phone with text at 200%. The browser
