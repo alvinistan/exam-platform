@@ -1,5 +1,10 @@
 # Changelog
 
+## Enlarged text on phones (29 Dec 2026)
+
+- The exam start page, dashboard and results no longer scroll sideways on a narrow phone with text at 200%. The browser
+  test now waits until a page has settled before measuring it; it used to miss these.
+
 ## Apple and email sign-in, keys in the admin area (29 Dec 2026)
 
 ADR-024. New database migrations: identity `V4`, billing `V9` (they only add). Nothing changes for students until an
