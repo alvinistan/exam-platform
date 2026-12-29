@@ -28,7 +28,7 @@ public class AppearanceService {
     public Appearance get() {
         return jdbc.sql("""
                 SELECT primary_color, button_shape, page_width, chapter_layout, home_layout, logo_key, show_name,
-                       home_color, earlier_students, version
+                       home_color, home_color_end, home_gradient, home_tint, earlier_students, version
                 FROM catalog.site_appearance
                 """)
                 .query((rs, row) -> new Appearance(rs.getString("primary_color"),
@@ -37,6 +37,8 @@ public class AppearanceService {
                         Appearance.ChapterLayout.valueOf(rs.getString("chapter_layout")),
                         Appearance.HomeLayout.valueOf(rs.getString("home_layout")),
                         rs.getString("logo_key"), rs.getBoolean("show_name"), rs.getString("home_color"),
+                        rs.getString("home_color_end"), Appearance.HomeGradient.valueOf(rs.getString("home_gradient")),
+                        rs.getBoolean("home_tint"),
                         rs.getInt("earlier_students"), rs.getInt("version")))
                 .single();
     }
@@ -47,9 +49,9 @@ public class AppearanceService {
         if (Appearance.contrastWithWhite(next.primaryColor()) < Appearance.MIN_CONTRAST_WITH_WHITE) {
             throw Requests.invalid("primaryColor", "This colour is too light: white button text would be hard to read. Choose a darker one.");
         }
-        if (next.homeColor() != null && Appearance.contrastWithWhite(next.homeColor()) < Appearance.MIN_CONTRAST_WITH_WHITE) {
-            throw Requests.invalid("homeColor", "This colour is too light: the white heading would be hard to read. Choose a darker one.");
-        }
+        // every colour between two readable ones is readable too
+        requireReadable("homeColor", next.homeColor());
+        requireReadable("homeColorEnd", next.homeColorEnd());
         if (next.logoKey() == null && !next.showName()) {
             throw Requests.invalid("showName", "Upload a logo before hiding the name.");
         }
@@ -61,6 +63,7 @@ public class AppearanceService {
                 UPDATE catalog.site_appearance
                 SET primary_color = :color, button_shape = :shape, page_width = :width, chapter_layout = :chapters,
                     home_layout = :home, logo_key = :logo, show_name = :showName, home_color = :homeColor,
+                    home_color_end = :homeColorEnd, home_gradient = :homeGradient, home_tint = :homeTint,
                     earlier_students = :earlier, version = version + 1,
                     updated_at = now(), updated_by = :actor
                 WHERE version = :version
@@ -68,7 +71,9 @@ public class AppearanceService {
                 .param("color", next.primaryColor()).param("shape", next.buttonShape().name())
                 .param("width", next.pageWidth().name()).param("chapters", next.chapterLayout().name())
                 .param("home", next.homeLayout().name()).param("logo", next.logoKey()).param("showName", next.showName())
-                .param("homeColor", next.homeColor()).param("earlier", next.earlierStudents())
+                .param("homeColor", next.homeColor()).param("homeColorEnd", next.homeColorEnd())
+                .param("homeGradient", next.homeGradient().name()).param("homeTint", next.homeTint())
+                .param("earlier", next.earlierStudents())
                 .param("actor", actorId).param("version", next.version())
                 .update();
         if (changed == 0) {
@@ -76,6 +81,12 @@ public class AppearanceService {
         }
         audit.record(actorId, "APPEARANCE_UPDATED", "APPEARANCE", 1, changes(before, next));
         return get();
+    }
+
+    private static void requireReadable(String field, String color) {
+        if (color != null && Appearance.contrastWithWhite(color) < Appearance.MIN_CONTRAST_WITH_WHITE) {
+            throw Requests.invalid(field, "This colour is too light: the white heading would be hard to read. Choose a darker one.");
+        }
     }
 
     private static Map<String, Object> changes(Appearance before, Appearance next) {
@@ -88,6 +99,9 @@ public class AppearanceService {
         add(summary, "logoKey", before.logoKey(), next.logoKey());
         add(summary, "showName", before.showName(), next.showName());
         add(summary, "homeColor", before.homeColor(), next.homeColor());
+        add(summary, "homeColorEnd", before.homeColorEnd(), next.homeColorEnd());
+        add(summary, "homeGradient", before.homeGradient(), next.homeGradient());
+        add(summary, "homeTint", before.homeTint(), next.homeTint());
         add(summary, "earlierStudents", before.earlierStudents(), next.earlierStudents());
         return summary;
     }

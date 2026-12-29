@@ -4,11 +4,13 @@ package com.leenex.exam.catalog.appearance;
  * How the site looks. The enum names are the values stored and sent.
  *
  * @param homeColor       the home page's bands, or null to follow the main colour
+ * @param homeColorEnd    where the home page's gradient ends, or null for the automatic one
+ * @param homeTint        a light tint of the same colours behind the rest of the home page
  * @param earlierStudents people taught before the site had accounts; the home page adds them to the accounts
  */
 public record Appearance(String primaryColor, ButtonShape buttonShape, PageWidth pageWidth, ChapterLayout chapterLayout,
-                         HomeLayout homeLayout, String logoKey, boolean showName, String homeColor, int earlierStudents,
-                         int version) {
+                         HomeLayout homeLayout, String logoKey, boolean showName, String homeColor, String homeColorEnd,
+                         HomeGradient homeGradient, boolean homeTint, int earlierStudents, int version) {
 
     public enum ButtonShape { SQUARE, ROUNDED, PILL }
 
@@ -17,6 +19,8 @@ public record Appearance(String primaryColor, ButtonShape buttonShape, PageWidth
     public enum ChapterLayout { LIST, CARDS }
 
     public enum HomeLayout { SPLIT, CENTERED }
+
+    public enum HomeGradient { DIAGONAL, DOWN, ACROSS, GLOW }
 
     /** Button text is white and links sit on a tinted page, so the colour needs a little more than WCAG AA's 4.5:1. */
     static final double MIN_CONTRAST_WITH_WHITE = 5.0;

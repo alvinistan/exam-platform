@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
-import { BookOpen, BookOpenCheck, Check, ChevronDown, CircleCheck, Lock, Sparkles, Star, Timer } from 'lucide-react';
-import { Badge, Card, Skeleton, buttonClasses } from '@/components/ui';
+import { BookOpen, Check, ChevronDown, CircleCheck, Star } from 'lucide-react';
+import { Card, Skeleton, buttonClasses } from '@/components/ui';
 import { useExamAccess } from '@/features/access/api';
 import { useAppearance } from '@/features/appearance/api';
 import { usePlansOnSale } from '@/features/availability/useAvailability';
@@ -16,7 +16,7 @@ import {
   type PublicPlan,
 } from '@/features/billing/api';
 import { ExamCard } from '@/features/exams/ExamCard';
-import { MODES, modeLabels, useCategories, useExams, type ExamSummary, type Mode } from '@/features/exams/api';
+import { MODES, useCategories, useExams, type ExamSummary } from '@/features/exams/api';
 import { CourseCard } from '@/features/learning/CourseCard';
 import { useLearningCategories, type LearningSection } from '@/features/learning/api';
 import { exploreLabel, plainTitle, useCourses, type Course } from '@/features/learning/courses';
@@ -24,19 +24,10 @@ import { grouped, resourceName } from '@/features/learning/resources';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { STUDENTS_FROM, useSiteReviews, useStudentTotal } from './api';
+import { Explore } from './Explore';
+import { ExamTypes } from './ExamTypes';
 import { CountUp, Reveal } from './motion';
-
-const modes: Record<Mode, { icon: typeof Timer; text: string }> = {
-  PRACTICE: {
-    icon: BookOpenCheck,
-    text: 'Choose topics and a number of questions or minutes, and see the answer and explanation after each question.',
-  },
-  MOCK: { icon: Timer, text: 'Answer a timed set of questions, then review every answer once you submit.' },
-  USER_FRIENDLY: {
-    icon: Sparkles,
-    text: 'Pick how many questions or how much time you have; the next question is chosen from how you answered the last one.',
-  },
-};
+import { unnumbered } from './text';
 
 const heading = 'text-[28px] leading-tight font-extrabold tracking-tight text-balance sm:text-[38px]';
 
@@ -93,47 +84,45 @@ function PublicHome() {
       </section>
       {/* everything under the first screen arrives together, so nothing jumps while the parts load */}
       {ready && (
-        <div className="flex flex-col gap-20 pb-20 sm:gap-28 sm:pb-28">
+        <div className="home-page flex flex-col gap-20 pb-20 sm:gap-28 sm:pb-28">
           <Numbers courses={courses} exams={examTotal} />
           {(hasCourses || hasExams) && <HowItWorks learn={hasCourses} practise={hasExams} />}
-          {courses.length > 1 && (
-            <Section id="courses" title="Available courses">
-              <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {courses.slice(0, 6).map((c, i) => (
-                  <li key={c.id}>
-                    <Reveal order={i % 3}>
-                      <CourseCard course={c} headingLevel="h3" />
-                    </Reveal>
-                  </li>
-                ))}
-              </ul>
+          {hasCourses && (
+            <Section
+              id="topics"
+              title="Learning topics"
+              intro={courses.length > 1 ? 'Pick a course to see its chapters.' : undefined}
+              more={
+                courses.length > 1 && (
+                  <Link to="/learn" className="py-1 font-semibold text-primary-ink">
+                    See all courses
+                  </Link>
+                )
+              }
+            >
+              <Explore courses={courses} />
             </Section>
           )}
-          {hasCourses && <Topics courses={courses} />}
+          <Section
+            id="modes"
+            title="Three types of exam"
+            intro={
+              hasExams
+                ? 'Pick the one that fits what you need today.'
+                : 'The first exams are being prepared. This is how each type will work.'
+            }
+            more={
+              hasExams && (
+                <Link to="/exams" className="py-1 font-semibold text-primary-ink">
+                  Choose an exam
+                </Link>
+              )
+            }
+          >
+            <ExamTypes offered={offered} />
+          </Section>
           <LessonParts sections={(learning.data ?? []).flatMap((l) => l.sections)} />
           <LatestExams exams={newest.slice(0, 5)} total={examTotal} />
-          {offered.length > 0 && (
-            <Section id="modes" title="Choose how to practise">
-              <ul className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                {offered.map((mode, i) => {
-                  const { icon: Icon, text } = modes[mode];
-                  return (
-                    <li key={mode}>
-                      <Reveal order={i}>
-                        <Card className="flex h-full flex-col gap-3 p-6">
-                          <span className="flex size-12 items-center justify-center rounded-md bg-primary-soft text-primary">
-                            <Icon aria-hidden="true" className="size-6" />
-                          </span>
-                          <h3 className="text-xl font-bold">{modeLabels[mode]}</h3>
-                          <p className="text-muted">{text}</p>
-                        </Card>
-                      </Reveal>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Section>
-          )}
           <Plans courses={courses} />
           <Reviews />
           <Questions learn={hasCourses} />
@@ -144,7 +133,7 @@ function PublicHome() {
   );
 }
 
-function Section({ id, title, intro, more, children }: { id: string; title: string; intro?: string; more?: ReactNode; children: ReactNode }) {
+function Section({ id, title, intro, more, children }: { id: string; title: string; intro?: string | undefined; more?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="mx-auto w-full max-w-page px-4 sm:px-8">
       <Reveal className="mb-8 flex h-auto flex-wrap items-end justify-between gap-x-8 gap-y-3">
@@ -302,60 +291,6 @@ function HowItWorks({ learn, practise }: { learn: boolean; practise: boolean }) 
   );
 }
 
-const TOPICS_SHOWN = 8;
-/** "1. Cell Structure" in a numbered list reads "Cell Structure". */
-const unnumbered = (title: string) => plainTitle(title).replace(/^\d{1,2}[.)]\s+(?=\S)/, '');
-
-/** The first chapters of the first course, each a way in. */
-function Topics({ courses }: { courses: Course[] }) {
-  const course = courses[0];
-  if (!course) return null;
-  const base = course.to.split('?')[0];
-  return (
-    <Section
-      id="topics"
-      title="Learning topics"
-      intro={`From ${course.title}. Free chapters need only a free account.`}
-      more={
-        <Link to={courses.length > 1 ? '/learn' : course.to} className="py-1 font-semibold">
-          {courses.length > 1 ? 'See all courses' : `See all ${course.chapters.length} chapters`}
-        </Link>
-      }
-    >
-      <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {course.chapters.slice(0, TOPICS_SHOWN).map((c, i) => (
-          <li key={c.id}>
-            <Reveal order={i % 4}>
-              <Card className="group relative flex h-full min-h-36 flex-col justify-between gap-4 p-5 transition-shadow hover:shadow-raised">
-                <span className="flex items-start justify-between gap-3">
-                  <span aria-hidden="true" className="text-2xl font-extrabold text-primary tabular-nums">
-                    {i + 1}
-                  </span>
-                  {c.free ? (
-                    <Badge tone="free">Free</Badge>
-                  ) : (
-                    <Badge tone="premium">
-                      <Lock aria-hidden="true" className="size-3.5" /> Plan required
-                    </Badge>
-                  )}
-                </span>
-                <h3 className="text-[17px] leading-snug font-bold">
-                  <Link
-                    to={`${base}/chapters/${c.id}`}
-                    className="text-ink no-underline after:absolute after:inset-0 after:content-[''] group-hover:text-primary hover:text-primary"
-                  >
-                    {unnumbered(c.title)}
-                  </Link>
-                </h3>
-              </Card>
-            </Reveal>
-          </li>
-        ))}
-      </ol>
-    </Section>
-  );
-}
-
 const groupText: Record<string, string> = {
   Learn: 'Meet an idea for the first time.',
   Revise: 'Bring it back before you forget it.',
@@ -415,7 +350,7 @@ function LatestExams({ exams, total }: { exams: ExamSummary[]; total: number }) 
       id="exams"
       title="Latest exams"
       more={
-        <Link to="/exams" className="py-1 font-semibold">
+        <Link to="/exams" className="py-1 font-semibold text-primary-ink">
           {total > exams.length ? `See all ${total} exams` : 'See all exams'}
         </Link>
       }
@@ -476,7 +411,7 @@ function Plans({ courses }: { courses: Course[] }) {
       intro={shown.length > 0 ? 'Start free and choose a plan when you want more. One payment, no automatic renewal.' : 'Paid plans are not yet available.'}
       more={
         shown.length > 0 && (
-          <Link to="/plans" className="py-1 font-semibold">
+          <Link to="/plans" className="py-1 font-semibold text-primary-ink">
             Compare all plans
           </Link>
         )
@@ -621,7 +556,7 @@ function LastStep({ courses }: { courses: Course[] }) {
       <Reveal>
         <div className="home-hero flex flex-col items-start gap-6 rounded-[24px] px-6 py-12 text-white sm:px-14 sm:py-16">
           <h2 id="start-heading" className={heading}>
-            {free ? `Start with ${unnumbered(free.title)}` : 'Ready to start?'}
+            {free ? `Start with ${unnumbered(plainTitle(free.title))}` : 'Ready to start?'}
           </h2>
           <Link
             to={first && free ? `${first.to.split('?')[0]}/chapters/${free.id}` : first ? first.to : '/exams'}

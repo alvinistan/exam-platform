@@ -105,14 +105,26 @@ class AppearanceTests extends CatalogTestSupport {
         Map<String, Object> body = input("#1e3a8a");
         body.put("homeColor", "#6432D9");
         body.put("earlierStudents", 120);
+        body.put("homeColorEnd", "#9D174D");
+        body.put("homeGradient", "GLOW");
+        body.put("homeTint", true);
         expect(adminPut(ADMIN_PATH, 1, body), 200);
         MockHttpServletResponse seen = publicGet("/api/appearance");
         assertThat((String) read(seen, "$.homeColor")).isEqualTo("#6432d9");
         assertThat((Integer) read(seen, "$.earlierStudents")).isEqualTo(120);
+        assertThat((String) read(seen, "$.homeColorEnd")).isEqualTo("#9d174d");
+        assertThat((String) read(seen, "$.homeGradient")).isEqualTo("GLOW");
+        assertThat((Boolean) read(seen, "$.homeTint")).isTrue();
 
         body.put("homeColor", "#ffe9a8");
         assertThat((String) read(expect(adminPut(ADMIN_PATH, 2, body), 400), "$.errors[0].field")).isEqualTo("homeColor");
         body.put("homeColor", null);
+        body.put("homeColorEnd", "#ffd1a8");
+        assertThat((String) read(expect(adminPut(ADMIN_PATH, 2, body), 400), "$.errors[0].field")).isEqualTo("homeColorEnd");
+        body.put("homeColorEnd", null);
+        body.put("homeGradient", "SPIRAL");
+        expect(adminPut(ADMIN_PATH, 2, body), 400);
+        body.put("homeGradient", null);
         body.put("earlierStudents", -1);
         expect(adminPut(ADMIN_PATH, 2, body), 400);
     }

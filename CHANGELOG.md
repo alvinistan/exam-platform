@@ -1,5 +1,14 @@
 # Changelog
 
+## Home page: exam types, categories and gradients (30 Dec 2026)
+
+New database migration: catalog `V12` (it only adds).
+
+- **Three types of exam.** Always explained; a type that no published exam offers is marked "Not open yet".
+- **Learning topics.** Choose a category, then a course, to see its chapters. It all comes from Administration → Learning.
+- **Administration → Appearance.** A gradient for the home page (ready-made or two colours of your own, with a
+  direction) and an optional light tint behind the rest of the page.
+
 ## New home page, student reviews and student count (29 Dec 2026)
 
 New database migrations: catalog `V10`, `V11` (they only add).

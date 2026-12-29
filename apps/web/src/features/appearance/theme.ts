@@ -13,6 +13,11 @@ export interface Appearance {
   showName: boolean;
   /** The home page's bands; null follows the main colour. */
   homeColor: string | null;
+  /** Where the bands' gradient ends; null for the automatic one. */
+  homeColorEnd: string | null;
+  homeGradient: 'DIAGONAL' | 'DOWN' | 'ACROSS' | 'GLOW';
+  /** A light tint of the same colours behind the rest of the home page. */
+  homeTint: boolean;
   /** Real students taught before the site had accounts; the home page adds them to the accounts. */
   earlierStudents: number;
   version: number;
@@ -28,6 +33,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   logoUrl: null,
   showName: true,
   homeColor: null,
+  homeColorEnd: null,
+  homeGradient: 'DIAGONAL',
+  homeTint: false,
   earlierStudents: 0,
   version: 0,
 };
@@ -41,6 +49,39 @@ export const PRESETS: readonly { name: string; color: string }[] = [
   { name: 'Plum', color: '#86256f' },
   { name: 'Academic teal', color: '#176b61' },
 ];
+
+/** Ready-made home page gradients; white text reads well on both ends, so also on everything between. */
+export const GRADIENTS: readonly { name: string; from: string; to: string }[] = [
+  { name: 'Deep ocean', from: '#0b3efb', to: '#061a6b' },
+  { name: 'Blue to violet', from: '#0a52d6', to: '#6432d9' },
+  { name: 'Night sky', from: '#1e3a8a', to: '#4c1d95' },
+  { name: 'Violet dusk', from: '#5b21b6', to: '#9d174d' },
+  { name: 'Plum sunset', from: '#86256f', to: '#b4341f' },
+  { name: 'Lagoon', from: '#176b61', to: '#0a52d6' },
+  { name: 'Forest', from: '#14532d', to: '#176b61' },
+  { name: 'Graphite', from: '#1f2937', to: '#475569' },
+];
+
+/** The CSS background of a two-colour gradient. */
+export function gradientCss(from: string, to: string, shape: Appearance['homeGradient']): string {
+  if (shape === 'GLOW') return `radial-gradient(90rem 45rem at 80% 0%, ${to}, ${from} 75%)`;
+  return `linear-gradient(${{ DIAGONAL: '135deg', DOWN: '180deg', ACROSS: '90deg' }[shape]}, ${from}, ${to})`;
+}
+
+type HomeColours = Pick<Appearance, 'primaryColor' | 'homeColor' | 'homeColorEnd' | 'homeGradient' | 'homeTint'>;
+
+/** The home page's own tokens; the automatic look is in styles/index.css (.home-hero). */
+function homeVars(a: HomeColours): Record<string, string> {
+  const from = a.homeColor && isHex(a.homeColor) ? a.homeColor : a.primaryColor;
+  const to = a.homeColorEnd && isHex(a.homeColorEnd) ? a.homeColorEnd : null;
+  return {
+    ...(a.homeColor && isHex(a.homeColor) ? { '--home-color': a.homeColor } : {}),
+    ...(to && isHex(from) ? { '--home-band': gradientCss(from, to, a.homeGradient) } : {}),
+    ...(a.homeTint && isHex(from)
+      ? { '--home-page': `linear-gradient(180deg, ${mix('#ffffff', from, 0.07)}, ${mix('#ffffff', to ?? from, 0.03)} 50%, ${mix('#ffffff', to ?? from, 0.08)})` }
+      : {}),
+  };
+}
 
 /** The server refuses less: button text is white, and links also sit on the tinted page. */
 export const MIN_CONTRAST = 5;
@@ -89,17 +130,17 @@ const RADIUS = { SQUARE: '4px', ROUNDED: '10px', PILL: '999px' } as const;
 const WIDTH = { STANDARD: '1200px', WIDE: '1440px' } as const;
 
 /** The design tokens this appearance changes; whatever is left out keeps its value from styles/index.css. */
-export function themeVars(a: Pick<Appearance, 'primaryColor' | 'buttonShape' | 'pageWidth' | 'homeColor'>): Record<string, string> {
+export function themeVars(a: Pick<Appearance, 'buttonShape' | 'pageWidth'> & HomeColours): Record<string, string> {
   const color = a.primaryColor.toLowerCase();
   return {
     ...(color !== DEFAULT_APPEARANCE.primaryColor && isHex(color) ? palette(color) : {}),
     ...(a.buttonShape !== DEFAULT_APPEARANCE.buttonShape ? { '--radius-button': RADIUS[a.buttonShape] } : {}),
     ...(a.pageWidth !== DEFAULT_APPEARANCE.pageWidth ? { '--container-page': WIDTH[a.pageWidth] } : {}),
-    ...(a.homeColor && isHex(a.homeColor) ? { '--home-color': a.homeColor } : {}),
+    ...homeVars(a),
   };
 }
 
-const MANAGED = [...Object.keys(palette('#000000')), '--radius-button', '--container-page', '--home-color'];
+const MANAGED = [...Object.keys(palette('#000000')), '--radius-button', '--container-page', '--home-color', '--home-band', '--home-page'];
 
 /** Puts the appearance on the whole page. */
 export function applyTheme(a: Appearance): void {

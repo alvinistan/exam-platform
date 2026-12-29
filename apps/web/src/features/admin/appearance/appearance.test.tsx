@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { applyTheme, DEFAULT_APPEARANCE, type Appearance } from '@/features/appearance/theme';
+import { applyTheme, contrast, DEFAULT_APPEARANCE, GRADIENTS, type Appearance } from '@/features/appearance/theme';
 import { clearSession } from '@/lib/auth/session';
 import { jsonResponse, mockApi, renderRoute, signedIn } from '@/test/render';
 
@@ -51,6 +51,9 @@ describe('Admin → Appearance', () => {
       chapterLayout: 'LIST',
       homeLayout: 'SPLIT',
       homeColor: null,
+      homeColorEnd: null,
+      homeGradient: 'DIAGONAL',
+      homeTint: false,
       earlierStudents: 0,
       logoKey: null,
       showName: true,
@@ -92,19 +95,43 @@ describe('Admin → Appearance', () => {
     expect(await screen.findByRole('heading', { name: "You don't have access to this page" })).toBeInTheDocument();
   });
 
-  it('gives the home page its own colour and saves the students taught before', async () => {
+  it('gives the home page a gradient and saves the students taught before', async () => {
     const fetchMock = server();
     renderRoute('/admin/appearance');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: /Use the main colour on the home page/ }));
-    await user.click(screen.getByRole('button', { name: 'Violet' }));
-    expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--home-color')).toBe('#6432d9');
+    expect(await screen.findByRole('button', { name: 'Follow the main colour' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Violet dusk' }));
+    await user.click(screen.getByRole('radio', { name: 'Top to bottom' }));
+    await user.click(screen.getByRole('checkbox', { name: /Light tint/ }));
+    expect(screen.getByRole('region', { name: 'Preview' }).style.getPropertyValue('--home-band')).toBe(
+      'linear-gradient(180deg, #5b21b6, #9d174d)',
+    );
     const students = screen.getByLabelText(/Students you taught before/);
     await user.clear(students);
     await user.type(students, '120');
     await user.click(screen.getByRole('button', { name: 'Save appearance' }));
     expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
     const put = fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT');
-    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ homeColor: '#6432d9', earlierStudents: 120, primaryColor: '#0b3efb' });
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({
+      homeColor: '#5b21b6',
+      homeColorEnd: '#9d174d',
+      homeGradient: 'DOWN',
+      homeTint: true,
+      earlierStudents: 120, primaryColor: '#0b3efb' });
+  });
+
+  it('refuses a gradient colour that hides white text', async () => {
+    server();
+    renderRoute('/admin/appearance');
+    const user = userEvent.setup();
+    const second = await screen.findByRole('textbox', { name: /Second colour/ });
+    await user.clear(second);
+    await user.type(second, '#ffd1a8');
+    expect(screen.getByText('Too light for white text.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save appearance' })).toBeDisabled();
+  });
+
+  it('offers only ready-made gradients that white text reads well on', () => {
+    for (const g of GRADIENTS) for (const c of [g.from, g.to]) expect(contrast(c, '#ffffff'), g.name).toBeGreaterThanOrEqual(5);
   });
 });

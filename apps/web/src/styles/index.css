@@ -229,9 +229,12 @@
 /* The home page: parts slide in as they are scrolled to (features/home/motion.tsx), and lines draw themselves. */
 @layer components {
   .home-hero {
-    background:
-      radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--home-color, var(--color-primary)) 55%, transparent), transparent 70%),
+    --home-auto: radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, var(--home-color, var(--color-primary)) 55%, transparent), transparent 70%),
       linear-gradient(150deg, color-mix(in srgb, var(--home-color, var(--color-primary)) 78%, #061138), color-mix(in srgb, var(--home-color, var(--color-primary)) 30%, #061138) 75%);
+    background: var(--home-band, var(--home-auto));
+  }
+  .home-page {
+    background: var(--home-page, none);
   }
   @media screen and (prefers-reduced-motion: no-preference) {
     [data-reveal] {

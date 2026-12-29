@@ -1309,6 +1309,9 @@ components:
         chapterLayout: { type: string, enum: [LIST, CARDS] }
         homeLayout: { type: string, enum: [SPLIT, CENTERED] }
         homeColor: { type: [string, 'null'], pattern: '^#[0-9a-fA-F]{6}$', description: The home page's bands; null follows primaryColor }
+        homeColorEnd: { type: [string, 'null'], pattern: '^#[0-9a-fA-F]{6}$', description: Where the bands' gradient ends; null for the automatic one }
+        homeGradient: { type: string, enum: [DIAGONAL, DOWN, ACROSS, GLOW], default: DIAGONAL }
+        homeTint: { type: boolean, default: false, description: A light tint of the same colours behind the rest of the home page }
         earlierStudents: { type: integer, minimum: 0, maximum: 100000, default: 0, description: Students taught before the site had accounts }
         logoKey: { type: [string, 'null'], description: An image uploaded through /api/admin/catalog/media; null for the built-in symbol. }
         showName: { type: boolean, description: "The word Edubito beside the logo; can be off only with an uploaded logo." }
