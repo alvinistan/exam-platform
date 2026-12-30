@@ -1,5 +1,17 @@
 # Changelog
 
+## AS and A Level under one subject (30 Dec 2026)
+
+New database migration: content `V8` (it only adds a column). Nothing changes on a site until an administrator splits a
+subject.
+
+- **Administration → Learning → Split into AS and A Level.** Puts a level between a subject and its chapters. Chapters keep
+  their links, lessons and numbers, students keep their progress, and the free chapters are still counted once for the
+  whole subject.
+- **Two cards, one subject.** On the home page, the course list, the course page, the dashboard and My progress.
+- **Progress for each course.** Lessons completed out of all published ones (`GET /api/lessons/categories/{id}/progress`).
+- **Chapter numbers** are no longer shown twice ("1. 1. Cell Structure").
+
 ## Home page: exam types, categories and gradients (30 Dec 2026)
 
 New database migration: catalog `V12` (it only adds).

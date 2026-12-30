@@ -175,6 +175,108 @@ public class TreeService {
         return node(nodeId);
     }
 
+    /** A part of a subject, such as AS Level, and the chapters that go in it, in order. */
+    public record Part(String title, List<UUID> chapterIds) {
+    }
+
+    public record SubjectParts(UUID subjectId, List<Part> parts) {
+    }
+
+    /**
+     * Puts a level such as "Level" (AS Level, A Level) between the subjects and their chapters. Nothing is made again:
+     * every item keeps its id, web address, lessons and state, so links, saved pages and progress stay. The input must
+     * place every chapter of every subject exactly once, which also refuses a list made before someone else's change.
+     */
+    @Transactional
+    public AdminTree divideSubjects(UUID categoryId, String levelName, String levelPlural, List<SubjectParts> input,
+                                    UUID actor) {
+        requireSettings(categoryId, true);
+        List<Level> levels = levelsOrConflict(categoryId);
+        int chapterDepth = levels.stream().filter(Level::holdsDisplaySettings).mapToInt(Level::depth).findFirst()
+                .orElse(levels.size() - 1);
+        if (chapterDepth == 0) {
+            throw new ApiException(ProblemCode.CONFLICT, "The chapters are at the top, so there is no subject to divide.");
+        }
+        if (levels.stream().anyMatch(Level::dividesParent)) {
+            throw new ApiException(ProblemCode.CONFLICT, "The subjects are already divided. Add or move items in the tree.");
+        }
+        if (levels.size() >= LearningSettingsService.MAX_LEVELS) {
+            throw new ApiException(ProblemCode.CONFLICT, "This category already has as many levels as it can.");
+        }
+        List<Node> nodes = nodesOf(categoryId);
+        Map<UUID, List<UUID>> chapters = new LinkedHashMap<>();
+        Map<UUID, Node> subjects = new LinkedHashMap<>();
+        for (Node n : nodes) {
+            if (n.depth() == chapterDepth - 1) {
+                subjects.put(n.id(), n);
+                chapters.put(n.id(), new ArrayList<>());
+            } else if (n.depth() == chapterDepth) {
+                chapters.get(n.parentId()).add(n.id());
+            }
+        }
+        java.util.Set<UUID> given = new java.util.HashSet<>();
+        for (SubjectParts s : input) {
+            List<UUID> placed = s.parts().stream().flatMap(p -> p.chapterIds().stream()).toList();
+            List<UUID> own = chapters.get(s.subjectId());
+            if (own == null || !given.add(s.subjectId()) || placed.size() != own.size()
+                    || !new java.util.HashSet<>(placed).equals(new java.util.HashSet<>(own))) {
+                throw new ApiException(ProblemCode.CONFLICT, "The chapters have changed. Reload and choose again.");
+            }
+        }
+        if (!given.equals(subjects.keySet())) {
+            throw new ApiException(ProblemCode.CONFLICT, "The subjects have changed. Reload and choose again.");
+        }
+
+        String base = Slugs.from(levelName);
+        String key = base.length() > 40 ? "part" : base;
+        for (int i = 2; hasKey(levels, key); i++) {
+            key = "part-" + i;
+        }
+        // the deepest level first, so no two levels are ever at the same depth
+        for (int i = levels.size() - 1; i >= chapterDepth; i--) {
+            jdbc.sql("UPDATE node_type SET depth = depth + 1, updated_at = now() WHERE id = :id")
+                    .param("id", levels.get(i).id()).update();
+        }
+        UUID typeId = UuidV7.generate();
+        jdbc.sql("""
+                INSERT INTO node_type (id, category_id, depth, parent_type_id, key, name, plural_name, divides_parent)
+                VALUES (:id, :c, :depth, :parent, :key, :name, :plural, true)""")
+                .param("id", typeId).param("c", categoryId).param("depth", chapterDepth)
+                .param("parent", levels.get(chapterDepth - 1).id()).param("key", key).param("name", levelName.strip())
+                .param("plural", levelPlural.strip()).update();
+        jdbc.sql("UPDATE node_type SET parent_type_id = :new WHERE id = :id").param("new", typeId)
+                .param("id", levels.get(chapterDepth).id()).update();
+        for (SubjectParts s : input) {
+            int position = 0;
+            for (Part p : s.parts()) {
+                UUID id = UuidV7.generate();
+                // as visible as its subject, so no chapter disappears
+                jdbc.sql("""
+                        INSERT INTO learning_node (id, category_id, type_id, parent_id, title, slug, position, state,
+                                                   created_by, updated_by)
+                        VALUES (:id, :c, :type, :parent, :title, :slug, :position, :state, :actor, :actor)""")
+                        .param("id", id).param("c", categoryId).param("type", typeId).param("parent", s.subjectId())
+                        .param("title", p.title().strip())
+                        .param("slug", freeSlug(categoryId, s.subjectId(), Slugs.from(p.title())))
+                        .param("position", position++).param("state", subjects.get(s.subjectId()).state())
+                        .param("actor", actor).update();
+                List<UUID> ids = p.chapterIds();
+                for (int i = 0; i < ids.size(); i++) {
+                    jdbc.sql("UPDATE learning_node SET parent_id = :p, position = :pos, updated_by = :actor,"
+                                    + " updated_at = now(), version = version + 1 WHERE id = :id")
+                            .param("p", id).param("pos", i).param("actor", actor).param("id", ids.get(i)).update();
+                }
+            }
+        }
+        audit.record(actor, "LESSON_SUBJECTS_DIVIDED", "CATEGORY", categoryId, Map.of("level", levelName.strip(),
+                "parts", input.stream().mapToInt(s -> s.parts().size()).sum()));
+        return tree(categoryId);
+    }
+
+    private static boolean hasKey(List<Level> levels, String key) {
+        return levels.stream().anyMatch(l -> l.key().equals(key));
+    }
+
     /** Deletes an item with no children that isn't published. */
     @Transactional
     public void delete(UUID nodeId, UUID actor) {
@@ -418,7 +520,10 @@ public class TreeService {
         if (current != null) {
             return current.slug();
         }
-        String base = Slugs.from(title);
+        return freeSlug(categoryId, parentId, Slugs.from(title));
+    }
+
+    private String freeSlug(UUID categoryId, UUID parentId, String base) {
         String slug = base;
         for (int n = 2; siblingSlugTaken(categoryId, parentId, slug, null); n++) {
             slug = Slugs.numbered(base, n);

@@ -7,6 +7,7 @@ import { useAttemptHistory, type AttemptSummary } from '@/features/attempts/api'
 import { levelLabels, startPath } from '@/features/attempts/modes';
 import { modeLabels, useExamBySlug, type Mode } from '@/features/exams/api';
 import { useBookmarks } from '@/features/learning/api';
+import { CourseProgress } from '@/features/learning/CourseCard';
 import { useCourses } from '@/features/learning/courses';
 import { SavedLessons } from '@/features/learning/SavedLessons';
 import { useOverview, type FocusTopic, type Overview } from '@/features/progress/api';
@@ -184,6 +185,9 @@ function Courses() {
                 <span className="text-[14px] text-muted">
                   {c.chapters.length} {c.chapters.length === 1 ? 'chapter' : 'chapters'}
                 </span>
+              </span>
+              <span className="w-full">
+                <CourseProgress course={c} />
               </span>
               <Link to={c.to} aria-label={`Choose a topic in ${c.title}`} className={buttonClasses('secondary')}>
                 Choose a topic

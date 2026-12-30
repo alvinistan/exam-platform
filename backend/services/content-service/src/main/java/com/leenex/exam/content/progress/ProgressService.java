@@ -106,6 +106,10 @@ public class ProgressService {
         return lessons.chapterProgress(chapterId, studentId);
     }
 
+    public List<LessonCatalogService.NodeProgress> category(UUID categoryId, UUID studentId) {
+        return lessons.categoryProgress(categoryId, studentId);
+    }
+
     // --- bookmarks ---------------------------------------------------------------------------------------------------
 
     /** The student's bookmarks, newest first, leaving out pages and topics students can no longer see. */

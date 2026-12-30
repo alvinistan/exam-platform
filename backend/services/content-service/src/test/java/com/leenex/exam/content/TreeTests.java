@@ -172,4 +172,48 @@ class TreeTests extends ContentTestSupport {
         m.put("position", position);
         return m;
     }
+
+    @Test
+    void aSubjectIsDividedIntoPartsWithoutLosingAnything() throws Exception {
+        UUID c = category("chapter", "subject", "chapter", "subtopic");
+        UUID biology = node(c, null, "Biology");
+        UUID cells = node(c, biology, "Cells");
+        UUID enzymes = node(c, biology, "Enzymes");
+        UUID energy = node(c, biology, "Energy");
+        UUID page = node(c, energy, "Respiration");
+        UUID chemistry = node(c, null, "Chemistry");
+        for (UUID id : List.of(biology, cells, enzymes, energy, page)) {
+            state(id, "PUBLISHED", 200);
+        }
+        String path = "/api/admin/lessons/categories/" + c + "/parts";
+        Map<String, Object> chem = Map.of("subjectId", chemistry, "parts", List.of(Map.of("title", "AS Level", "chapterIds", List.of())));
+        // a chapter left out, or a subject left out, changes nothing
+        call(post(path), ADMIN, divide(chem, biology, List.of(cells), List.of(energy)), 409);
+        call(post(path), ADMIN, Map.of("levelName", "Level", "levelPlural", "Levels", "subjects", List.of(chem)), 409);
+        call(post(path), STUDENT, divide(chem, biology, List.of(cells, enzymes), List.of(energy)), 403);
+
+        MockHttpServletResponse tree = call(post(path), ADMIN, divide(chem, biology, List.of(cells, enzymes), List.of(energy)), 200);
+        assertThat((List<String>) read(tree, "$.levels[*].name")).containsExactly("Subject", "Level", "Chapter", "Subtopic");
+        assertThat((List<Boolean>) read(tree, "$.levels[*].dividesParent")).containsExactly(false, true, false, false);
+
+        MockHttpServletResponse seen = getAs("/api/lessons/categories/" + c, null, 200);
+        assertThat((List<String>) read(seen, "$.nodes[*].title"))
+                .containsExactly("Biology", "AS Level", "Cells", "Enzymes", "A Level", "Energy");
+        // one free chapter in the whole subject, not one in each part
+        assertThat((List<Boolean>) read(seen, "$.nodes[*].free")).containsExactly(null, null, true, false, null, false);
+        // the chapter and its page are where they were
+        MockHttpServletResponse chapter = getAs("/api/lessons/chapters/" + energy, null, 200);
+        assertThat((List<String>) read(chapter, "$.path[*].title")).containsExactly("Biology", "A Level");
+        assertThat((String) read(chapter, "$.nodes[0].id")).isEqualTo(page.toString());
+        // only once
+        call(post(path), ADMIN, divide(chem, biology, List.of(cells, enzymes), List.of(energy)), 409);
+        // the new level works like any other: a chapter moves between the parts
+        UUID as = jdbc.queryForObject("SELECT id FROM learning_node WHERE parent_id = ? AND position = 0", UUID.class, biology);
+        call(post("/api/admin/lessons/nodes/" + energy + "/move"), ADMIN, Map.of("parentId", as, "position", 2), 200);
+    }
+
+    private static Map<String, Object> divide(Map<String, Object> other, UUID subject, List<UUID> as, List<UUID> a) {
+        return Map.of("levelName", "Level", "levelPlural", "Levels", "subjects", List.of(other, Map.of("subjectId", subject,
+                "parts", List.of(Map.of("title", "AS Level", "chapterIds", as), Map.of("title", "A Level", "chapterIds", a)))));
+    }
 }

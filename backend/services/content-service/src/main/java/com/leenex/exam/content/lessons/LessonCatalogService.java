@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class LessonCatalogService {
 
     /** A level as students see it. */
-    public record PublicLevel(int depth, String key, String name, String pluralName, boolean chapter, boolean sections) {
+    public record PublicLevel(int depth, String key, String name, String pluralName, boolean chapter, boolean sections,
+                              boolean part) {
     }
 
     /**
@@ -333,6 +334,33 @@ public class LessonCatalogService {
         }).toList();
     }
 
+    /** Every published chapter of a category that has published lessons, with how many of them the student finished. */
+    public List<NodeProgress> categoryProgress(UUID categoryId, UUID studentId) {
+        Visible v = visible(categoryId);
+        int chapterDepth = chapterDepth(v.levels());
+        int deepest = sectionDepth(v.levels());
+        Map<UUID, UUID> chapterOf = new java.util.LinkedHashMap<>();
+        for (Node n : v.nodes()) {
+            if (n.depth() == deepest) {
+                Node c = n;
+                while (c.depth() > chapterDepth) {
+                    c = v.byId().get(c.parentId());
+                }
+                chapterOf.put(n.id(), c.id());
+            }
+        }
+        Map<UUID, Progress> counts = progress(List.copyOf(chapterOf.keySet()), studentId);
+        Map<UUID, NodeProgress> out = new java.util.LinkedHashMap<>();
+        chapterOf.forEach((page, chapter) -> {
+            Progress p = counts.get(page);
+            if (p != null && p.total() > 0) {
+                out.merge(chapter, new NodeProgress(chapter, p.completed(), p.total()), (a, b) ->
+                        new NodeProgress(chapter, a.completed() + b.completed(), a.total() + b.total()));
+            }
+        });
+        return List.copyOf(out.values());
+    }
+
     /**
      * Per subtopic: topics with a published lesson on the sections the student sees, and how many they finished.
      * {@code studentId} null counts nothing finished (a preview).
@@ -571,13 +599,20 @@ public class LessonCatalogService {
                 free = n.freeOverride();
             } else {
                 List<Node> siblings = v.nodes().stream()
-                        .filter(s -> s.depth() == chapterDepth && java.util.Objects.equals(s.parentId(), n.parentId()))
-                        .sorted(Comparator.comparingInt(Node::position)).toList();
+                        .filter(s -> s.depth() == chapterDepth
+                                && java.util.Objects.equals(subjectOf(s, v), subjectOf(n, v)))
+                        .toList(); // in reading order: every part of the subject after the one before it
                 free = siblings.indexOf(n) < v.freeCount();
             }
         }
         return new PublicNode(n.id(), n.parentId(), n.depth(), n.title(), n.slug(), n.description(), n.position(),
                 n.externalId(), free);
+    }
+
+    /** The item a chapter's free allowance is counted in: the one above it, or above that when it is only a part. */
+    private static UUID subjectOf(Node chapter, Visible v) {
+        Node parent = chapter.parentId() == null ? null : v.byId().get(chapter.parentId());
+        return parent != null && v.levels().get(parent.depth()).dividesParent() ? parent.parentId() : chapter.parentId();
     }
 
     private static int chapterDepth(List<Level> levels) {
@@ -587,7 +622,7 @@ public class LessonCatalogService {
 
     private static List<PublicLevel> levels(List<Level> levels) {
         return levels.stream().map(l -> new PublicLevel(l.depth(), l.key(), l.name(), l.pluralName(),
-                l.holdsDisplaySettings(), l.holdsSections())).toList();
+                l.holdsDisplaySettings(), l.holdsSections(), l.dividesParent())).toList();
     }
 
     private static ApiException notFound() {

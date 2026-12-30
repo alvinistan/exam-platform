@@ -65,6 +65,26 @@ public class AdminTreeController {
     public record MoveInput(UUID parentId, @NotNull @Min(0) Integer position) {
     }
 
+    public record PartInput(@NotBlank @Size(max = 200) String title,
+                            @NotNull @Size(max = 500) java.util.List<@NotNull UUID> chapterIds) {
+    }
+
+    public record SubjectInput(@NotNull UUID subjectId,
+                               @NotNull @Size(min = 1, max = 10) java.util.List<@NotNull @Valid PartInput> parts) {
+    }
+
+    public record DivideInput(@NotBlank @Size(max = 60) String levelName, @NotBlank @Size(max = 60) String levelPlural,
+                              @NotNull @Size(min = 1, max = 200) java.util.List<@NotNull @Valid SubjectInput> subjects) {
+    }
+
+    /** Divides subjects into parts, such as AS Level and A Level, keeping every chapter's id and lessons. */
+    @PostMapping("/api/admin/lessons/categories/{categoryId}/parts")
+    public TreeService.AdminTree divide(@PathVariable UUID categoryId, @Valid @RequestBody DivideInput in) {
+        return tree.divideSubjects(categoryId, in.levelName(), in.levelPlural(), in.subjects().stream()
+                .map(s -> new TreeService.SubjectParts(s.subjectId(), s.parts().stream()
+                        .map(p -> new TreeService.Part(p.title(), p.chapterIds())).toList())).toList(), CurrentUser.id());
+    }
+
     @GetMapping("/api/admin/lessons/categories/{categoryId}/tree")
     public TreeService.AdminTree tree(@PathVariable UUID categoryId) {
         return tree.tree(categoryId);

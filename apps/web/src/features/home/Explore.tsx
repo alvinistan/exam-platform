@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Lock } from 'lucide-react';
+import { ArrowRight, CircleCheck, Lock } from 'lucide-react';
 import { Badge, Card } from '@/components/ui';
-import { plainTitle, type Course } from '@/features/learning/courses';
+import { bySubject, plainTitle, unnumbered, type Course } from '@/features/learning/courses';
 import { Reveal } from './motion';
-import { unnumbered } from './text';
 
 const CHAPTERS_SHOWN = 8;
 
 /**
- * Everything published in Learning: category, then course (a subject, or a level and subject), then its chapters. All
+ * Everything published in Learning: category, then subject, then its parts (AS Level, A Level) if it has any, then the
+ * chapters. All
  * of it comes from Admin → Learning, so a new category, level or chapter is here as soon as it is published.
  */
 export function Explore({ courses }: { courses: Course[] }) {
@@ -20,6 +20,8 @@ export function Explore({ courses }: { courses: Course[] }) {
   const inCategory = courses.filter((c) => c.categoryId === category);
   const course = inCategory.find((c) => c.id === courseId) ?? inCategory[0];
   if (!course) return null;
+  const subjects = bySubject(inCategory);
+  const parts = subjects.find((s) => s.subject.id === course.subject.id)?.courses ?? [];
   const base = course.to.split('?')[0];
   const free = course.chapters.filter((c) => c.free).length;
   return (
@@ -36,17 +38,33 @@ export function Explore({ courses }: { courses: Course[] }) {
           }}
         />
       )}
-      {inCategory.length > 1 && (
+      {subjects.length > 1 && (
         <Pills
           label={`Courses in ${course.categoryName}`}
-          options={inCategory.map((c) => [c.id, c.nameInCategory] as const)}
-          value={course.id}
-          onChange={setCourseId}
+          options={subjects.map((s) => [s.subject.id, s.courses[0]?.nameInCategory ?? s.subject.shortTitle] as const)}
+          value={course.subject.id}
+          onChange={(id) => setCourseId(subjects.find((s) => s.subject.id === id)?.courses[0]?.id)}
         />
+      )}
+      {course.part !== null && (
+        <div className="flex flex-col gap-3">
+          <h3 id="subject-parts" className="text-2xl font-bold text-balance">
+            {course.subject.title}
+          </h3>
+          <div role="group" aria-labelledby="subject-parts" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {parts.map((c) => (
+              <PartButton key={c.id} course={c} on={c.id === course.id} onChoose={() => setCourseId(c.id)} />
+            ))}
+          </div>
+        </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2" aria-live="polite">
         <div className="min-w-0">
-          <h3 className="text-2xl font-bold text-balance">{course.title}</h3>
+          {course.part === null ? (
+            <h3 className="text-2xl font-bold text-balance">{course.title}</h3>
+          ) : (
+            <h3 className="text-xl font-bold text-balance">{course.part} chapters</h3>
+          )}
           <p className="text-muted">
             {course.chapters.length} {course.chapters.length === 1 ? 'chapter' : 'chapters'}
             {free > 0 && `, ${free} free with a free account`}
@@ -65,7 +83,7 @@ export function Explore({ courses }: { courses: Course[] }) {
               <Card className="group relative flex h-full min-h-36 flex-col justify-between gap-4 p-5 transition-shadow hover:shadow-raised">
                 <span className="flex items-start justify-between gap-3">
                   <span aria-hidden="true" className="text-2xl font-extrabold text-primary tabular-nums">
-                    {i + 1}
+                    {course.firstNumber + i}
                   </span>
                   {c.free ? (
                     <Badge tone="free">Free</Badge>
@@ -92,6 +110,28 @@ export function Explore({ courses }: { courses: Course[] }) {
         ))}
       </ol>
     </div>
+  );
+}
+
+/** One part of the subject as a card to choose. */
+function PartButton({ course, on, onChoose }: { course: Course; on: boolean; onChoose: () => void }) {
+  const free = course.chapters.filter((c) => c.free).length;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onChoose}
+      className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-border-strong bg-surface p-5 text-left shadow-card hover:border-primary aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
+    >
+      <span className="min-w-0">
+        <span className="block text-xl font-bold">{course.part}</span>
+        <span className="text-muted">
+          {course.chapters.length} {course.chapters.length === 1 ? 'chapter' : 'chapters'}
+          {free > 0 && `, ${free} free`}
+        </span>
+      </span>
+      {on && <CircleCheck aria-hidden="true" className="size-6 flex-none text-primary" />}
+    </button>
   );
 }
 

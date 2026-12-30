@@ -1,7 +1,9 @@
 import { useState, type FormEvent, type SetStateAction } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, GraduationCap, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GraduationCap, Plus, Sparkles, Trash2,
+  Split,
+} from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -46,6 +48,7 @@ import { PackagesCard } from './PackagesCard';
 import { SectionOverridesDialog } from './SectionOverridesDialog';
 import { SectionsCard } from './SectionsCard';
 import { SyllabusCard } from './SyllabusCard';
+import { DivideDialog } from './DivideDialog';
 import { WriteSectionsDialog } from './WriteSectionsDialog';
 
 const STATE_LABEL: Record<NodeState, string> = {
@@ -506,6 +509,7 @@ function LevelsCard({
 type Dialogs =
   | { kind: 'add'; parent: LessonNode | null }
   | { kind: 'edit'; node: LessonNode }
+  | { kind: 'divide' }
   | { kind: 'sections'; node: LessonNode }
   | { kind: 'write'; node: LessonNode }
   | null;
@@ -534,6 +538,9 @@ function TreeCard({ categoryId }: { categoryId: string }) {
   if (tree.isError) return <ErrorState title="We couldn’t load the tree" onRetry={() => void tree.refetch()} />;
   const { levels, nodes } = tree.data;
   const top = levels[0];
+  const chapterDepth = levels.find((l) => l.holdsDisplaySettings)?.depth ?? 0;
+  const subjects = nodes.filter((n) => n.depth === chapterDepth - 1).sort((a, b) => a.position - b.position);
+  const canDivide = subjects.length > 0 && levels.length < 6 && !levels.some((l) => l.dividesParent);
   const levelName = (depth: number) => levels.find((l) => l.depth === depth)?.name ?? '';
 
   const renderChildren = (parentId: string | null) => {
@@ -654,11 +661,18 @@ function TreeCard({ categoryId }: { categoryId: string }) {
           <h2 className="text-lg font-bold">Tree</h2>
           <p className="text-muted">Students see an item when it and everything above it are published.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {canDivide && (
+          <Button variant="secondary" onClick={() => setDialog({ kind: 'divide' })}>
+            <Split aria-hidden="true" className="size-4" /> Split into AS and A Level
+          </Button>
+        )}
         {top && (
           <Button onClick={() => setDialog({ kind: 'add', parent: null })}>
             <Plus aria-hidden="true" className="size-4" /> Add {inSentence(top.name)}
           </Button>
         )}
+        </div>
       </div>
       {notice && <Alert tone="success" title={notice} />}
       <ErrorAlert error={move.error} />
@@ -669,6 +683,19 @@ function TreeCard({ categoryId }: { categoryId: string }) {
         </EmptyState>
       ) : (
         renderChildren(null)
+      )}
+      {dialog?.kind === 'divide' && (
+        <DivideDialog
+          categoryId={categoryId}
+          subjects={subjects}
+          chapters={nodes.filter((n) => n.depth === chapterDepth)}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice('The subject is split. Links, lessons and students’ progress are unchanged.');
+            refresh();
+          }}
+        />
       )}
       {dialog?.kind === 'add' && (
         <AddDialog

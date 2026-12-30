@@ -19,8 +19,8 @@ import {
   type NodeProgress,
   type PublicNode,
 } from './api';
-import { CourseCard } from './CourseCard';
-import { coursesOf, plainTitle, useCourses, type Course } from './courses';
+import { CourseCard, CourseCards, CourseProgress } from './CourseCard';
+import { coursesOf, onlySubject, plainTitle, unnumbered, useCourses, type Course } from './courses';
 import { LearnShell } from './LearnShell';
 import { resourceName } from './resources';
 import { LessonView } from './LessonView';
@@ -74,13 +74,7 @@ export function LearnPage() {
         <>
           {isError && <ErrorState title={courses.length > 0 ? 'Some courses didn’t load' : 'We couldn’t load the courses'} onRetry={refetch} />}
           {courses.length > 0 ? (
-            <ul className="grid gap-5 sm:grid-cols-2">
-              {courses.map((c) => (
-                <li key={c.id}>
-                  <CourseCard course={c} />
-                </li>
-              ))}
-            </ul>
+            <CourseCards courses={courses} />
           ) : (
             !isError && (
               <EmptyState icon={BookOpen} title="Courses are not available yet">
@@ -149,11 +143,15 @@ export function LearnCategoryPage() {
   const all = coursesOf(category, tree.data);
   const course = all.length === 1 ? all[0] : all.find((c) => c.id === params.get('course'));
   const shown = course ? [course] : all;
-  const title = course?.title ?? category.name;
+  // a subject in parts (AS Level, A Level): its own page shows a card for each
+  const subject = onlySubject(all);
+  const inParts = !course && !section && all.length > 0 && all.every((c) => c.part !== null);
+  const title = course?.title ?? subject?.title ?? category.name;
   const query = section ? `?section=${section.key}` : '';
   const list = (c: Course) => (
     <ChapterList
       chapters={c.chapters}
+      start={c.firstNumber}
       label={chapterLevel?.pluralName ?? 'Chapters'}
       linkFor={(n) => `/learn/${category.slug}/chapters/${n.id}${query}`}
       paidOpen={paidOpen}
@@ -164,7 +162,8 @@ export function LearnCategoryPage() {
       <Breadcrumbs
         items={[
           { label: 'Courses', to: '/learn' },
-          ...(section ? [{ label: title, to: course?.to ?? `/learn/${category.slug}` }, { label: resourceName(section) }] : [{ label: title }]),
+          ...(course?.part ? [{ label: course.subject.title, to: course.subject.to }] : []),
+          ...(section ? [{ label: title, to: course?.to ?? `/learn/${category.slug}` }, { label: resourceName(section) }] : [{ label: course?.part ?? title }]),
         ]}
       />
       <div className="flex flex-col gap-1">
@@ -172,7 +171,11 @@ export function LearnCategoryPage() {
         <h1 className="text-3xl font-extrabold tracking-tight text-balance">{section ? resourceName(section) : title}</h1>
         {!section && course?.description && <p className="text-muted">{course.description}</p>}
         <p className="text-muted">
-          {section ? `Choose a ${chapterName}; each page opens on ${resourceName(section)}.` : `Choose a ${chapterName} to begin.`}
+          {section
+            ? `Choose a ${chapterName}; each page opens on ${resourceName(section)}.`
+            : inParts
+              ? 'Choose a course to see its chapters.'
+              : `Choose a ${chapterName} to begin.`}
         </p>
       </div>
       {shown.length === 0 ? (
@@ -180,7 +183,22 @@ export function LearnCategoryPage() {
           <p>Nothing has been published in this course so far.</p>
         </EmptyState>
       ) : course ? (
-        list(course)
+        <>
+          {!section && <CourseProgress course={course} />}
+          {list(course)}
+        </>
+      ) : inParts ? (
+        subject ? (
+          <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {all.map((c) => (
+              <li key={c.id}>
+                <CourseCard course={c} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <CourseCards courses={all} />
+        )
       ) : (
         shown.map((c) => (
           <section key={c.id} aria-labelledby={`course-${c.id}`} className="flex flex-col gap-3">
@@ -198,11 +216,14 @@ export function LearnCategoryPage() {
 /** A course's published chapters as one compact list: number, name and whether it is open to this student. */
 function ChapterList({
   chapters,
+  start,
   label,
   linkFor,
   paidOpen,
 }: {
   chapters: PublicNode[];
+  /** The first chapter's number: a subject's later part carries on from the one before. */
+  start: number;
   label: string;
   linkFor: (n: PublicNode) => string;
   /** The student's plan opens paid chapters. */
@@ -212,6 +233,7 @@ function ChapterList({
   return (
     <ol
       aria-label={label}
+      start={start}
       className={cards ? 'grid gap-3 sm:grid-cols-2' : 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface'}
     >
       {chapters.map((n, i) => (
@@ -223,9 +245,9 @@ function ChapterList({
               cards && 'h-full rounded-lg border border-border bg-surface py-5 hover:border-primary hover:bg-surface',
             )}
           >
-            <span className="w-7 flex-none font-bold text-primary tabular-nums">{i + 1}.</span>
+            <span className="w-7 flex-none font-bold text-primary tabular-nums">{start + i}.</span>
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold">{plainTitle(n.title)}</span>
+              <span className="block font-semibold">{unnumbered(plainTitle(n.title))}</span>
               {n.description && <span className="block text-sm text-muted">{n.description}</span>}
             </span>
             {n.free ? (
@@ -289,7 +311,7 @@ export function LearnChapterPage() {
   const pageDepth = levels.find((l) => l.sections)?.depth ?? -1;
   const courses = category && tree.data ? coursesOf(category, tree.data) : [];
   const course = courses.find((c) => c.chapters.some((n) => n.id === ch.id));
-  const number = (course?.chapters.findIndex((n) => n.id === ch.id) ?? -1) + 1;
+  const number = course ? course.firstNumber + course.chapters.findIndex((n) => n.id === ch.id) : 0;
   const levelName = levelAt(levels, ch.depth)?.name ?? 'Chapter';
   const topics = nodes.filter((n) => n.parentId === ch.id);
   const done = (progress.data ?? []).reduce((sum, p) => sum + p.completed, 0);

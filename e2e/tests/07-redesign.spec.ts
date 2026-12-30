@@ -320,3 +320,31 @@ test('the home page shows an administrator’s confirmed review, keeps its width
     await expect(page.getByRole('listitem').filter({ hasText: words })).toHaveCount(0);
   }
 });
+
+test('splitting a subject into AS and A Level keeps links, free chapters and progress', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await signIn(page, ADMIN_EMAIL, 'E2E Admin', '/admin/learning');
+  const course = await publishLesson(page, `parts-${Date.now().toString(36)}`);
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const student = await context.newPage();
+  const lesson = `/learn/${course.slug}/chapters/${course.chapterId}/subtopics/${course.subtopicId}`;
+  await signIn(student, newStudentEmail('parts'), 'Parts Student', lesson);
+  await student.getByRole('button', { name: 'Mark as complete' }).click();
+  await expect(student.getByRole('button', { name: 'Completed', pressed: true })).toBeVisible();
+
+  await page.goto(`/admin/learning/${course.id}`);
+  await page.getByRole('button', { name: 'Split into AS and A Level' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Split', exact: true }).click();
+  await expect(page.getByText(/^The subject is split/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Split into AS and A Level' })).toHaveCount(0);
+
+  // the same address, the same tick
+  await student.goto(lesson);
+  await expect(student.getByRole('button', { name: 'Completed', pressed: true })).toBeVisible();
+  // a card for the level that has chapters, with this student's progress
+  await student.goto('/learn');
+  await expect(student.getByRole('progressbar', { name: new RegExp(`${course.slug.slice(8)} Biology: AS Level`, 'i') })).toHaveAttribute('aria-valuenow', '1');
+  await student.getByRole('link', { name: new RegExp(`^View course: .*${course.slug.slice(8)} Biology: AS Level`, 'i') }).click();
+  await expect(main(student).getByRole('link', { name: /Transport in mammals/ }).last()).toContainText('Free');
+  await context.close();
+});

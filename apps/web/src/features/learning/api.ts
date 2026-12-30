@@ -11,6 +11,8 @@ export interface PublicLevel {
   chapter: boolean;
   /** The deepest level, where learning sections live. */
   sections: boolean;
+  /** Its items are parts of the item above, such as AS Level and A Level (content-service → dividesParent). */
+  part?: boolean;
 }
 
 /** contracts/openapi/content-service.yaml → PublicNode. */
@@ -201,6 +203,15 @@ export interface PracticeExam {
   /** The exam offers Practice mode; otherwise link to its page. */
   practice: boolean;
   topics: { topicId: string; title: string }[];
+}
+
+/** Per chapter with lessons: how many the student finished. Undefined for visitors. */
+export function useCategoryProgress(categoryId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...learningKeys.all, 'category-progress', categoryId] as const,
+    queryFn: ({ signal }) => apiFetch<NodeProgress[]>(`/lessons/categories/${categoryId}/progress`, { signal }),
+    enabled: enabled && categoryId !== undefined,
+  });
 }
 
 export function useChapterProgress(chapterId: string, enabled: boolean) {

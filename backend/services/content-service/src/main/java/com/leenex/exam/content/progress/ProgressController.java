@@ -47,6 +47,12 @@ public class ProgressController {
         return progress.chapter(chapterId, CurrentUser.id());
     }
 
+    /** The category's chapters that have lessons, with the student's progress on each. */
+    @GetMapping("/api/lessons/categories/{categoryId}/progress")
+    public List<LessonCatalogService.NodeProgress> category(@PathVariable UUID categoryId) {
+        return progress.category(categoryId, CurrentUser.id());
+    }
+
     @GetMapping("/api/lessons/bookmarks")
     public List<ProgressService.Bookmark> bookmarks() {
         return progress.bookmarks(CurrentUser.id());

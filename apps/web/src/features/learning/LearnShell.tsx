@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Bookmark, BookOpen, ChevronDown, LayoutGrid, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCategories } from '@/features/exams/api';
-import { plainTitle } from './courses';
+import { firstNumbers, plainTitle, unnumbered } from './courses';
 import { useCategoryAccess, useChapterProgress, useLearningChapter, useLearningTree, type PublicNode } from './api';
 
 /**
@@ -85,6 +85,13 @@ function Sidebar({
     if (last && (last.parent?.id ?? null) === c.parentId) last.chapters.push(c);
     else groups.push({ parent: nodes.find((n) => n.id === c.parentId), chapters: [c] });
   }
+  const numbers = tree.data ? firstNumbers(tree.data) : new Map<string | null, number>();
+  // two divided subjects both have an "AS Level", so a part says whose it is
+  const partDepth = levels.find((l) => l.part)?.depth;
+  const groupName = (n: PublicNode) => {
+    const subject = n.depth === partDepth ? nodes.find((x) => x.id === n.parentId) : undefined;
+    return subject ? `${plainTitle(subject.title)}: ${plainTitle(n.title)}` : plainTitle(n.title);
+  };
   const pages = chapter.data?.nodes.filter((n) => n.depth === pageDepth) ?? [];
   const done = (progress.data ?? []).reduce((sum, p) => sum + p.completed, 0);
   const total = (progress.data ?? []).reduce((sum, p) => sum + p.total, 0);
@@ -113,7 +120,7 @@ function Sidebar({
         </Link>
         {groups.map((g) => (
           <div key={g.parent?.id ?? 'top'} className="mt-2 flex flex-col gap-0.5">
-            {g.parent && <p className="px-3 pb-1 text-xs font-bold tracking-wider text-muted uppercase">{plainTitle(g.parent.title)}</p>}
+            {g.parent && <p className="px-3 pb-1 text-xs font-bold tracking-wider text-muted uppercase">{groupName(g.parent)}</p>}
             <ol className="flex flex-col gap-0.5">
               {g.chapters.map((c, i) => {
                 const current = c.id === chapterId;
@@ -124,8 +131,8 @@ function Sidebar({
                       aria-current={current && !subtopicId ? 'page' : undefined}
                       className={item(current)}
                     >
-                      <span className="w-5 flex-none text-right text-[13px] tabular-nums text-muted">{i + 1}</span>
-                      <span className="min-w-0 flex-1">{plainTitle(c.title)}</span>
+                      <span className="w-5 flex-none text-right text-[13px] tabular-nums text-muted">{(numbers.get(c.parentId) ?? 1) + i}</span>
+                      <span className="min-w-0 flex-1">{unnumbered(plainTitle(c.title))}</span>
                       {!c.free && !paidOpen && <Lock aria-label="Plan required" className="size-3.5 flex-none text-muted" />}
                     </Link>
                     {current && pages.length > 0 && (

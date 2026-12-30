@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
-import { BookOpen, Check, ChevronDown, CircleCheck, Star } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronDown, CircleCheck, Star } from 'lucide-react';
 import { Card, Skeleton, buttonClasses } from '@/components/ui';
 import { useExamAccess } from '@/features/access/api';
 import { useAppearance } from '@/features/appearance/api';
@@ -19,7 +19,7 @@ import { ExamCard } from '@/features/exams/ExamCard';
 import { MODES, useCategories, useExams, type ExamSummary } from '@/features/exams/api';
 import { CourseCard } from '@/features/learning/CourseCard';
 import { useLearningCategories, type LearningSection } from '@/features/learning/api';
-import { exploreLabel, plainTitle, useCourses, type Course } from '@/features/learning/courses';
+import { exploreLabel, onlySubject, plainTitle, unnumbered, useCourses, type Course } from '@/features/learning/courses';
 import { grouped, resourceName } from '@/features/learning/resources';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { cn } from '@/lib/cn';
@@ -27,7 +27,6 @@ import { STUDENTS_FROM, useSiteReviews, useStudentTotal } from './api';
 import { Explore } from './Explore';
 import { ExamTypes } from './ExamTypes';
 import { CountUp, Reveal } from './motion';
-import { unnumbered } from './text';
 
 const heading = 'text-[28px] leading-tight font-extrabold tracking-tight text-balance sm:text-[38px]';
 
@@ -51,7 +50,7 @@ function PublicHome() {
   const hasCourses = courses.length > 0;
   const hasExams = newest.length > 0;
   const offered = MODES.filter((m) => newest.some((e) => e.modes.includes(m)));
-  const only = courses.length === 1 ? courses[0] : undefined;
+  const only = onlySubject(courses);
   const centered = useAppearance().homeLayout === 'CENTERED';
   return (
     <>
@@ -77,7 +76,7 @@ function PublicHome() {
           {!pending && hasExams && <QuestionDemo />}
           {!pending && !hasExams && only && (
             <div className={cn('w-full max-w-xl text-left text-ink', !centered && 'lg:max-w-none')}>
-              <CourseCard course={only} />
+              {courses.length === 1 && courses[0] ? <CourseCard course={courses[0]} /> : <SubjectCard courses={courses} />}
             </div>
           )}
         </div>
@@ -167,7 +166,7 @@ function HeroNext({ courses, hasExams, centered }: { courses: Course[]; hasExams
       <div className={cn('flex flex-wrap gap-3', centered && 'justify-center')}>
         {first && (
           <Link
-            to={courses.length === 1 ? first.to : '/learn'}
+            to={onlySubject(courses)?.to ?? '/learn'}
             className={cn(buttonClasses('primary', 'lg', 'text-center whitespace-normal'), main)}
           >
             {/* a long name is already on the card beside the button */}
@@ -181,6 +180,34 @@ function HeroNext({ courses, hasExams, centered }: { courses: Course[]; hasExams
         )}
       </div>
     </>
+  );
+}
+
+/** One subject in parts: its name once, and a way into each part. */
+function SubjectCard({ courses }: { courses: Course[] }) {
+  return (
+    <Card className="flex flex-col gap-4 p-5 sm:p-6">
+      <h2 className="text-xl font-bold text-balance">{courses[0]?.subject.title}</h2>
+      <ul className="flex flex-col gap-3">
+        {courses.map((c) => {
+          const free = c.chapters.filter((x) => x.free).length;
+          return (
+            <li key={c.id} className="relative flex items-center gap-4 rounded-md border border-border-strong p-4 hover:border-primary">
+              <span className="min-w-0 flex-1">
+                <Link to={c.to} className="text-lg font-bold text-ink no-underline after:absolute after:inset-0 after:content-['']">
+                  {c.part ?? c.shortTitle}
+                </Link>
+                <span className="block text-[14.5px] text-muted">
+                  {c.chapters.length} {c.chapters.length === 1 ? 'chapter' : 'chapters'}
+                  {free > 0 && `, ${free} free to start with`}
+                </span>
+              </span>
+              <ArrowRight aria-hidden="true" className="size-5 flex-none text-primary" />
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 
