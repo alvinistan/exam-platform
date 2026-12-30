@@ -200,4 +200,46 @@ describe('Admin → Learning', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete Biological molecules' }));
     expect(await screen.findByText('“Biological molecules” deleted.')).toBeInTheDocument();
   });
+
+  it('splits a subject into AS and A Level from the chosen chapter', async () => {
+    let sent: unknown;
+    const nodes = [
+      node('bio', null, 0, 'Biology (9700)', 0, 'PUBLISHED'),
+      node('c1', 'bio', 1, '1. Cells', 0),
+      node('c2', 'bio', 1, '2. Enzymes', 1),
+      node('c3', 'bio', 1, '3. Energy', 2),
+    ];
+    mockApi({
+      ...signedIn(admin),
+      'GET /api/admin/catalog/categories': () => jsonResponse([cambridge]),
+      'GET /api/admin/lessons/categories/c-cam/settings': () => jsonResponse(settings),
+      'GET /api/admin/lessons/categories/c-cam/levels': () =>
+        jsonResponse({ categoryId: 'c-cam', levels, chapterLevel: 'chapter', inUse: true }),
+      'GET /api/admin/lessons/categories/c-cam/tree': () => jsonResponse({ categoryId: 'c-cam', levels, nodes }),
+      'POST /api/admin/lessons/categories/c-cam/parts': ({ body }) => {
+        sent = body;
+        return jsonResponse({ categoryId: 'c-cam', levels, nodes });
+      },
+    });
+    renderRoute('/admin/learning/c-cam');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Split into AS and A Level' }));
+    const dialog = screen.getByRole('dialog', { name: 'Split into AS and A Level' });
+    await user.selectOptions(within(dialog).getByLabelText('Biology (9700): A Level starts at'), '3. Energy');
+    await user.click(within(dialog).getByRole('button', { name: 'Split' }));
+    expect(await screen.findByText(/^The subject is split\./)).toBeInTheDocument();
+    expect(sent).toEqual({
+      levelName: 'Level',
+      levelPlural: 'Levels',
+      subjects: [
+        {
+          subjectId: 'bio',
+          parts: [
+            { title: 'AS Level', chapterIds: ['c1', 'c2'] },
+            { title: 'A Level', chapterIds: ['c3'] },
+          ],
+        },
+      ],
+    });
+  });
 });

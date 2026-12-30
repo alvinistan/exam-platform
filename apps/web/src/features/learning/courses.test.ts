@@ -1,6 +1,6 @@
 import { categoryNursing } from '@/test/fixtures';
 import type { LearningTree, PublicNode } from './api';
-import { coursesOf, plainTitle } from './courses';
+import { bySubject, coursesOf, exploreLabel, onlySubject, plainTitle } from './courses';
 
 const board = { ...categoryNursing, id: 'cam', name: 'Cambridge', slug: 'cambridge' };
 const node = (id: string, parentId: string | null, depth: number, title: string): PublicNode => ({
@@ -58,5 +58,24 @@ describe('coursesOf', () => {
   });
   it('leaves out a subject with no published chapters', () => {
     expect(titles(tree(1, [node('b', null, 0, 'Biology')]))).toEqual([]);
+  });
+
+  it('keeps the parts of a subject together, numbered as one', () => {
+    const base = tree(2, [
+      node('b', null, 0, 'Biology (9700)'),
+      node('as', 'b', 1, 'AS Level'),
+      node('c1', 'as', 2, '1. Cells'),
+      node('c2', 'as', 2, '2. Enzymes'),
+      node('a', 'b', 1, 'A Level'),
+      node('c3', 'a', 2, '3. Energy'),
+    ]);
+    const parts = coursesOf(board, { ...base, levels: base.levels.map((l) => ({ ...l, part: l.depth === 1 })) });
+    expect(parts).toMatchObject([
+      { title: 'Cambridge Biology (9700): AS Level', part: 'AS Level', firstNumber: 1, to: '/learn/cambridge?course=as' },
+      { title: 'Cambridge Biology (9700): A Level', part: 'A Level', firstNumber: 3, to: '/learn/cambridge?course=a' },
+    ]);
+    expect(bySubject(parts)).toHaveLength(1);
+    expect(onlySubject(parts)).toEqual({ id: 'b', title: 'Cambridge Biology (9700)', shortTitle: 'Biology (9700)', to: '/learn/cambridge' });
+    expect(exploreLabel(parts)).toBe('Explore Biology (9700)');
   });
 });

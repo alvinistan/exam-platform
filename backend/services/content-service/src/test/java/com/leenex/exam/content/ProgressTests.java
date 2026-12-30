@@ -101,6 +101,13 @@ class ProgressTests extends ContentTestSupport {
         assertThat(chapter.get(0).get("nodeId").asString()).isEqualTo(f.freePage().toString());
         assertThat(chapter.get(0).get("completed").asInt()).isEqualTo(1);
         getAs("/api/lessons/chapters/" + f.cells() + "/progress", null, 401);
+        // the same, added up for each chapter of the category
+        UUID category = jdbc.queryForObject("SELECT category_id FROM learning_node WHERE id = ?", UUID.class, f.cells());
+        JsonNode all = tree(getAs("/api/lessons/categories/" + category + "/progress", STUDENT, 200));
+        assertThat(all.get(0).get("nodeId").asString()).isEqualTo(f.cells().toString());
+        assertThat(all.get(0).get("completed").asInt()).isEqualTo(1);
+        assertThat(all.get(0).get("total").asInt()).isEqualTo(chapter.get(0).get("total").asInt());
+        getAs("/api/lessons/categories/" + category + "/progress", null, 401);
 
         // one event, for learning-service, readable on the internal feed with a service token only
         List<Map<String, Object>> events = jdbc.queryForList("SELECT event_type, payload::text AS payload FROM outbox_event");

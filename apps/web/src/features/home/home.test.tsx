@@ -161,4 +161,38 @@ describe('public home page', () => {
     const topics = await screen.findByRole('region', { name: 'Learning topics' });
     expect(within(topics).getByRole('link', { name: 'First chapter' })).toHaveAttribute('href', '/learn/nursing/chapters/Biology-1');
   });
+
+  it('shows AS and A Level as two cards of one subject', async () => {
+    mockApi({
+      ...courses('Biology'),
+      ...exams(),
+      [`GET /api/lessons/categories/${categoryNursing.id}`]: () =>
+        jsonResponse({
+          categoryId: categoryNursing.id,
+          levels: [
+            { ...levels[0] },
+            { depth: 1, key: 'level', name: 'Level', pluralName: 'Levels', chapter: false, sections: false, part: true },
+            { ...levels[1], depth: 2 },
+          ],
+          nodes: [
+            node('b', null, 0, 'Biology'),
+            node('as', 'b', 1, 'AS Level'),
+            node('c1', 'as', 2, '1. Cells'),
+            node('a', 'b', 1, 'A Level'),
+            node('c2', 'a', 2, '2. Energy'),
+          ],
+        }),
+    });
+    renderRoute('/');
+    // one subject, so its page opens by name
+    expect(await screen.findByRole('link', { name: 'Explore Biology' })).toHaveAttribute('href', '/learn/nursing');
+    const topics = screen.getByRole('region', { name: 'Learning topics' });
+    const cards = within(topics).getByRole('group', { name: 'Nursing Biology' });
+    expect(within(cards).getAllByRole('button')).toHaveLength(2);
+    expect(within(topics).getByRole('link', { name: 'Cells' })).toBeInTheDocument();
+    await userEvent.click(within(cards).getByRole('button', { name: /^A Level/ }));
+    const energy = within(topics).getByRole('link', { name: 'Energy' });
+    expect(energy.closest('li')).toHaveTextContent('2');
+    expect(within(topics).queryByRole('link', { name: 'Cells' })).toBeNull();
+  });
 });
