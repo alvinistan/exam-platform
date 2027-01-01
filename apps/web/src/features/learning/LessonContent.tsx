@@ -336,6 +336,7 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
   const id = useId();
   const options = Array.isArray(q.options) ? q.options : [];
   const multiple = options.filter((o) => o.correct).length > 1;
+  const [expanded, setExpanded] = useState(true);
   const [chosen, setChosen] = useState<number[]>([]);
   const [checked, setChecked] = useState(false);
   const [hint, setHint] = useState(false);
@@ -348,100 +349,110 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
 
   return (
     <div className="my-4 rounded-lg border border-border bg-surface-2 p-4">
-      <fieldset>
-        <legend className="flex items-start gap-1.5 font-semibold">
-          <CircleHelp aria-hidden="true" className="mt-0.5 size-4 flex-none text-primary" />
-          <span>
-            <span className="sr-only">Question: </span>
-            {q.prompt}
-          </span>
-        </legend>
-        {q.kind === 'SHORT' && !shown && (
-          <p className="mt-1 text-[14px] text-muted">Try to answer from memory before you look.</p>
-        )}
-        {q.kind === 'MCQ' && (
-          <>
-            {multiple && <p className="mt-1 text-[13px] text-muted">Choose all that apply.</p>}
-            <ul className="mt-2 flex list-none flex-col gap-1.5 !pl-0">
-              {options.map((o, i) => {
-                const selected = chosen.includes(i);
-                const mark = checked && (o.correct ? 'right' : selected ? 'wrong' : null);
-                return (
-                  <li key={i}>
-                    <label
-                      className={cn(
-                        'flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-[15px]',
-                        mark === 'right'
-                          ? 'border-success bg-success-soft'
-                          : mark === 'wrong'
-                            ? 'border-danger bg-danger-soft'
-                            : selected
-                              ? 'border-primary bg-surface'
-                              : 'border-border bg-surface',
-                      )}
-                    >
-                      <input
-                        type={multiple ? 'checkbox' : 'radio'}
-                        name={id}
-                        checked={selected}
-                        onChange={() => pick(i)}
-                        className="mt-1"
-                      />
-                      <span className="mr-auto">{o.text}</span>
-                      {mark === 'right' && (
-                        <span className="flex items-center gap-1 text-[13px] font-semibold text-success-ink">
-                          <CheckCircle2 aria-hidden="true" className="size-4" /> Correct answer
-                        </span>
-                      )}
-                      {mark === 'wrong' && (
-                        <span className="flex items-center gap-1 text-[13px] font-semibold text-danger-ink">
-                          <XCircle aria-hidden="true" className="size-4" /> Not this one
-                        </span>
-                      )}
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </fieldset>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {q.kind === 'MCQ' ? (
-          <button
-            type="button"
-            className={buttonClasses('primary', 'sm')}
-            disabled={chosen.length === 0}
-            onClick={() => setChecked(true)}
-          >
-            Check answer
-          </button>
-        ) : (
-          <button type="button" className={buttonClasses('primary', 'sm')} aria-expanded={shown} onClick={() => setShown(!shown)}>
-            {shown ? 'Hide answer' : 'Show answer'}
-          </button>
-        )}
-        {q.hint && (
-          <button type="button" className={buttonClasses('secondary', 'sm')} aria-expanded={hint} onClick={() => setHint(!hint)}>
-            {hint ? 'Hide hint' : 'Hint'}
-          </button>
-        )}
-      </div>
-      {hint && q.hint && <p className="mt-2 text-[14px] text-ink-2">Hint: {q.hint}</p>}
-      <div aria-live="polite">
-        {checked && (
-          <p className={cn('mt-3 flex items-center gap-1.5 font-semibold', right ? 'text-success-ink' : 'text-danger-ink')}>
-            {right ? <CheckCircle2 aria-hidden="true" className="size-4" /> : <XCircle aria-hidden="true" className="size-4" />}
-            {right ? 'Correct.' : 'Not quite; the correct answer is marked.'}
-          </p>
-        )}
-        {shown && q.answer && (
-          <p className="mt-3 rounded-md border-l-4 border-primary bg-surface px-3 py-2">
-            <span className="font-semibold">Answer:</span> {q.answer}
-          </p>
-        )}
-        {(checked || shown) && q.feedback && <p className="mt-1 text-[14px] text-ink-2">{q.feedback}</p>}
+      <button
+        type="button"
+        id={`${id}-title`}
+        aria-expanded={expanded}
+        aria-controls={`${id}-body`}
+        onClick={() => setExpanded(!expanded)}
+        className="flex min-h-11 w-full items-start gap-2 rounded-md text-left font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <CircleHelp aria-hidden="true" className="mt-1 size-4 flex-none text-primary" />
+        <span className="flex-1"><span className="sr-only">Question: </span>{q.prompt}</span>
+        <ChevronDown aria-hidden="true" className={cn('mt-1 size-4 flex-none text-muted', expanded && 'rotate-180')} />
+      </button>
+      <div id={`${id}-body`} hidden={!expanded}>
+        <fieldset aria-labelledby={`${id}-title`}>
+          {q.kind === 'SHORT' && !shown && (
+            <p className="mt-1 text-[14px] text-muted">Try to answer from memory before you look.</p>
+          )}
+          {q.kind === 'MCQ' && (
+            <>
+              {multiple && <p className="mt-1 text-[13px] text-muted">Choose all that apply.</p>}
+              <ul className="mt-2 flex list-none flex-col gap-1.5 !pl-0">
+                {options.map((o, i) => {
+                  const selected = chosen.includes(i);
+                  const mark = checked && (o.correct ? 'right' : selected ? 'wrong' : null);
+                  return (
+                    <li key={i}>
+                      <label
+                        className={cn(
+                          'flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-[15px]',
+                          mark === 'right'
+                            ? 'border-success bg-success-soft'
+                            : mark === 'wrong'
+                              ? 'border-danger bg-danger-soft'
+                              : selected
+                                ? 'border-primary bg-surface'
+                                : 'border-border bg-surface',
+                        )}
+                      >
+                        <input
+                          type={multiple ? 'checkbox' : 'radio'}
+                          name={id}
+                          checked={selected}
+                          onChange={() => pick(i)}
+                          className="mt-1"
+                        />
+                        <span className="mr-auto">{o.text}</span>
+                        {mark === 'right' && (
+                          <span className="flex items-center gap-1 text-[13px] font-semibold text-success-ink">
+                            <CheckCircle2 aria-hidden="true" className="size-4" /> Correct answer
+                          </span>
+                        )}
+                        {mark === 'wrong' && (
+                          <span className="flex items-center gap-1 text-[13px] font-semibold text-danger-ink">
+                            <XCircle aria-hidden="true" className="size-4" /> Not this one
+                          </span>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </fieldset>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {q.kind === 'MCQ' ? (
+            <button
+              type="button"
+              className={buttonClasses('primary', 'sm')}
+              disabled={chosen.length === 0}
+              onClick={() => setChecked(true)}
+            >
+              Check answer
+            </button>
+          ) : (
+            <button type="button" className={buttonClasses('primary', 'sm')} aria-expanded={shown} aria-controls={`${id}-answer`} onClick={() => setShown(!shown)}>
+              {shown ? 'Hide answer' : 'Show answer'}
+              <ChevronDown aria-hidden="true" className={cn('size-4', shown && 'rotate-180')} />
+            </button>
+          )}
+          {q.hint && (
+            <button type="button" className={buttonClasses('secondary', 'sm')} aria-expanded={hint} aria-controls={`${id}-hint`} onClick={() => setHint(!hint)}>
+              {hint ? 'Hide hint' : 'Hint'}
+              <ChevronDown aria-hidden="true" className={cn('size-4', hint && 'rotate-180')} />
+            </button>
+          )}
+        </div>
+        <div id={`${id}-hint`}>{hint && q.hint && <p className="mt-2 text-[14px] text-ink-2">Hint: {q.hint}</p>}</div>
+        <div id={`${id}-answer`} aria-live="polite">
+          {checked && (
+            <p className={cn('mt-3 flex items-center gap-1.5 font-semibold', right ? 'text-success-ink' : 'text-danger-ink')}>
+              {right ? <CheckCircle2 aria-hidden="true" className="size-4" /> : <XCircle aria-hidden="true" className="size-4" />}
+              {right ? 'Correct.' : 'Not quite; the correct answer is marked.'}
+            </p>
+          )}
+          {(checked || shown) && q.answer && (
+            <p className="mt-3 rounded-md border-l-4 border-primary bg-surface px-3 py-2">
+              <span className="font-semibold">Answer:</span> {q.answer}
+            </p>
+          )}
+          {(checked || shown) && q.feedback && q.feedback !== q.answer && <p className="mt-1 text-[14px] text-ink-2">{q.feedback}</p>}
+        </div>
       </div>
     </div>
   );
 }
+

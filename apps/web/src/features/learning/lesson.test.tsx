@@ -380,7 +380,14 @@ describe('Learn → a subtopic’s page', () => {
     expect(within(topic).getByRole('columnheader', { name: 'Part' })).toBeInTheDocument();
     expect(within(topic).getByRole('rowheader', { name: 'Stage' })).toBeInTheDocument();
     expect(within(topic).getByText(/It shows: A labelled light microscope/)).toBeInTheDocument();
-    // recall: the answer comes only when asked for
+    // The question title collapses and reopens its controls. The answer stays hidden until asked for.
+    const title = within(topic).getByRole('button', { name: 'Question: What holds the slide?' });
+    expect(title).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(title);
+    expect(title).toHaveAttribute('aria-expanded', 'false');
+    expect(within(topic).queryByRole('button', { name: 'Show answer' })).not.toBeInTheDocument();
+    await userEvent.click(title);
+    expect(title).toHaveAttribute('aria-expanded', 'true');
     expect(within(topic).queryByText('The stage')).toBeNull();
     await userEvent.click(within(topic).getByRole('button', { name: 'Show answer' }));
     expect(within(topic).getByText('The stage')).toBeInTheDocument();
@@ -446,3 +453,4 @@ describe('Learn → a subtopic’s page', () => {
     await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).not.toHaveTextContent('Plan required'));
   });
 });
+
