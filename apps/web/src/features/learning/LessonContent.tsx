@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { CheckCircle2, ChevronDown, CircleHelp, FileDown, ImageOff, Info, Lightbulb, TriangleAlert, XCircle, ZoomIn } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { CheckCircle2, ChevronDown, ChevronRight, CircleHelp, FileDown, ImageOff, Info, Lightbulb, TriangleAlert, XCircle, ZoomIn } from 'lucide-react';
 import { Dialog, buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import type { LessonFile, LessonNode } from './api';
@@ -32,6 +33,94 @@ const textOf = (node: LessonNode): string => (node.text ?? '') + (node.content ?
 /** From this many headings on, a lesson is long enough for a contents list. */
 const CONTENTS_FROM = 3;
 
+type OutlineEntry =
+  | { kind: 'block'; node: LessonNode }
+  | { kind: 'section'; node: LessonNode; level: number; items: OutlineEntry[] };
+
+/** Associate each top-level heading with the blocks until the next heading of equal or higher rank. */
+function lessonOutline(nodes: LessonNode[]): OutlineEntry[] {
+  const root: OutlineEntry[] = [];
+  const stack: Extract<OutlineEntry, { kind: 'section' }>[] = [];
+  for (const node of nodes) {
+    if (node.type === 'heading' && textOf(node).trim()) {
+      const level = Number(node.attrs?.level) || 2;
+      while (stack.length && (stack[stack.length - 1]?.level ?? 0) >= level) stack.pop();
+      const entry: Extract<OutlineEntry, { kind: 'section' }> = { kind: 'section', node, level, items: [] };
+      (stack[stack.length - 1]?.items ?? root).push(entry);
+      stack.push(entry);
+    } else {
+      (stack[stack.length - 1]?.items ?? root).push({ kind: 'block', node });
+    }
+  }
+  return root;
+}
+
+/** Find all section headings that must be opened to reveal a table-of-contents target. */
+function sectionPath(entries: OutlineEntry[], heading: LessonNode): LessonNode[] | null {
+  for (const entry of entries) {
+    if (entry.kind === 'section') {
+      if (entry.node === heading) return [entry.node];
+      const child = sectionPath(entry.items, heading);
+      if (child) return [entry.node, ...child];
+    } else if (headingsOf(entry.node).includes(heading)) {
+      return [];
+    }
+  }
+  return null;
+}
+
+type SectionState = {
+  collapsed: ReadonlySet<string>;
+  toggle: (id: string) => void;
+};
+
+function Outline({ items, ctx, state }: { items: OutlineEntry[]; ctx: Context; state: SectionState }): ReactNode {
+  return items.map((entry, index) =>
+    entry.kind === 'block' ? (
+      <Block key={index} node={entry.node} ctx={ctx} />
+    ) : (
+      <HeadingSection key={ctx.ids.get(entry.node) ?? index} entry={entry} ctx={ctx} state={state} />
+    ),
+  );
+}
+
+function HeadingSection({
+  entry, ctx, state,
+}: {
+  entry: Extract<OutlineEntry, { kind: 'section' }>;
+  ctx: Context;
+  state: SectionState;
+}) {
+  const id = ctx.ids.get(entry.node) ?? '';
+  const name = textOf(entry.node);
+  const level = Math.min(6, Math.max(2, entry.level) + ctx.headingOffset) as 2 | 3 | 4 | 5 | 6;
+  const Tag = `h${level}` as const;
+  if (!entry.items.length || !id) return <Block node={entry.node} ctx={ctx} />;
+  const open = !state.collapsed.has(id);
+  const hasLink = (entry.node.content ?? []).some((child) => child.marks?.some((mark) => mark.type === 'link'));
+  const arrow = <ChevronRight aria-hidden="true" className={cn('size-4 flex-none text-muted motion-safe:transition-transform', open && 'rotate-90')} />;
+  const buttonClass = 'flex min-h-11 items-center gap-2 rounded-md text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary';
+  return (
+    <section>
+      <Tag id={id} aria-label={name} className="scroll-mt-24">
+        {hasLink ? (
+          <span className="flex items-center gap-2">
+            <button type="button" className={buttonClass} aria-label={`Toggle section: ${name}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => state.toggle(id)}>{arrow}</button>
+            <span>{inline(entry.node)}</span>
+          </span>
+        ) : (
+          <button type="button" className={cn(buttonClass, 'w-full')} aria-label={`Toggle section: ${name}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => state.toggle(id)}>
+            {arrow}<span>{inline(entry.node)}</span>
+          </button>
+        )}
+      </Tag>
+      <div id={`${id}-panel`} hidden={!open} className="space-y-3">
+        <Outline items={entry.items} ctx={ctx} state={state} />
+      </div>
+    </section>
+  );
+}
+
 /**
  * A published lesson body (TipTap JSON, Learning Phase 9), drawn without the editor. Only the blocks of
  * contracts/lesson-blocks.json are drawn; anything else is skipped. The server has already checked the body, and no
@@ -49,9 +138,32 @@ export function LessonContent({
   label?: string;
 }) {
   const prefix = useId();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const outline = lessonOutline(body.content ?? []);
   const headings = headingsOf(body).filter((h) => textOf(h).trim() !== '');
   const ctx: Context = { media, headingOffset, ids: new Map(headings.map((h, i) => [h, `${prefix}h${i}`])) };
   const top = Math.min(...headings.map((h) => Number(h.attrs?.level) || 2));
+  const state: SectionState = {
+    collapsed,
+    toggle: (id) => setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    }),
+  };
+  const reveal = (heading: LessonNode) => {
+    const path = sectionPath(outline, heading) ?? [];
+    // Open the target and its ancestors before the native anchor scroll runs.
+    flushSync(() => setCollapsed((prev) => {
+      const next = new Set(prev);
+      for (const node of path) {
+        const id = ctx.ids.get(node);
+        if (id) next.delete(id);
+      }
+      return next;
+    }));
+  };
   return (
     <>
       {headings.length >= CONTENTS_FROM && (
@@ -63,7 +175,7 @@ export function LessonContent({
           <ol className="flex flex-col px-4 pb-3">
             {headings.map((h) => (
               <li key={ctx.ids.get(h)} className={(Number(h.attrs?.level) || 2) > top ? 'pl-4' : undefined}>
-                <a href={`#${ctx.ids.get(h) ?? ''}`} className="block py-1.5 text-[15px]">
+                <a href={`#${ctx.ids.get(h) ?? ''}`} onClick={() => reveal(h)} className="block py-1.5 text-[15px]">
                   {textOf(h)}
                 </a>
               </li>
@@ -72,7 +184,7 @@ export function LessonContent({
         </details>
       )}
       <div className="lesson-body text-[17px] leading-[1.7]" role="group" aria-label={label}>
-        {children(body, ctx)}
+        <Outline items={outline} ctx={ctx} state={state} />
       </div>
     </>
   );
@@ -352,6 +464,7 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
       <button
         type="button"
         id={`${id}-title`}
+        aria-label={`Question: ${q.prompt}`}
         aria-expanded={expanded}
         aria-controls={`${id}-body`}
         onClick={() => setExpanded(!expanded)}
@@ -359,7 +472,7 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
       >
         <CircleHelp aria-hidden="true" className="mt-1 size-4 flex-none text-primary" />
         <span className="flex-1"><span className="sr-only">Question: </span>{q.prompt}</span>
-        <ChevronDown aria-hidden="true" className={cn('mt-1 size-4 flex-none text-muted', expanded && 'rotate-180')} />
+        <ChevronRight aria-hidden="true" className={cn('mt-1 size-4 flex-none text-muted', expanded && 'rotate-90')} />
       </button>
       <div id={`${id}-body`} hidden={!expanded}>
         <fieldset aria-labelledby={`${id}-title`}>
@@ -455,4 +568,3 @@ function Question({ attrs }: { attrs: Record<string, unknown> }) {
     </div>
   );
 }
-

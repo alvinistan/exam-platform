@@ -353,6 +353,7 @@ describe('Learn → a subtopic’s page', () => {
       content: [
         { type: 'heading', attrs: { level: 2 }, content: text('Lenses') },
         { type: 'heading', attrs: { level: 3 }, content: text('Eyepiece') },
+        { type: 'paragraph', content: text('The eyepiece is nearest the eye.') },
         { type: 'heading', attrs: { level: 2 }, content: text('Light') },
         {
           type: 'table',
@@ -380,6 +381,27 @@ describe('Learn → a subtopic’s page', () => {
     expect(within(topic).getByRole('columnheader', { name: 'Part' })).toBeInTheDocument();
     expect(within(topic).getByRole('rowheader', { name: 'Stage' })).toBeInTheDocument();
     expect(within(topic).getByText(/It shows: A labelled light microscope/)).toBeInTheDocument();
+    // Nested lesson headings collapse their own sections without hiding neighbouring sections.
+    const lenses = within(topic).getByRole('button', { name: 'Toggle section: Lenses' });
+    const eyepiece = within(topic).getByRole('button', { name: 'Toggle section: Eyepiece' });
+    expect(lenses).toHaveAttribute('aria-expanded', 'true');
+    expect(eyepiece).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(eyepiece);
+    expect(eyepiece).toHaveAttribute('aria-expanded', 'false');
+    expect(within(topic).getByText('The eyepiece is nearest the eye.')).not.toBeVisible();
+    await userEvent.click(lenses);
+    expect(lenses).toHaveAttribute('aria-expanded', 'false');
+    expect(within(topic).queryByRole('heading', { name: 'Eyepiece' })).toBeNull();
+    expect(light).toBeVisible();
+    // A contents link reopens both the target and collapsed ancestor before jumping there.
+    const summary = contents.querySelector('summary');
+    if (!summary) throw new Error('Missing lesson contents summary');
+    await userEvent.click(summary);
+    await userEvent.click(within(contents).getByRole('link', { name: 'Eyepiece' }));
+    expect(lenses).toHaveAttribute('aria-expanded', 'true');
+    expect(eyepiece).toHaveAttribute('aria-expanded', 'true');
+    expect(within(topic).getByText('The eyepiece is nearest the eye.')).toBeVisible();
+    await userEvent.keyboard('{Tab}');
     // The question title collapses and reopens its controls. The answer stays hidden until asked for.
     const title = within(topic).getByRole('button', { name: 'Question: What holds the slide?' });
     expect(title).toHaveAttribute('aria-expanded', 'true');
@@ -453,4 +475,3 @@ describe('Learn → a subtopic’s page', () => {
     await waitFor(() => expect(within(chapters).getByRole('link', { name: /Molecules/ })).not.toHaveTextContent('Plan required'));
   });
 });
-
