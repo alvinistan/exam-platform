@@ -6,6 +6,7 @@ import {
   CircleHelp,
   Code,
   FileDown,
+  FileUp,
   Image as ImageIcon,
   Italic,
   Link as LinkIcon,
@@ -23,6 +24,7 @@ import { FormulaDialog } from '@/components/ui/FormulaDialog';
 import { cn } from '@/lib/cn';
 import { CALLOUT_NAMES, LessonNodes, type CalloutTone, type LessonNodeContext, type QuestionAttrs } from './lessonContext';
 import { ALL_BLOCKS, lessonExtensions } from './lessonExtensions';
+import { ArticleImportDialog } from './ArticleImportDialog';
 import { DownloadDialog, ImageDialog, LinkDialog, QuestionDialog } from './StudioDialogs';
 import type { BlockKey, Media } from './studioApi';
 
@@ -120,6 +122,7 @@ export function LessonEditor({
     }),
   });
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [importing, setImporting] = useState(false);
   useEffect(() => {
     onEditor?.(editor);
     return () => onEditor?.(null);
@@ -152,6 +155,9 @@ export function LessonEditor({
   return (
     <div className="flex flex-col rounded-lg border border-border bg-surface">
       <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-1 border-b border-border p-1.5">
+        <ToolButton label="Import article" onClick={() => setImporting(true)}>
+          <FileUp aria-hidden="true" className="size-4" /> Import article
+        </ToolButton>
         {has('heading') && (
           <select
             aria-label="Text style"
@@ -287,6 +293,16 @@ export function LessonEditor({
         <EditorContent editor={editor} />
       </LessonNodes.Provider>
 
+      {importing && (
+        <ArticleImportDialog
+          editor={editor}
+          categoryId={categoryId}
+          allowed={allowed}
+          media={media}
+          onMedia={onMedia}
+          onClose={() => setImporting(false)}
+        />
+      )}
       {editing?.type === 'link' && (
         <LinkDialog
           initial={(editor.getAttributes('link').href as string | undefined) ?? ''}
@@ -368,3 +384,4 @@ export function LessonReadOnly({ body, media, label }: { body: JSONContent; medi
     </LessonNodes.Provider>
   );
 }
+

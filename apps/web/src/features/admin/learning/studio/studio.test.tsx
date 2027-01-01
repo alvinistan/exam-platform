@@ -286,6 +286,47 @@ describe('Admin → Learning → Content Studio', () => {
     expect(JSON.stringify(saves[0])).toContain('"prompt":"Which limits detail?"');
   });
 
+  it('previews native questions interactively and appends them to the draft only after confirmation', async () => {
+    const saves: unknown[] = [];
+    mockApi(
+      routes({
+        'GET /api/admin/lessons/nodes/n-s01/documents': () => jsonResponse([]),
+        'GET /api/admin/lessons/topics/tp-core/document': () =>
+          jsonResponse({
+            topic: topicInfo(ALL),
+            document: { id: 'd1', draft: draft(), published: null, versions: [], events: [] },
+            media: {},
+          }),
+        'PUT /api/admin/lessons/documents/d1/draft': ({ body }) => {
+          saves.push(body);
+          return jsonResponse(draft({ editVersion: 5 }));
+        },
+      }),
+    );
+    renderRoute('/admin/learning/c-cam/studio?node=n-s01&topic=tp-core');
+    const user = userEvent.setup();
+    const toolbar = await screen.findByRole('toolbar', { name: 'Formatting' });
+    await user.click(within(toolbar).getByRole('button', { name: 'Import article' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import article' });
+    await user.click(within(dialog).getByRole('button', { name: 'Load sample format' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Validate and preview' }));
+    expect(await within(dialog).findByText(/1 interactive questions/)).toBeInTheDocument();
+    expect(within(dialog).queryByText('Oxygen attracts shared electrons more strongly than hydrogen.')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Hint' }));
+    expect(within(dialog).getByText('Hint: Think about electron sharing.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Show answer' }));
+    expect(within(dialog).getByText('Oxygen attracts shared electrons more strongly than hydrogen.')).toBeInTheDocument();
+    expect(saves).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Append to draft' }));
+    expect(screen.queryByRole('dialog', { name: 'Import article' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Lesson for Core Explanation' })).toHaveTextContent('Microscopes magnify.');
+    await user.click(screen.getByRole('button', { name: 'Save now' }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(JSON.stringify(saves[0])).toContain('"type":"question"');
+    expect(JSON.stringify(saves[0])).toContain('"prompt":"Why is water polar?"');
+    expect(JSON.stringify(saves[0])).toContain('Microscopes magnify.');
+  });
+
   it('shows a published version and edits it in a new draft; inserts an image from the library', async () => {
     let posted: unknown;
     let document: Record<string, unknown> = {
@@ -426,3 +467,4 @@ describe('Admin → Learning → Media', () => {
     });
   });
 });
+
